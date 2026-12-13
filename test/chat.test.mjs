@@ -248,3 +248,41 @@ test("failed content persistence rolls back the job and active claim before any 
   env.DB.db.exec("DROP TRIGGER fixture_fail");
   assert.equal((await send()).status,202);
 });
+
+
+function photoFixture({width=4032,height=3024,decodeFails=false,noCanvas=false}={}) {
+  const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8"), calls=[],state={closed:0};
+  const canvas={width:0,height:0,getContext:()=>noCanvas?null:{fillRect(){},drawImage(){}},
+    toBlob(done,type,quality){calls.push({width:canvas.width,height:canvas.height,type,quality});done({size:Math.ceil(canvas.width*canvas.height*quality*.5)});}};
+  class Reader { readAsDataURL(blob){this.result="data:image/jpeg;base64,"+Buffer.alloc(blob.size).toString("base64");this.onload();} }
+  const context=vm.createContext({FileReader:Reader,Math,Error,
+    createImageBitmap:async(file,options)=>{state.orientation=options.imageOrientation;if(decodeFails)throw Error("fixture decode");return{width,height,close(){state.closed++;}};},
+    document:{createElement:name=>{assert.equal(name,"canvas");return canvas;}}});
+  vm.runInContext(html.slice(html.indexOf("  // ---- Photo preparation:"),html.indexOf("  // ---- end Photo preparation")),context);
+  return {context,calls,state};
+}
+test("multi-MB phone photo is locally resized/re-encoded, orientation-aware and originals are not uploaded",async()=>{
+  const {context,calls,state}=photoFixture();
+  const source={name:"phone-photo.HEIC",type:"image/heic",size:6500000};
+  const result=await context.preparePhoto(source,80000);
+  assert.equal(result.type,"image/jpeg");assert.equal(result.name,"phone-photo.jpg");
+  assert.ok(result.size<=80000);assert.ok(Math.max(result.width,result.height)<=1280);
+  assert.equal(Buffer.from(result.data_base64,"base64").length,result.size);
+  assert.ok(calls.length>4,"quality and dimensions adapt until the transport target fits");
+  assert.ok(calls.every(c=>c.type==="image/jpeg"&&Math.max(c.width,c.height)<=1280));
+  assert.equal(state.closed,1);assert.equal(state.orientation,"from-image");assert.equal(source.size,6500000,"source is untouched");
+});
+test("three prepared photos share the existing transport allowance without changing usage/output caps",async()=>{
+  const {context,state}=photoFixture();let total=0;
+  for(let i=0;i<3;i++){const result=await context.preparePhoto({name:"photo.png",size:4000000},Math.floor((100000-total)/(3-i)));total+=result.size;}
+  assert.ok(total<=100000);assert.equal(state.closed,3);
+});
+test("photo preparation refuses unsafe/decode failures plainly and releases decoded resources",async()=>{
+  for(const [options,file,budget,pattern,closed]of [
+    [{},{name:"huge.jpg",size:40000001},80000,/too large to open safely/,0],
+    [{},{name:"photo.jpg",size:4000000},2000,/Remove a file/,0],
+    [{decodeFails:true},{name:"photo.heic",size:4000000},80000,/Choose a JPEG or PNG/,0],
+    [{width:10000,height:10000},{name:"photo.jpg",size:4000000},80000,/too large to open safely/,1],
+    [{noCanvas:true},{name:"photo.jpg",size:4000000},80000,/unavailable/,1],
+  ]) {const fixture=photoFixture(options);await assert.rejects(fixture.context.preparePhoto(file,budget),pattern);assert.equal(fixture.state.closed,closed);}
+});
