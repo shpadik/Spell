@@ -56,7 +56,7 @@ test("page preserves lock, glass orb, safe text rendering, mode and memory contr
 });
 test("all active API routes require a session; removed routes stay removed", async () => {
   for (const cookie of ["", "vr_session=nope"]) for (const [path, method] of [["/credits", "GET"], ["/run", "POST"], ["/job/x", "GET"], ["/memory/clear", "POST"]])
-    assert.equal((await call(path, { method, cookie, body: method === "POST" ? {} : undefined })).status, 401);
+    assert.equal((await call(path, { method, cookie, body: ["POST", "PATCH"].includes(method) ? {} : undefined })).status, 401);
   for (const path of ["/admin", "/admin/add", "/v1/run"]) assert.equal((await call(path)).status, 404);
   assert.equal(sent.length, 0);
 });
@@ -262,7 +262,7 @@ test("deployed default is a no-secret dashboard and all chat entry points are pa
   assert.ok(page.includes('id="runner"'), "Chat remains in source");
   assert.equal((await call("/credits", {}, dashboard)).status, 200);
   for (const [path, method] of [["/run", "POST"], ["/callback", "POST"], ["/job/old", "GET"], ["/memory/clear", "POST"]]) {
-    const res = await call(path, { method, body: method === "POST" ? {} : undefined }, dashboard);
+    const res = await call(path, { method, body: ["POST", "PATCH"].includes(method) ? {} : undefined }, dashboard);
     assert.equal(res.status, 503); assert.match((await res.json()).error, /paused/);
   }
   assert.equal(sent.length, 0);
@@ -373,7 +373,7 @@ test("PIN hashing and the session heartbeat stay inside Workers Free limits", as
 
 
 // Add-on fixtures are invented example hosts. No network request leaves these tests.
-const addHook = (url, options = {}) => call("/webhooks", { method: "POST", body: { url }, ...options }, dashboard);
+const addHook = (url, options = {}) => call("/webhooks", { method: "POST", body: { url, credits: 2500 }, ...options }, dashboard);
 function headStub(status = 204, headers = {}) {
   globalThis.fetch = async (url, init) => {
     sent.push({ url, init });
@@ -382,10 +382,10 @@ function headStub(status = 204, headers = {}) {
 }
 test("add-on routes require a session, and writes require the same origin", async () => {
   headStub();
-  for (const [path, method] of [["/webhooks", "GET"], ["/webhooks", "POST"], ["/webhooks/" + "a".repeat(36), "DELETE"]]) {
-    assert.equal((await call(path, { method, cookie: "", body: method === "POST" ? {} : undefined }, dashboard)).status, 401);
+  for (const [path, method] of [["/webhooks", "GET"], ["/webhooks", "POST"], ["/webhooks/" + "a".repeat(36), "DELETE"], ["/webhooks/" + "a".repeat(36), "PATCH"]]) {
+    assert.equal((await call(path, { method, cookie: "", body: ["POST", "PATCH"].includes(method) ? {} : undefined }, dashboard)).status, 401);
     if (method !== "GET") for (const headers of [{ Origin: "https://other.example" }, { "Sec-Fetch-Site": "cross-site" }])
-      assert.equal((await call(path, { method, headers, body: method === "POST" ? {} : undefined }, dashboard)).status, 403);
+      assert.equal((await call(path, { method, headers, body: ["POST", "PATCH"].includes(method) ? {} : undefined }, dashboard)).status, 403);
   }
   assert.equal(sent.length, 0);
 });
@@ -404,12 +404,12 @@ test("HEAD-only add stores latency privately, masks every token, updates total a
   const row = env.DB.db.prepare("SELECT * FROM addon_webhooks").get();
   assert.equal(row.url, secretURL); assert.equal(row.latency_ms, result.latency_ms);
   const listed = await (await call("/webhooks", {}, dashboard)).json();
-  assert.equal(listed.webhooks.length, 1); assert.equal("limit" in listed, false); assert.equal(listed.credits_per_webhook, 16000);
+  assert.equal(listed.webhooks.length, 1); assert.equal("limit" in listed, false); assert.equal("credits_per_webhook" in listed, false); assert.equal(listed.webhooks[0].credits, 2500);
   const exposed = JSON.stringify([result, listed]);
   for (const hidden of [secretURL, "secret-path-token", "private-query", "?token", '"url"']) assert.ok(!exposed.includes(hidden), hidden);
-  assert.equal((await credits()).total, 16000); assert.equal((await credits()).remaining, 16000);
+  assert.equal((await credits()).total, 2500); assert.equal((await credits()).remaining, 2500);
   env.DB.db.prepare("INSERT INTO jobs VALUES (?, 'done', NULL)").run("completed-fixture");
-  assert.equal((await credits()).remaining, 15915);
+  assert.equal((await credits()).remaining, 2415);
   const removed = await call("/webhooks/" + result.id, { method: "DELETE" }, dashboard);
   assert.equal(removed.status, 200); assert.equal((await credits()).total, 0);
   assert.equal((await credits()).remaining, 0);
@@ -477,7 +477,7 @@ test("duplicates normalize fragments and default ports; concurrent adds have no 
   const many = await Promise.all(Array.from({ length: 25 }, (_, i) => addHook("https://hooks.example.com/extra/" + i)));
   assert.equal(many.filter(r => r.status === 201).length, 25);
   assert.equal((await (await call("/webhooks", {}, dashboard)).json()).webhooks.length, 27);
-  assert.equal((await credits()).total, 432000);
+  assert.equal((await credits()).total, 67500);
   const calls = sent.length; assert.equal((await addHook("https://hooks.example.com/beyond-old-cap")).status, 201);
   assert.equal(sent.length, calls + 1);
 });
@@ -545,7 +545,7 @@ async function dashboardUI({ reduced = false, request } = {}) {
     requestAnimationFrame: cb => { frames.set(++frame, cb); return frame; },
     cancelAnimationFrame: id => frames.delete(id),
     api: request || (async path => path === "/credits"
-      ? { remaining: 0, total: 0, completed_jobs: 0 } : { webhooks: [], credits_per_webhook: 16000 }),
+      ? { remaining: 0, total: 0, completed_jobs: 0 } : { webhooks: [] }),
   };
   runInNewContext(html.slice(html.indexOf("  function renderCredits(c)"), html.indexOf("  function setState(")), context);
   return { $, context, frames, tick(ms) {
@@ -557,14 +557,14 @@ test("multiline/space/comma paste processes every link separately, in order, wit
   const requests = [];
   let active = 0, maxActive = 0, saved = 0;
   const ui = await dashboardUI({ request: async (path, options) => {
-    if (path === "/credits") return { remaining: saved * 16000, total: saved * 16000, completed_jobs: 0 };
-    if (!options) return { webhooks: [], credits_per_webhook: 16000 };
+    if (path === "/credits") return { remaining: saved * 2500, total: saved * 2500, completed_jobs: 0 };
+    if (!options) return { webhooks: [] };
     const url = JSON.parse(options.body).url;
     requests.push(url); active++; maxActive = Math.max(maxActive, active);
     await Promise.resolve(); active--;
     if (url.includes("viktor.com")) throw Error("Viktor links cannot be added.");
     if (url === "invalid-secret-text") throw Error("Paste a valid HTTPS webhook link.");
-    saved++; return { id: String(saved), latency_ms: 3 };
+    saved++; return { id: String(saved), latency_ms: 3, credits: 0 };
   } });
   const good = Array.from({ length: 24 }, (_, i) => "https://hooks.example.com/private-" + i + "?token=fake");
   ui.$("webhookUrl").value = good.slice(0, 8).join("\n") + "\r\n" + good.slice(8, 16).join(" ") +
@@ -630,4 +630,73 @@ test("an ended session stops the rest of a pasted batch", async () => {
   ui.$("webhookUrl").value = "https://hooks.example.com/a\nhttps://hooks.example.com/b";
   await ui.$("webhookForm").submit({ preventDefault() {} });
   assert.equal(requests, 1); assert.equal(ui.$("addWebhook").disabled, false);
+});
+
+test("amounts default to zero, accept arbitrary whole numbers, edit without HEAD and sum live", async () => {
+  headStub();
+  const first = await (await addHook("https://hooks.example.com/one", {
+    body: { url: "https://hooks.example.com/one" },
+  })).json();
+  assert.equal(first.credits, 0);
+  assert.equal((await credits()).total, 0);
+  const second = await (await addHook("https://hooks.example.com/two", {
+    body: { url: "https://hooks.example.com/two", credits: 873 },
+  })).json();
+  assert.equal(second.credits, 873);
+  assert.equal((await credits()).total, 873);
+  const result = await call("/webhooks/" + first.id, { method: "PATCH", body: { credits: 2500 } }, dashboard);
+  assert.equal(result.status, 200);
+  assert.equal((await credits()).total, 3373);
+  assert.equal(sent.length, 2, "editing amounts never contacts a target");
+  const listed = await (await call("/webhooks", {}, dashboard)).json();
+  assert.deepEqual(listed.webhooks.map(h => h.credits).sort((a, b) => a - b), [873, 2500]);
+  await call("/webhooks/" + first.id, { method: "DELETE" }, dashboard);
+  assert.equal((await credits()).total, 873);
+  assert.equal((await call("/webhooks/" + first.id, { method: "PATCH", body: { credits: 1 } }, dashboard)).status, 404);
+});
+
+test("credit amounts reject negative, fractional, nonnumeric and unsafe integers before HEAD or edits", async () => {
+  headStub();
+  const hook = await (await addHook("https://hooks.example.com/existing")).json();
+  for (const amount of [-1, 0.5, "2500", "2,500", null, true, {}, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal((await addHook("https://hooks.example.com/new", {
+      body: { url: "https://hooks.example.com/new", credits: amount },
+    })).status, 400);
+    const response = await call("/webhooks/" + hook.id, { method: "PATCH", body: { credits: amount } }, dashboard);
+    assert.equal(response.status, 400); assert.match((await response.json()).error, /non-negative whole number/);
+  }
+  assert.equal(sent.length, 1);
+  assert.equal((await credits()).total, 2500);
+});
+
+test("existing add-on table migrates once, preserves masked links, and gives old rows zero credits", async () => {
+  env.DB.db.exec(`CREATE TABLE addon_webhooks (
+    id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, latency_ms INTEGER NOT NULL, created_at INTEGER NOT NULL)`);
+  const id = "a".repeat(36);
+  env.DB.db.prepare("INSERT INTO addon_webhooks VALUES (?, ?, ?, ?)").run(id, "https://hooks.example.com/old-secret", 7, 1);
+  const results = await Promise.all(Array.from({ length: 3 }, () => call("/webhooks", {}, dashboard)));
+  for (const response of results) {
+    assert.equal(response.status, 200);
+    const listed = await response.json();
+    assert.equal(listed.webhooks[0].credits, 0); assert.equal(listed.webhooks[0].label, "hooks.example.com/…");
+  }
+  assert.equal((await credits()).total, 0);
+  assert.equal(env.DB.db.prepare("PRAGMA table_info(addon_webhooks)").all().filter(c => c.name === "credits").length, 1);
+  assert.equal((await call("/webhooks/" + id, { method: "PATCH", body: { credits: 4321 } }, dashboard)).status, 200);
+  assert.equal((await credits()).total, 4321);
+});
+
+test("paste accepts per-link amounts with thousands commas; omitted amounts are zero", async () => {
+  const ui = await dashboardUI();
+  const result = ui.context.pastedWebhooks(
+    "https://hooks.example.com/a 2,500\nhttps://hooks.example.com/b\nhttps://hooks.example.com/c 873, https://hooks.example.com/d 0"
+  );
+  assert.equal(JSON.stringify(result), JSON.stringify([
+    { url: "https://hooks.example.com/a", credits: 2500 },
+    { url: "https://hooks.example.com/b", credits: 0 },
+    { url: "https://hooks.example.com/c", credits: 873 },
+    { url: "https://hooks.example.com/d", credits: 0 },
+  ]));
+  assert.equal(ui.context.pastedWebhooks("https://hooks.example.com/a -1")[0].credits, null);
+  assert.equal(ui.context.pastedWebhooks("https://hooks.example.com/a 1.5")[0].credits, null);
 });

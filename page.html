@@ -114,6 +114,9 @@ main {
 .addons label { display: block; font-size: 13px; margin: 14px 0 8px; }
 .addons textarea { width: 100%; min-width: 0; padding: 12px; min-height: 46px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(0,0,0,.28); color: var(--text); font: inherit; font-size: 16px; }
 .addons textarea { resize: vertical; }
+.webhook-edit { display: flex; gap: 8px; align-items: center; width: 100%; }
+.webhook-edit input { width: 0; min-width: 0; flex: 1; padding: 10px; min-height: 44px; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0,0,0,.28); color: var(--text); font: inherit; }
+.webhook-edit input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .addons textarea:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .addons .btn { width: 100%; margin: 10px 0 6px; min-height: 44px; }
 .addon-message { font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--cyan); overflow-wrap: anywhere; }
@@ -122,7 +125,7 @@ main {
 #webhookResults li { padding: 8px 0; border-top: 1px solid var(--edge); }
 #webhookResults [data-error="true"] { color: var(--bad); }
 #webhookList { list-style: none; padding: 0; margin: 0; }
-#webhookList li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--edge); font-size: 13px; }
+#webhookList li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 0; border-top: 1px solid var(--edge); font-size: 13px; }
 #webhookList span { min-width: 0; overflow-wrap: anywhere; }
 #webhookList small { display: block; margin-top: 4px; color: var(--muted); }
 #webhookList .linkbtn { min-height: 44px; min-width: 58px; flex-shrink: 0; color: var(--muted); }
@@ -238,11 +241,11 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     <h2 id="addonTitle">Credits add-on</h2>
     <p class="addon-help" id="addonHelp">Your app’s webhooks only. Viktor links are blocked.</p>
     <form id="webhookForm" autocomplete="off">
-      <label for="webhookUrl">Webhook links · one per line</label>
-      <textarea id="webhookUrl" rows="3" placeholder="https://example.com/…&#10;https://another.example/…" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp"></textarea>
+      <label for="webhookUrl">Webhook links + credits</label>
+      <textarea id="webhookUrl" rows="3" placeholder="https://example.com/… 2,500&#10;https://another.example/… 800" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp"></textarea>
       <button class="btn" id="addWebhook" type="submit">Check &amp; add</button>
     </form>
-    <p class="addon-help" id="checkHelp">Quick check per link · under 1 second · no jobs sent. Paste any number; spaces and commas work too.</p>
+    <p class="addon-help" id="checkHelp">Quick check per link · under 1 second · no jobs sent. One link per line, then its credit amount (optional). No amount = 0. Add any number of links; spaces and commas work too.</p>
     <p class="addon-help" id="addonRate"></p>
     <p class="addon-message" id="webhookMessage" role="status" aria-live="polite"></p>
     <ul id="webhookResults" aria-label="Results for pasted links" aria-live="polite"></ul>
@@ -438,13 +441,13 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     var request = ++webhookRequest;
     return api("/webhooks").then(function (data) {
       if (!authenticated || request !== webhookRequest) return;
-      $("addonRate").textContent = "+" + fmt(data.credits_per_webhook) + " credits per webhook · " +
-        data.webhooks.length + " saved · no limit";
+      $("addonRate").textContent = data.webhooks.length + " saved · no limit · amounts set by you";
+      if (document.activeElement && $("webhookList").contains(document.activeElement)) return;
       $("webhookList").replaceChildren();
       data.webhooks.forEach(function (hook) {
         var li = document.createElement("li"), name = document.createElement("span"), detail = document.createElement("small");
         name.textContent = hook.label;
-        detail.textContent = "Answered in " + hook.latency_ms + " ms";
+        detail.textContent = fmt(hook.credits) + " credits · Answered in " + hook.latency_ms + " ms";
         name.appendChild(detail);
         var remove = document.createElement("button");
         remove.type = "button"; remove.className = "linkbtn"; remove.textContent = "Remove";
@@ -456,7 +459,26 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
             return Promise.all([loadWebhooks(), loadCredits()]);
           }).catch(function (err) { webhookMessage(err.message, true); remove.disabled = false; });
         });
-        li.append(name, remove); $("webhookList").appendChild(li);
+        var editor = document.createElement("form"), amount = document.createElement("input");
+        editor.className = "webhook-edit";
+        amount.type = "text"; amount.inputMode = "numeric"; amount.value = fmt(hook.credits);
+        amount.setAttribute("aria-label", "Credit amount for " + hook.label);
+        var save = document.createElement("button");
+        save.type = "submit"; save.className = "linkbtn"; save.textContent = "Save";
+        editor.addEventListener("submit", function (event) {
+          event.preventDefault();
+          save.disabled = true;
+          api("/webhooks/" + encodeURIComponent(hook.id), { method: "PATCH",
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credits: parseCreditAmount(amount.value) }) })
+            .then(function () {
+              amount.blur();
+              webhookMessage("Credit amount saved. Total updated.");
+              return loadDashboard();
+            }).catch(function (err) { webhookMessage(err.message, true); })
+            .finally(function () { save.disabled = false; });
+        });
+        editor.append(amount, save, remove);
+        li.append(name, editor); $("webhookList").appendChild(li);
       });
     });
   }
@@ -465,10 +487,25 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   function safeWebhookLabel(value) {
     try { return new URL(value).hostname + "/…"; } catch (e) { return "Invalid link"; }
   }
+  function parseCreditAmount(value) {
+    return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value.trim()) ? Number(value.replace(/,/g, "")) : null;
+  }
+  function pastedWebhooks(value) {
+    // Group thousands in amounts, but keep comma-separated links as separate entries.
+    var tokens = value.match(/\d{1,3}(?:,\d{3})+(?=\s|,|$)|[^\s,]+/g) || [];
+    var links = [];
+    for (var i = 0; i < tokens.length; i++) {
+      var item = { url: tokens[i], credits: 0 };
+      if (i + 1 < tokens.length && /^[+-]?[\d,.]+$/.test(tokens[i + 1]))
+        item.credits = parseCreditAmount(tokens[++i]);
+      links.push(item);
+    }
+    return links;
+  }
   $("webhookForm").addEventListener("submit", async function (event) {
     event.preventDefault();
     if (!authenticated || $("addWebhook").disabled) return;
-    var links = $("webhookUrl").value.trim().split(/[\s,]+/).filter(Boolean);
+    var links = pastedWebhooks($("webhookUrl").value.trim());
     $("webhookUrl").value = "";
     $("webhookResults").replaceChildren();
     $("addWebhook").disabled = true;
@@ -478,14 +515,14 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
       for (var i = 0; i < links.length; i++) {
         if (!authenticated || version !== batchVersion) break;
         $("addWebhook").textContent = "Checking " + (i + 1) + " of " + links.length + "…";
-        var row = document.createElement("li"), label = "Link " + (i + 1) + " · " + safeWebhookLabel(links[i]);
+        var row = document.createElement("li"), label = "Link " + (i + 1) + " · " + safeWebhookLabel(links[i].url);
         row.textContent = label + " · Checking…";
         $("webhookResults").appendChild(row);
         try {
           var hook = await api("/webhooks", { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ url: links[i] }) });
+            body: JSON.stringify(links[i]) });
           if (!authenticated || version !== batchVersion) break;
-          row.textContent = label + " · Added · " + hook.latency_ms + " ms";
+          row.textContent = label + " · Added · " + fmt(hook.credits) + " credits · " + hook.latency_ms + " ms";
           added++;
           await loadDashboard();
         } catch (err) {
@@ -493,7 +530,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
           row.textContent = label + " · Refused: " + err.message;
           row.dataset.error = "true";
         }
-        links[i] = ""; // Keep full links only while waiting to check them.
+        links[i] = null; // Keep full links only while waiting to check them.
       }
       if (authenticated && version === batchVersion)
         webhookMessage(added + " added · " + (links.length - added) + " refused. Credits updated.");

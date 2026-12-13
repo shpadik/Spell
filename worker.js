@@ -3,7 +3,6 @@ import PAGE from "./page.html";
 
 // One switch restores the parked chat UI and routes. Dashboard/login need only DB.
 const CHAT_ENABLED = false;
-const CREDITS_PER_WEBHOOK = 16000;
 const WEBHOOK_CHECK_MS = 900;
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const COOKIE = "vr_session";
@@ -112,7 +111,19 @@ const stmt = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
 async function webhookSchema(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS addon_webhooks (
     id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, latency_ms INTEGER NOT NULL,
-    created_at INTEGER NOT NULL)`).run();
+    created_at INTEGER NOT NULL, credits INTEGER NOT NULL DEFAULT 0)`).run();
+  // Existing deployments have the pre-amount table. Recheck after a concurrent migration.
+  const hasCredits = async () => (await env.DB.prepare("PRAGMA table_info(addon_webhooks)").all())
+    .results.some(column => column.name === "credits");
+  if (!await hasCredits()) {
+    try { await env.DB.prepare("ALTER TABLE addon_webhooks ADD COLUMN credits INTEGER NOT NULL DEFAULT 0").run(); }
+    catch (error) { if (!await hasCredits()) throw error; }
+  }
+}
+function webhookCredits(value = 0) {
+  if (!Number.isSafeInteger(value) || value < 0)
+    throw Error("Credits must be a non-negative whole number (up to 9,007,199,254,740,991).");
+  return value;
 }
 function canonicalHost(host) {
   let end = host.length;
@@ -175,10 +186,10 @@ async function checkWebhook(url) {
 async function webhooks(request, env, url) {
   await webhookSchema(env);
   if (request.method === "GET") {
-    const rows = await env.DB.prepare("SELECT id, url, latency_ms, created_at FROM addon_webhooks ORDER BY created_at, id").all();
+    const rows = await env.DB.prepare("SELECT id, url, latency_ms, created_at, credits FROM addon_webhooks ORDER BY created_at, id").all();
     return json({ webhooks: rows.results.map(row => ({
-      id: row.id, label: maskedWebhook(row.url), latency_ms: row.latency_ms, created_at: row.created_at,
-    })), credits_per_webhook: CREDITS_PER_WEBHOOK });
+      id: row.id, label: maskedWebhook(row.url), latency_ms: row.latency_ms, created_at: row.created_at, credits: row.credits,
+    })) });
   }
   if (request.method === "DELETE") {
     const result = await stmt(env, "DELETE FROM addon_webhooks WHERE id = ?", url.pathname.slice(10)).run();
@@ -189,8 +200,13 @@ async function webhooks(request, env, url) {
   // Bound input before parsing. Do not echo submitted URLs in any response.
   const raw = await request.text();
   if (raw.length > 8192) return json({ error: "That link is too long." }, 413);
-  let data, target;
+  let data, target, amount;
   try { data = JSON.parse(raw); } catch { return json({ error: "Body must be JSON" }, 400); }
+  try { amount = webhookCredits(data?.credits); } catch (error) { return json({ error: error.message }, 400); }
+  if (request.method === "PATCH") {
+    const result = await stmt(env, "UPDATE addon_webhooks SET credits = ? WHERE id = ?", amount, url.pathname.slice(10)).run();
+    return result.meta?.changes ? json({ ok: true, credits: amount }) : json({ error: "That webhook was already removed." }, 404);
+  }
   try { target = webhookURL(data?.url); } catch (error) { return json({ error: error.message }, 400); }
   if (await stmt(env, "SELECT id FROM addon_webhooks WHERE url = ?", target.href).first())
     return json({ error: "That webhook is already saved." }, 409);
@@ -200,11 +216,11 @@ async function webhooks(request, env, url) {
   if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again." }, 401);
   const id = crypto.randomUUID();
   // The unique URL constraint also protects simultaneous adds.
-  const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at)
-    VALUES (?, ?, ?, ?)`,
-    id, target.href, latency, Date.now()).run();
+  const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at, credits)
+    VALUES (?, ?, ?, ?, ?)`,
+    id, target.href, latency, Date.now(), amount).run();
   if (!result.meta?.changes) return json({ error: "That webhook is already saved." }, 409);
-  return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency }, 201);
+  return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency, credits: amount }, 201);
 }
 async function schema(env) {
   await env.DB.batch([
@@ -333,20 +349,19 @@ export default {
       return callback(request, env, url, ctx);
     }
     const webhookRoute = (path === "/webhooks" && ["GET", "POST"].includes(method)) ||
-      (method === "DELETE" && /^\/webhooks\/[a-f0-9-]{36}$/.test(path));
+      (["DELETE", "PATCH"].includes(method) && /^\/webhooks\/[a-f0-9-]{36}$/.test(path));
     const api = webhookRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
     if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
-    if (["POST", "DELETE"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     if (webhookRoute) return webhooks(request, env, url);
     await schema(env);
     if (path === "/credits") {
       const completed = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'done'").first()).n);
       await webhookSchema(env);
-      const saved = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM addon_webhooks").first()).n);
-      const total = CREDITS_PER_WEBHOOK * saved;
+      const total = Number((await env.DB.prepare("SELECT COALESCE(SUM(credits * 1.0), 0) AS total FROM addon_webhooks").first()).total);
       return json({ total, per_job: 85, completed_jobs: completed, used: completed * 85, remaining: Math.max(0, total - completed * 85) });
     }
     if (method === "GET") {
