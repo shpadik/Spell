@@ -88,6 +88,7 @@ main {
 .jobs { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .linkbtn { background: none; border: 0; padding: 4px 0; color: var(--faint); font: inherit; font-size: 12px; cursor: pointer; }
 .linkbtn:hover { color: var(--text); }
+.head-actions a.linkbtn { color: var(--cyan); text-decoration: none; }
 
 /* Orb */
 .orb { position: relative; width: 100%; max-width: 560px; aspect-ratio: 1; margin: 18px auto; }
@@ -308,7 +309,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   <header class="glass credits">
     <div class="row">
       <span class="label">Workspace Credits</span>
-      <span class="head-actions"><button class="linkbtn" id="openSettings" type="button" aria-haspopup="dialog">Settings</button><button class="linkbtn" id="lock" type="button">Lock</button></span>
+      <span class="head-actions"><a class="linkbtn" href="/chat">Chat ↗</a><button class="linkbtn" id="openSettings" type="button" aria-haspopup="dialog">Settings</button><button class="linkbtn" id="lock" type="button">Lock</button></span>
     </div>
     <div class="count" aria-live="polite">
       <b id="remaining">0</b><span id="total">/ 0</span>

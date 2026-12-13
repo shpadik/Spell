@@ -1,5 +1,7 @@
 // Parked single-workspace chat; add-on webhooks are stored and counted only.
 import PAGE from "./page.html";
+import CHAT_PAGE from "./chat.html";
+import { directChat } from "./direct-chat.js";
 
 // One switch restores the parked chat UI and routes. Dashboard/login need only DB.
 const CHAT_ENABLED = false;
@@ -507,7 +509,7 @@ async function callback(request, env, url, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, method = request.method;
-    if (method === "GET" && path === "/") return new Response(PAGE.replace("__CHAT_ENABLED__", String(CHAT_ENABLED)), { headers: {
+    if (method === "GET" && ["/", "/chat"].includes(path)) return new Response(path === "/chat" ? CHAT_PAGE : PAGE.replace("__CHAT_ENABLED__", String(CHAT_ENABLED)), { headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -526,12 +528,16 @@ export default {
     const webhookRoute = (path === "/webhooks" && ["GET", "POST"].includes(method)) ||
       (["DELETE", "PATCH"].includes(method) && /^\/webhooks\/[a-f0-9-]{36}$/.test(path));
     const settingsRoute = path === "/settings" && ["GET", "POST"].includes(method);
-    const api = webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
+    const directChatRoute = path.startsWith("/api/chat/");
+    const api = directChatRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
     if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    // Reads are private too. Do not loosen the parked webhook route switch.
+    if (directChatRoute && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if (directChatRoute) return directChat(request, env, url);
     if (webhookRoute) return webhooks(request, env, url);
     if (settingsRoute) return settings(request, env, url);
     await schema(env);
