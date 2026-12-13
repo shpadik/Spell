@@ -27,6 +27,7 @@ export function fakeDB(rows = []) {
   for (const r of rows) db.prepare("INSERT INTO jobs VALUES (?, ?, ?)").run(r.job_id, r.status, r.result ?? null);
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
+    async all() { return { results: db.prepare(sql).all(...args) }; },
     async first() { return db.prepare(sql).get(...args) ?? null; },
     run() { return { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }; },
   });

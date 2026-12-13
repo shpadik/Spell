@@ -1,8 +1,11 @@
-// Single workspace, one webhook, deterministic one-pass orchestration.
+// Parked single-workspace chat; add-on webhooks are stored and counted only.
 import PAGE from "./page.html";
 
 // One switch restores the parked chat UI and routes. Dashboard/login need only DB.
 const CHAT_ENABLED = false;
+const CREDITS_PER_WEBHOOK = 16000;
+const MAX_WEBHOOKS = 20;
+const WEBHOOK_CHECK_MS = 900;
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const COOKIE = "vr_session";
 const hex = (bytes) => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -107,6 +110,100 @@ async function safeEqual(a, b) {
   return new Uint8Array(x).reduce((n, v, i) => n | (v ^ new Uint8Array(y)[i]), 0) === 0;
 }
 const stmt = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
+async function webhookSchema(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS addon_webhooks (
+    id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, latency_ms INTEGER NOT NULL,
+    created_at INTEGER NOT NULL)`).run();
+}
+function viktorHost(host) {
+  host = host.toLowerCase().replace(/\.+$/, "");
+  return host === "viktor.com" || host.endsWith(".viktor.com");
+}
+function webhookURL(value) {
+  if (typeof value !== "string" || value.length > 4096) throw Error("Paste an HTTPS webhook link.");
+  let url;
+  try { url = new URL(value.trim()); } catch { throw Error("Paste a valid HTTPS webhook link."); }
+  if (viktorHost(url.hostname)) throw Error("Viktor links cannot be added. Use your own app’s webhook.");
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw Error("Use an HTTPS link without a username or password.");
+  // Do not turn the owner-only checker into a local-network probe. No DNS lookup or redirect following.
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+  if (!host.includes(".") || host.endsWith(".localhost") || host.endsWith(".local") ||
+      host.includes(":") || /^\d+\.\d+\.\d+\.\d+$/.test(host))
+    throw Error("Use a public HTTPS hostname, not a local address.");
+  url.hash = "";
+  return url;
+}
+// Even a path segment may be a token: expose only the host and the path's opening slash.
+const maskedWebhook = (value) => new URL(value).host + "/…";
+async function checkWebhook(url) {
+  const controller = new AbortController(), started = performance.now();
+  let timer;
+  try {
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(Error("timeout")); }, WEBHOOK_CHECK_MS);
+    });
+    // HEAD only. A 405 is still an HTTP answer; never retry with GET, OPTIONS or POST.
+    const response = await Promise.race([fetch(url.href, {
+      method: "HEAD", redirect: "manual", signal: controller.signal,
+    }), deadline]);
+    const latency = Math.round(performance.now() - started);
+    if (latency >= WEBHOOK_CHECK_MS) throw Error("timeout");
+    // Discard any unexpected response body, without reading or logging it.
+    if (response.body) response.body.cancel().catch(() => {});
+    const location = response.headers.get("Location");
+    if (response.status >= 300 && response.status < 400 && location) {
+      let target;
+      try { target = new URL(location, url); } catch { throw Error("bad_redirect"); }
+      if (viktorHost(target.hostname)) throw Error("viktor_redirect");
+    }
+    if (response.status >= 500) throw Error("server_error");
+    return latency;
+  } catch (error) {
+    if (error.message === "viktor_redirect") throw Error("That link redirects to Viktor. It cannot be added.");
+    if (error.message === "bad_redirect") throw Error("That link returned an unreadable redirect.");
+    if (error.message === "server_error") throw Error("That server has a problem (5xx). Try again later.");
+    if (controller.signal.aborted || error.message === "timeout")
+      throw Error("No answer within 0.9 seconds. The link was not added.");
+    throw Error("Could not reach that link. Check the address and try again.");
+  } finally { clearTimeout(timer); }
+}
+async function webhooks(request, env, url) {
+  await webhookSchema(env);
+  if (request.method === "GET") {
+    const rows = await env.DB.prepare("SELECT id, url, latency_ms, created_at FROM addon_webhooks ORDER BY created_at, id").all();
+    return json({ webhooks: rows.results.map(row => ({
+      id: row.id, label: maskedWebhook(row.url), latency_ms: row.latency_ms, created_at: row.created_at,
+    })), limit: MAX_WEBHOOKS, credits_per_webhook: CREDITS_PER_WEBHOOK });
+  }
+  if (request.method === "DELETE") {
+    const result = await stmt(env, "DELETE FROM addon_webhooks WHERE id = ?", url.pathname.slice(10)).run();
+    return result.meta?.changes ? json({ ok: true }) : json({ error: "That webhook was already removed." }, 404);
+  }
+  if (!request.headers.get("Content-Type")?.startsWith("application/json"))
+    return json({ error: "Send the link as JSON." }, 400);
+  // Bound input before parsing. Do not echo submitted URLs in any response.
+  const raw = await request.text();
+  if (raw.length > 8192) return json({ error: "That link is too long." }, 413);
+  let data, target;
+  try { data = JSON.parse(raw); } catch { return json({ error: "Body must be JSON" }, 400); }
+  try { target = webhookURL(data?.url); } catch (error) { return json({ error: error.message }, 400); }
+  if (await stmt(env, "SELECT id FROM addon_webhooks WHERE url = ?", target.href).first())
+    return json({ error: "That webhook is already saved." }, 409);
+  const count = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM addon_webhooks").first()).n);
+  if (count >= MAX_WEBHOOKS) return json({ error: "You can save up to " + MAX_WEBHOOKS + " webhooks. Remove one first." }, 409);
+  let latency;
+  try { latency = await checkWebhook(target); } catch (error) { return json({ error: error.message }, 422); }
+  // A second device may have signed in during the check.
+  if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again." }, 401);
+  const id = crypto.randomUUID();
+  // One atomic statement enforces both the cap and URL uniqueness during simultaneous adds.
+  const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at)
+    SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM addon_webhooks) < ?`,
+    id, target.href, latency, Date.now(), MAX_WEBHOOKS).run();
+  if (!result.meta?.changes) return json({ error: "Already saved, or the webhook list is full. Refresh the list." }, 409);
+  return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency }, 201);
+}
 async function schema(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS jobs (job_id TEXT PRIMARY KEY, status TEXT, result TEXT)"),
@@ -233,16 +330,22 @@ export default {
       await schema(env);
       return callback(request, env, url, ctx);
     }
-    const api = (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
+    const webhookRoute = (path === "/webhooks" && ["GET", "POST"].includes(method)) ||
+      (method === "DELETE" && /^\/webhooks\/[a-f0-9-]{36}$/.test(path));
+    const api = webhookRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
     if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
-    if (method === "POST" && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if (["POST", "DELETE"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if (webhookRoute) return webhooks(request, env, url);
     await schema(env);
     if (path === "/credits") {
       const completed = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'done'").first()).n);
-      return json({ total: 16000, per_job: 85, completed_jobs: completed, used: completed * 85, remaining: Math.max(0, 16000 - completed * 85) });
+      await webhookSchema(env);
+      const saved = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM addon_webhooks").first()).n);
+      const total = CREDITS_PER_WEBHOOK * (1 + saved);
+      return json({ total, per_job: 85, completed_jobs: completed, used: completed * 85, remaining: Math.max(0, total - completed * 85) });
     }
     if (method === "GET") {
       const p = await pipeline(env, path.slice(5));

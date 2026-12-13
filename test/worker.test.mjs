@@ -370,3 +370,141 @@ test("PIN hashing and the session heartbeat stay inside Workers Free limits", as
   assert.ok(beat >= 2000 && beat <= 5000, `heartbeat ${beat} ms`);
   assert.match(page, /if \(authenticated && !document\.hidden\) checkSession\(\); \}, HEARTBEAT_MS\)/);
 });
+
+
+// Add-on fixtures are invented example hosts. No network request leaves these tests.
+const addHook = (url, options = {}) => call("/webhooks", { method: "POST", body: { url }, ...options }, dashboard);
+function headStub(status = 204, headers = {}) {
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, init });
+    return new Response(null, { status, headers });
+  };
+}
+test("add-on routes require a session, and writes require the same origin", async () => {
+  headStub();
+  for (const [path, method] of [["/webhooks", "GET"], ["/webhooks", "POST"], ["/webhooks/" + "a".repeat(36), "DELETE"]]) {
+    assert.equal((await call(path, { method, cookie: "", body: method === "POST" ? {} : undefined }, dashboard)).status, 401);
+    if (method !== "GET") for (const headers of [{ Origin: "https://other.example" }, { "Sec-Fetch-Site": "cross-site" }])
+      assert.equal((await call(path, { method, headers, body: method === "POST" ? {} : undefined }, dashboard)).status, 403);
+  }
+  assert.equal(sent.length, 0);
+});
+test("HEAD-only add stores latency privately, masks every token, updates total and removal", async () => {
+  headStub(405); // Method not allowed is still an answer; do not fall back to a trigger-capable method.
+  const secretURL = "https://hooks.example.com/secret-path-token?token=private-query";
+  const response = await addHook(secretURL);
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.label, "hooks.example.com/…");
+  assert.ok(Number.isInteger(result.latency_ms) && result.latency_ms >= 0 && result.latency_ms < 900);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, secretURL); assert.equal(sent[0].init.method, "HEAD");
+  assert.equal(sent[0].init.redirect, "manual"); assert.ok(sent[0].init.signal instanceof AbortSignal);
+  assert.equal(sent[0].init.body, undefined);
+  const row = env.DB.db.prepare("SELECT * FROM addon_webhooks").get();
+  assert.equal(row.url, secretURL); assert.equal(row.latency_ms, result.latency_ms);
+  const listed = await (await call("/webhooks", {}, dashboard)).json();
+  assert.equal(listed.webhooks.length, 1); assert.equal(listed.limit, 20); assert.equal(listed.credits_per_webhook, 16000);
+  const exposed = JSON.stringify([result, listed]);
+  for (const hidden of [secretURL, "secret-path-token", "private-query", "?token", '"url"']) assert.ok(!exposed.includes(hidden), hidden);
+  assert.equal((await credits()).total, 32000); assert.equal((await credits()).remaining, 32000);
+  env.DB.db.prepare("INSERT INTO jobs VALUES (?, 'done', NULL)").run("completed-fixture");
+  assert.equal((await credits()).remaining, 31915);
+  const removed = await call("/webhooks/" + result.id, { method: "DELETE" }, dashboard);
+  assert.equal(removed.status, 200); assert.equal((await credits()).total, 16000);
+  assert.equal((await credits()).remaining, 15915);
+  assert.equal((await call("/webhooks/" + result.id, { method: "DELETE" }, dashboard)).status, 404);
+  assert.equal(sent.length, 1); // Listing, counting and deletion never contact saved webhooks.
+});
+test("Viktor host veto uses parsed, case-insensitive exact/suffix hosts including trailing dots", async () => {
+  headStub();
+  for (const url of ["https://viktor.com/a", "https://API.ViKtOr.CoM/a?token=fake", "https://deep.api.viktor.com/a",
+    "https://viktor.com./a", "https://api.viktor.com:443/a", "https://example.com@viktor.com/a",
+    "https://%76iktor.com/a", "https://viktor.com../a"]) {
+    const response = await addHook(url);
+    assert.equal(response.status, 400, url); assert.match((await response.json()).error, /Viktor/);
+  }
+  assert.equal(sent.length, 0);
+  for (const url of ["https://viktor.com.evil.net/a", "https://evil-viktor.com/a", "https://example.com/viktor.com",
+    "https://example.com/a?next=https://viktor.com"]) assert.equal((await addHook(url)).status, 201, url);
+  assert.equal(sent.length, 4);
+});
+test("manual redirects to any Viktor host are refused and never followed", async () => {
+  for (const location of ["https://viktor.com/a", "//API.VIKTOR.COM./a", "https://nested.api.viktor.com/a"]) {
+    headStub(302, { Location: location });
+    const response = await addHook("https://redirect.example.com/webhook");
+    assert.equal(response.status, 422); assert.match((await response.json()).error, /redirects to Viktor/);
+  }
+  assert.equal(sent.length, 3); assert.equal((await credits()).total, 16000);
+  headStub(307, { Location: "/next" });
+  assert.equal((await addHook("https://redirect.example.com/webhook")).status, 201);
+  assert.equal(sent.length, 4); // Other redirects count as an HTTP response, without following.
+});
+test("any timely non-5xx HTTP response is accepted, including 4xx", async () => {
+  for (const status of [200, 204, 301, 400, 401, 403, 404, 405, 429]) {
+    headStub(status);
+    assert.equal((await addHook("https://hooks.example.com/status/" + status)).status, 201, String(status));
+  }
+});
+test("5xx and DNS failures have plain safe reasons and add no credits", async () => {
+  for (const status of [500, 502, 503, 599]) {
+    headStub(status); const response = await addHook("https://dead.example.com/secret?token=fake");
+    assert.equal(response.status, 422); assert.match((await response.json()).error, /server.*problem.*5xx/i);
+  }
+  globalThis.fetch = async () => { throw Error("DNS failure at https://dead.example.com/private-token"); };
+  const response = await addHook("https://dead.example.com/private-token");
+  assert.equal(response.status, 422); const text = await response.text();
+  assert.match(text, /Could not reach/); assert.ok(!text.includes("private-token"));
+  assert.equal((await credits()).total, 16000);
+});
+test("an unanswered check aborts near 900ms, even if fetch ignores cancellation", async () => {
+  let signal;
+  globalThis.fetch = async (_, init) => { signal = init.signal; return new Promise(() => {}); };
+  const started = performance.now(), response = await addHook("https://slow.example.com/webhook");
+  const elapsed = performance.now() - started;
+  assert.equal(response.status, 422); assert.match((await response.json()).error, /0.9 seconds/);
+  assert.ok(elapsed >= 850 && elapsed < 1100, `deadline elapsed ${elapsed}ms`); assert.equal(signal.aborted, true);
+  assert.equal((await credits()).total, 16000);
+});
+test("duplicates normalize fragments and default ports; concurrent adds obey cap and uniqueness", async () => {
+  headStub();
+  const url = "https://hooks.example.com/webhook";
+  assert.equal((await addHook(url)).status, 201);
+  assert.equal((await addHook("https://HOOKS.example.com:443/webhook#ignored")).status, 409);
+  assert.equal(sent.length, 1);
+  const same = await Promise.all(Array.from({ length: 5 }, () => addHook("https://hooks.example.com/concurrent")));
+  assert.equal(same.filter(r => r.status === 201).length, 1);
+  const many = await Promise.all(Array.from({ length: 25 }, (_, i) => addHook("https://hooks.example.com/extra/" + i)));
+  assert.equal(many.filter(r => r.status === 201).length, 18);
+  assert.equal((await (await call("/webhooks", {}, dashboard)).json()).webhooks.length, 20);
+  assert.equal((await credits()).total, 336000);
+  const calls = sent.length; assert.equal((await addHook("https://hooks.example.com/over-cap")).status, 409);
+  assert.equal(sent.length, calls);
+});
+test("checker validates JSON, https and public hostnames without fetching", async () => {
+  headStub();
+  for (const url of [null, 7, "", "not a url", "http://example.com/a", "ftp://example.com/a", "https://user:pass@example.com",
+    "https://localhost/a", "https://127.0.0.1/a", "https://10.0.0.1/a", "https://[::1]/a", "https://service.local/a", "x".repeat(4097)])
+    assert.equal((await addHook(url)).status, 400, String(url));
+  assert.equal((await addHook("https://example.com", { raw: "{" })).status, 400);
+  assert.equal((await addHook("https://example.com", { raw: " ".repeat(8193) })).status, 413);
+  assert.equal((await addHook("https://example.com", { headers: { "Content-Type": "text/plain" } })).status, 400);
+  assert.equal(sent.length, 0);
+});
+test("a session replaced during the check cannot save a webhook", async () => {
+  globalThis.fetch = async () => {
+    env.DB.db.prepare("UPDATE router_auth SET session_hash = NULL").run();
+    return new Response(null, { status: 204 });
+  };
+  assert.equal((await addHook("https://hooks.example.com/webhook")).status, 401);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM addon_webhooks").get().n, 0);
+});
+test("phone add-on uses safe text, dynamic total/meter and existing polling only", async () => {
+  const html = await (await call("/", {}, dashboard)).text();
+  for (const text of ['id="webhookForm"', 'id="webhookUrl"', 'id="webhookList"', 'id="total"', 'aria-valuemax", String(c.total)',
+    'name.textContent = hook.label', 'loadDashboard()', 'Quick check', 'Viktor links are blocked'])
+    assert.ok(html.includes(text), text);
+  assert.ok(html.indexOf('id="webhookForm"') > html.indexOf('id="orb"'));
+  assert.equal((html.match(/setInterval\(/g) || []).length, 2);
+  assert.equal((await call("/run", { method: "POST", body: {} }, dashboard)).status, 503);
+});

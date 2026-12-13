@@ -107,6 +107,21 @@ main {
   pointer-events: none;
 }
 
+/* Add-on uses the existing glass, colors and phone-sized controls. */
+.addons { padding: 18px; }
+.addons h2 { font-size: 18px; margin: 0 0 8px; }
+.addon-help { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 0; }
+.addons label { display: block; font-size: 13px; margin: 14px 0 8px; }
+.addons input { width: 100%; min-width: 0; padding: 12px; min-height: 46px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(0,0,0,.28); color: var(--text); font: inherit; font-size: 16px; }
+.addons input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.addons .btn { width: 100%; margin: 10px 0 6px; min-height: 44px; }
+.addon-message { font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--cyan); overflow-wrap: anywhere; }
+.addon-message[data-error="true"] { color: var(--bad); }
+#webhookList { list-style: none; padding: 0; margin: 0; }
+#webhookList li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--edge); font-size: 13px; }
+#webhookList span { min-width: 0; overflow-wrap: anywhere; }
+#webhookList small { display: block; margin-top: 4px; color: var(--muted); }
+#webhookList .linkbtn { min-height: 44px; min-width: 58px; flex-shrink: 0; color: var(--muted); }
 /* Prompt runner: extend the existing glass controls. */
 .modes { display: flex; gap: 4px; padding: 4px; margin: 0 0 10px; border: 1px solid var(--edge); border-radius: 99px; }
 .modes label { flex: 1; text-align: center; cursor: pointer; font-size: 13px; }
@@ -205,7 +220,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
       <button class="linkbtn" id="lock" type="button">Lock</button>
     </div>
     <div class="count" aria-live="polite">
-      <b id="remaining">16,000</b><span>/ 16,000</span>
+      <b id="remaining">16,000</b><span id="total">/ 16,000</span>
     </div>
     <div class="meter" role="progressbar" aria-label="Credits remaining" aria-valuemin="0" aria-valuemax="16000" aria-valuenow="16000" id="meter"><i id="meterFill"></i></div>
     <div class="row" style="margin-top:10px"><span class="jobs" id="jobs">0 jobs completed</span><span class="jobs">85 per job</span></div>
@@ -215,6 +230,19 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     <canvas id="orb"></canvas>
     <div class="badge" id="badge">16k</div>
   </div>
+  <section class="glass addons" aria-labelledby="addonTitle">
+    <h2 id="addonTitle">Credits add-on</h2>
+    <p class="addon-help" id="addonHelp">Your app’s webhooks only. Viktor links are blocked.</p>
+    <form id="webhookForm" autocomplete="off">
+      <label for="webhookUrl">Webhook link</label>
+      <input id="webhookUrl" type="url" placeholder="https://example.com/…" maxlength="4096" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp">
+      <button class="btn" id="addWebhook" type="submit">Check &amp; add</button>
+    </form>
+    <p class="addon-help" id="checkHelp">Quick check · under 1 second · no jobs sent</p>
+    <p class="addon-help" id="addonRate"></p>
+    <p class="addon-message" id="webhookMessage" role="status" aria-live="polite"></p>
+    <ul id="webhookList" aria-label="Saved webhooks"></ul>
+  </section>
   <p class="session-note" id="sessionNote" role="status">One device at a time · private session</p>
 
   <form class="glass runner" id="runner">
@@ -311,6 +339,10 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     authVersion++;
     authenticated = false;
     app.inert = true;
+    $("webhookUrl").value = "";
+    $("webhookList").replaceChildren();
+    $("addonRate").textContent = "";
+    webhookMessage("");
     gate.hidden = false;
     gateErr.textContent = message || "";
     pinInput.value = "";
@@ -343,7 +375,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
       if (s.authenticated) {
         var wasLocked = !authenticated;
         unlock();
-        if (wasLocked) loadCredits().catch(function (err) { $("sessionNote").textContent = err.message; });
+        if (wasLocked) loadDashboard().catch(function (err) { $("sessionNote").textContent = err.message; });
       } else if (authenticated || firstCheck && s.reason) {
         var message = s.reason === "session_ended" ? "This device was signed out. Another device may have signed in." : "";
         lock(message);
@@ -365,9 +397,56 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     })(t0);
     $("meterFill").style.transform = "scaleX(" + (c.total ? c.remaining / c.total : 0) + ")";
     $("meter").setAttribute("aria-valuenow", String(c.remaining));
+    $("meter").setAttribute("aria-valuemax", String(c.total));
+    $("total").textContent = "/ " + fmt(c.total);
     $("jobs").textContent = fmt(c.completed_jobs) + (c.completed_jobs === 1 ? " job completed" : " jobs completed");
   }
   function loadCredits() { return api("/credits").then(renderCredits); }
+  function webhookMessage(text, error) {
+    $("webhookMessage").textContent = text;
+    $("webhookMessage").dataset.error = String(!!error);
+  }
+  function loadWebhooks() {
+    return api("/webhooks").then(function (data) {
+      if (!authenticated) return;
+      $("addonRate").textContent = "+" + fmt(data.credits_per_webhook) + " credits per webhook · " +
+        data.webhooks.length + "/" + data.limit + " saved";
+      $("webhookList").replaceChildren();
+      data.webhooks.forEach(function (hook) {
+        var li = document.createElement("li"), name = document.createElement("span"), detail = document.createElement("small");
+        name.textContent = hook.label;
+        detail.textContent = "Answered in " + hook.latency_ms + " ms";
+        name.appendChild(detail);
+        var remove = document.createElement("button");
+        remove.type = "button"; remove.className = "linkbtn"; remove.textContent = "Remove";
+        remove.setAttribute("aria-label", "Remove " + hook.label);
+        remove.addEventListener("click", function () {
+          remove.disabled = true;
+          api("/webhooks/" + encodeURIComponent(hook.id), { method: "DELETE" }).then(function () {
+            webhookMessage("Webhook removed. Credits updated.");
+            return Promise.all([loadWebhooks(), loadCredits()]);
+          }).catch(function (err) { webhookMessage(err.message, true); remove.disabled = false; });
+        });
+        li.append(name, remove); $("webhookList").appendChild(li);
+      });
+    });
+  }
+  function loadDashboard() { return Promise.all([loadCredits(), loadWebhooks()]); }
+  $("webhookForm").addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!authenticated || $("addWebhook").disabled) return;
+    var value = $("webhookUrl").value.trim();
+    // The full link is sent only to our authenticated API, never retained in the UI or localStorage.
+    $("webhookUrl").value = "";
+    $("addWebhook").disabled = true; $("addWebhook").textContent = "Checking…";
+    webhookMessage("");
+    api("/webhooks", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: value }) }).then(function (hook) {
+      webhookMessage("Webhook added · " + hook.latency_ms + " ms. Credits updated.");
+      return loadDashboard();
+    }).catch(function (err) { webhookMessage(err.message, true); })
+      .finally(function () { $("addWebhook").disabled = false; $("addWebhook").textContent = "Check & add"; });
+  });
 
   function setState(state, label, text) {
     answer.dataset.state = state;
@@ -457,7 +536,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     api(configured ? "/auth/login" : "/auth/setup", { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(function () {
       pinInput.value = ""; $("confirmPin").value = "";
-      configureGate(true); unlock(); loadCredits().catch(function (err) { $("sessionNote").textContent = err.message; });
+      configureGate(true); unlock(); loadDashboard().catch(function (err) { $("sessionNote").textContent = err.message; });
       if (CHAT_ENABLED) promptEl.focus(); else $("lock").focus();
     }).catch(function (err) {
       gateErr.textContent = err.message;

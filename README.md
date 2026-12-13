@@ -14,7 +14,7 @@ Five failed PIN attempts trigger a shared one-minute lockout, including parallel
 
 ## Parked chat: one switch
 
-`const CHAT_ENABLED = false` in `worker.js` is the single production switch. It controls both the rendered UI and the `/run`, `/callback`, `/job/*` and `/memory/clear` routes, which return 503 while paused. No webhook is called. All orchestrator code, UI and tests remain.
+`const CHAT_ENABLED = false` in `worker.js` is the single production switch. It controls both the rendered UI and the `/run`, `/callback`, `/job/*` and `/memory/clear` routes, which return 503 while paused. No jobs are sent to any webhook. The add-on performs only an explicit HEAD check when saving a link. All orchestrator code, UI and tests remain.
 
 To restore chat later, set the switch to `true` and supply `VIKTOR_WEBHOOK_URL` and `CALLBACK_SECRET` as Cloudflare **Secrets**. The webhook URL contains a token and must never be put in this public repository. No `ACCESS_PIN` Secret is used, even when chat returns: browser APIs use the D1-backed device session.
 
@@ -30,9 +30,19 @@ To restore chat later, set the switch to `true` and supply `VIKTOR_WEBHOOK_URL` 
 
 The browser creates a session UUID in localStorage. Each completed pipeline appends a deterministic, concise topic/outcome excerpt (no additional AI call), retaining the last 2,000 characters. Completion and memory append share a D1 transaction. Failed outcomes are remembered too. Clear Session Memory deletes that session's scratchpad and rotates the browser session so a late old callback cannot refill the new topic.
 
-Credits are `max(0, 16000 - completed_jobs * 85)` from D1 `jobs`. Each callback-completed webhook job counts, including an `ERROR:` reply; a fully completed Deep pipeline uses 340 credits. Refused webhook sends do not count. Existing completed jobs remain included.
+Credits are `max(0, CREDITS_PER_WEBHOOK * (1 + saved_webhooks) - completed_jobs * 85)` from D1. The one editable `CREDITS_PER_WEBHOOK = 16000` constant supplies both the base and each saved webhook’s add-on. These are this app’s local credits, not credits granted by any outside service. Each callback-completed webhook job counts, including an `ERROR:` reply; a fully completed Deep pipeline uses 340 credits. Refused webhook sends do not count. Existing completed jobs remain included.
 
 The Worker auto-creates `jobs`, `pipelines` and `session_memory` using `CREATE TABLE IF NOT EXISTS`. Legacy `workers` and `api_keys` remain untouched and unused.
+
+## Credits add-on
+
+After PIN sign-in, add or remove up to 20 of your own app’s HTTPS webhooks below the orb. Saving a webhook only stores and counts it; saved links are never used to send jobs, even if parked chat is restored. This does not pool Viktor workspaces or change another service’s credits.
+
+The server parses URLs and refuses `viktor.com` and all subdomains, case-insensitively, including redirect Locations to those hosts. Look-alikes such as `viktor.com.evil.net` are not treated as Viktor. Credentials in URLs, non-HTTPS links, IP literals and local hostnames are refused. Fragments are discarded; canonical duplicate URLs are refused. The database enforces the cap and uniqueness atomically even during concurrent adds.
+
+The one validation request is **HEAD**, manual redirects, with an abort/deadline at 900 ms. Any timely HTTP response below 500 (including 401/404/405) is a reachability answer; 5xx, network failures and timeouts are refused in plain words. No GET, OPTIONS, POST, retry or redirect follow is sent. This checks reachability, not webhook ownership or ability to accept a future job. It assumes targets honor HTTP’s safe HEAD semantics: no client can guarantee a third-party server will not charge or perform side effects on HEAD. The network check is bounded; database/network scheduling may add time to the overall save request.
+
+`addon_webhooks` auto-creates in existing D1, with ID, canonical full URL, measured latency in milliseconds and creation time. Full links never appear in API responses, application logs or page storage. A list shows only `host/…` (even the first path segment may be a token), measured latency and a Remove button. The input is cleared as soon as it is submitted. HTTPS protects the browser-to-Worker request. No polling was added. A second-device sign-in during validation prevents the old session from saving.
 
 ## Routes
 
@@ -44,6 +54,9 @@ The Worker auto-creates `jobs`, `pipelines` and `session_memory` using `CREATE T
 | `POST /auth/login` | PIN + attempt limit | `{pin}` replaces the active device session. |
 | `POST /auth/logout` | current cookie | Clears this session without affecting a newer one. |
 | `GET /credits` | session cookie | D1 credit totals. |
+| `GET /webhooks` | session cookie | Masked labels, IDs, latency, creation time, cap and per-webhook credits. Never full URLs. |
+| `POST /webhooks` | session cookie + same-origin | `{url}` checks and stores one own-app webhook; returns masked metadata. |
+| `DELETE /webhooks/:id` | session cookie + same-origin | Removes one saved webhook and its local credit add-on. |
 | `POST /run` | paused | Retained `{prompt, session_id, mode?}` pipeline route. |
 | `GET /job/:pipeline_id` | paused | Retained pipeline status route. |
 | `POST /memory/clear` | paused | Retained scratchpad clearing route. |
@@ -66,7 +79,7 @@ node --test test/worker.test.mjs
 node test/dev-server.mjs
 ```
 
-Preview: http://localhost:8787. Set a made-up six-digit PIN in the page; the in-memory SQLite/D1 harness resets when the server restarts. No default PIN exists. `PREVIEW_CHAT=1 node test/dev-server.mjs` exercises the parked chat with simulated Viktor; production remains paused. A prompt containing `preview-error` demonstrates failure. SQLite can print an experimental warning on Node 22.
+Preview: http://localhost:8787. Set a made-up six-digit PIN in the page; the in-memory SQLite/D1 harness resets when the server restarts. No default PIN exists. `PREVIEW_CHAT=1 node test/dev-server.mjs` exercises the parked chat with simulated Viktor; production remains paused. A prompt containing `preview-error` demonstrates failure. SQLite can print an experimental warning on Node 22. `PREVIEW_WEBHOOKS=1 node test/dev-server.mjs` stubs HEAD to `hooks.example.com` (accepted) and `dead.example.com` (network failure) for deterministic local screenshots without any target traffic. All other destinations use the normal checker.
 
 ## Operational limits
 

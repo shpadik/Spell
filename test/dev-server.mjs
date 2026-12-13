@@ -18,6 +18,12 @@ async function dispatch(request) {
 }
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
+  // Opt-in deterministic fixtures: never contact these hosts during screenshot checks.
+  if (process.env.PREVIEW_WEBHOOKS === "1" && init?.method === "HEAD") {
+    const host = new URL(url).hostname;
+    if (host === "hooks.example.com") return new Response(null, { status: 204 });
+    if (host === "dead.example.com") throw new TypeError("Simulated DNS failure");
+  }
   if (String(url) !== env.VIKTOR_WEBHOOK_URL) return realFetch(url, init);
   const { job_id, prompt, callback_url } = JSON.parse(init.body);
   setTimeout(() => {
