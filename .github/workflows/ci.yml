@@ -1,0 +1,19 @@
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax
+        run: node --check worker.js && node --check direct-chat.js && node --check test/ui-chat.cjs
+      - name: Worker and chat tests
+        run: node --test test/worker.test.mjs test/chat.test.mjs

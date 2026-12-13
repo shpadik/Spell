@@ -8,6 +8,9 @@ const worker = await loadWorker({ chatEnabled });
 const port = Number(process.env.PORT || 8787);
 const seed = Array.from({ length: Number(process.env.DONE || 0) }, (_, i) => ({ job_id: "seed" + i, status: "done" }));
 const env = { DB: fakeDB(seed), ...(chatEnabled ? { VIKTOR_WEBHOOK_URL: "http://fake-viktor/", CALLBACK_SECRET: "dev-secret" } : {}) };
+// Explicit local-only fixtures. This is not a provider credential or production fallback.
+const providerFixture = process.env.PREVIEW_PROVIDER === "1";
+if (providerFixture) env.OPENROUTER_API_KEY = "local-fixture-not-a-key";
 
 async function dispatch(request) {
   const ctx = executionContext();
@@ -18,6 +21,22 @@ async function dispatch(request) {
 }
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
+  if (providerFixture && String(url).startsWith("https://openrouter.ai/api/v1/")) {
+    if (String(url).endsWith("/models")) return Response.json({ data: [{
+      id: "fixture/reasoning-vision", name: "Local fixture · reasoning + vision",
+      architecture: { input_modalities: ["text","image"], output_modalities: ["text"] },
+      supported_parameters: ["reasoning"], context_length: 128000,
+      reasoning: { supported_efforts: ["max","xhigh","high","medium","low"], default_effort: "high" },
+      pricing: { prompt: "0", completion: "0" },
+    }, {
+      id: "fixture/text", name: "Local fixture · text only",
+      architecture: { input_modalities: ["text"], output_modalities: ["text"] }, supported_parameters: [],
+    }] });
+    return Response.json({ choices: [{ message: {
+      content: "Start small, learn quickly.\n\n1. Choose one clear outcome for your first week.\n2. Build the smallest version that tests the idea.\n3. Share it with a few people and use their feedback to decide what comes next.\n\nLocal preview fixture — no model was called.",
+      reasoning: "Local preview fixture: I compared a large launch with a smaller, reversible pilot. A focused first step makes feedback more useful.",
+    } }] });
+  }
   // Opt-in deterministic fixtures: never contact these hosts during screenshot checks.
   if (process.env.PREVIEW_WEBHOOKS === "1" && init?.method === "HEAD") {
     const host = new URL(url).hostname;

@@ -1,6 +1,45 @@
 # Viktor Router
 
-A private credits dashboard with a large liquid orb and a smaller gradient number bubble. Chat is paused, not deleted. The dashboard and login need only the existing D1 binding `DB`: no Cloudflare Secrets.
+A private credits dashboard with a large liquid orb, plus a separate **Chat** tab at `/chat`. The legacy webhook chat is paused, not deleted. The dashboard and login still need only the existing D1 binding `DB`: no Cloudflare Secrets.
+
+## Direct-model chat workspace
+
+Open **Chat ↗** in the dashboard header after PIN sign-in. `/chat` uses the same cookie, one-device session and same-origin protection as Settings. A signed-out visitor sees only a sign-in link. Lock and session revocation clear the displayed chat and attachments; chats are not stored in localStorage.
+
+The provisional provider is **OpenRouter**. Its protocol is isolated in `direct-chat.js` so a different provider can replace it without changing authentication, the dashboard or the parked pipeline. Provider selection still needs owner confirmation before deployment.
+
+### Enable real responses
+
+1. In Cloudflare's Worker settings, add `OPENROUTER_API_KEY` as an encrypted **Secret**, never a plaintext variable in this repository. Enter the value directly in Cloudflare, not in a chat, issue or pull request.
+2. Redeploy/reload the Worker as Cloudflare requires. The Chat tab loads current text-output models from OpenRouter's `/api/v1/models`, cached in the Worker isolate for five minutes.
+3. Choose a model, check its current input/output token prices and supported thinking levels, and send a message. Usage is billed by OpenRouter and **does not use or grant dashboard credits**.
+
+Without a key, Chat explicitly names the missing Secret and disables sending. Dashboard credits, Settings, PIN rules, add-on webhooks and `CHAT_ENABLED=false` are unaffected. No secret reaches the browser. No invented Viktor-only model names are substituted: only models actually returned by the provider appear. Availability depends on the provider account.
+
+### Thinking, files and history
+
+- The provider catalog's `reasoning.supported_efforts` determines the slider, ordered Low → Medium → High → XHigh → Max where supported. A `null` list means all gateway efforts are accepted; absent metadata means no effort selector. Minimal/none-only models use provider defaults. `reasoning.default_effort`, when advertised and selectable, gets the distinctive glow; no recommendation is invented. Each higher level has a brighter, faster contained colour flow; reduced-motion settings disable motion.
+- The browser's native picker provides Photos/Google Photos/Files where the device offers them. No Google Photos API or account access is involved. Up to three PNG/JPEG/WebP images or plain-text/code files can be attached, 500 KB total (text files 100 KB each). Images require a vision model. PDFs and other binary documents are explicitly refused. Attachments are sent to the selected model provider and stored with that chat in D1.
+- Responses include an expandable **Provider-shared reasoning** section only if the provider returns one. Hidden reasoning is not invented or exposed. Provider reasoning is display-only and not replayed as an instruction.
+- `direct_chats` is auto-created in the existing D1 database. It stores titles, messages, attachments, model/effort metadata and provider-shared reasoning, with no separate per-person accounts (the site is one private PIN workspace). Recent 50 chats appear on the left, or behind the history button on phones. Each can be reopened or permanently deleted; operator D1 backups may retain deleted data. These chats are separate from legacy session memory.
+- Replies use a non-streaming request with a 60-second timeout and an 8,192-token combined visible/reasoning output cap. The UI shows an honest waiting state and Stop control, not fake intermediate thoughts. Stop cancels waiting; the provider may still finish, save a reply and bill work already started. Check history before retrying. There are no automatic retries.
+- Maximum 60 messages per conversation, bounded request/history sizes, and a 75-second same-chat concurrency lease limit individual requests. Completed conversations are not automatically pruned. D1 and Workers request/storage quotas still apply; a PIN owner can incur provider charges. There is no application-level daily spend cap—set provider-side limits.
+- Dashboard Settings (mode, memory tier, pinned goal, retry, timeout and auto-summarize) remain saved but are **not consumed by direct chat**. Model and thinking controls in Chat apply to direct requests. GitHub tools, repository access, background agents and website execution are not part of this change.
+
+### Local verification
+
+```sh
+node --test test/chat.test.mjs
+node --test test/worker.test.mjs test/chat.test.mjs
+node --check worker.js && node --check direct-chat.js
+node test/dev-server.mjs
+# Optional deterministic UI fixture, never a real provider call:
+PREVIEW_PROVIDER=1 PORT=8788 node test/dev-server.mjs
+# Optional: after installing Playwright + Chromium outside the repo
+PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-chat.cjs
+```
+
+The fixture catalog is clearly named "Local fixture" and only exists in the opt-in test server. The normal preview and production never fall back to simulated replies. Live paid inference requires the owner's Cloudflare Secret and was not verified without it.
 
 ## First visit and one-device login
 

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06070d">
+<meta name="robots" content="noindex,nofollow">
+<title>Chat · Viktor Router</title>
+<style>
+:root{color-scheme:dark;--bg:#06070d;--text:#f3f5fb;--muted:#9aa3b8;--faint:#6b7389;--edge:rgba(255,255,255,.14);--cyan:#5fe3ff;--violet:#8f7bff;--pink:#ff7ad1;font-family:ui-sans-serif,-apple-system,"SF Pro Display","Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-size:14px}body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 85% 85%,#8f7bff18,transparent 60%),radial-gradient(ellipse at 12% 0%,#5fe3ff16,transparent 55%)}button,input,textarea,select{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}button,a{touch-action:manipulation}button,a.button{border:1px solid var(--edge);background:#ffffff08;color:var(--text);border-radius:12px;min-height:42px;padding:10px 14px;cursor:pointer;text-decoration:none}button:hover,a.button:hover{background:#ffffff13}button:disabled{opacity:.4;cursor:not-allowed}:focus-visible{outline:2px solid var(--cyan);outline-offset:4px}a{color:var(--cyan)}.muted{color:var(--muted)}.small{font-size:12px;line-height:1.6}.eyebrow{text-transform:uppercase;font-size:10px;font-weight:650;letter-spacing:.18em;color:var(--muted)}.glass{border:1px solid var(--edge);background:linear-gradient(165deg,#ffffff0d,#ffffff05);box-shadow:inset 0 1px #ffffff10,0 24px 60px -24px #0009;backdrop-filter:blur(28px) saturate(170%)}
+.shell{height:100dvh;min-height:500px;display:grid;grid-template-columns:260px minmax(0,1fr);position:relative}.sidebar{display:flex;flex-direction:column;padding:28px 18px 20px;border-right:1px solid #ffffff0c;background:#05070c66;min-height:0}.brand{display:flex;align-items:center;gap:10px;font-weight:650;padding:0 10px 26px}.mark{height:28px;width:28px;border-radius:9px;background:linear-gradient(130deg,#b9f3ff,#8f7bff);color:#101221;display:grid;place-items:center}.sidebar .new{text-align:left;background:#ffffff0c}.history-head{display:flex;justify-content:space-between;align-items:center;margin:32px 10px 12px}.history{overflow:auto;flex:1;min-height:80px}.history button{border:0;width:100%;text-align:left;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}.history button[aria-current=true]{background:#ffffff0c;color:var(--text)}.history-empty{padding:6px 10px;color:var(--faint);line-height:1.8;font-size:12px}.side-foot{border-top:1px solid #ffffff0c;padding:18px 10px 0;line-height:1.8;color:var(--faint);font-size:11px}.workspace{min-width:0;display:flex;flex-direction:column;min-height:0}.topbar{height:82px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 36px;border-bottom:1px solid #ffffff0a;gap:12px}.tabs{display:flex;align-items:center;gap:22px}.tabs a{text-decoration:none;color:var(--muted);padding:10px 0;font-size:13px}.tabs a[aria-current]{color:var(--text);border-bottom:2px solid var(--cyan)}.top-actions{display:flex;align-items:center;gap:12px}.status-dot{width:6px;height:6px;display:inline-block;border-radius:50%;background:var(--faint);margin-right:6px}.status-dot.ready{background:var(--cyan)}.mobile-only{display:none}.content{flex:1;min-height:0;overflow:auto;padding:26px 36px}.welcome{max-width:700px;margin:clamp(28px,8vh,100px) auto 40px;text-align:center}.orb{width:66px;height:66px;margin:0 auto 28px;border-radius:50%;background:radial-gradient(circle at 30% 20%,#dbfaff,#7fcbff 17%,#8072e7 48%,#171c3c 75%);box-shadow:inset -6px -8px 15px #06070d99,0 0 48px #8f7bff25}.welcome h1{font-size:clamp(28px,3.3vw,42px);font-weight:550;letter-spacing:-.045em;margin:14px 0}.welcome>p{font-size:15px;line-height:1.8;color:var(--muted);margin:0}.suggestions{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:36px 0 28px;text-align:left}.suggestions button{padding:18px 16px;line-height:1.7;border-color:#ffffff0c;font-size:12px;text-align:left}.suggestions b{display:block;font-weight:500;color:var(--text);margin-bottom:4px}.suggestions span{color:var(--faint)}.notice{max-width:760px;margin:0 auto 20px;border-radius:14px;padding:13px 16px;line-height:1.7;color:var(--muted);font-size:12px;display:flex;gap:12px;align-items:start}.notice strong{font-weight:500;color:#d3d8ed}.notice-icon{color:var(--cyan)}.messages{max-width:760px;margin:0 auto}.message{margin:8px 0 30px;line-height:1.8}.message-head{font-size:11px;letter-spacing:.07em;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between;gap:12px}.message-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}.message.user .message-body{background:#ffffff08;border:1px solid #ffffff0a;border-radius:18px;padding:16px 20px}.message img{max-width:230px;max-height:220px;border-radius:14px;margin-top:12px}details{margin-bottom:14px;padding:10px 14px;border:1px solid #ffffff0c;border-radius:12px;color:var(--muted);font-size:12px}summary{cursor:pointer}details pre{white-space:pre-wrap;font:inherit;max-height:240px;overflow:auto}
+.compose-area{padding:8px 36px max(18px,env(safe-area-inset-bottom));flex:none}.composer{max-width:760px;margin:auto;border-radius:22px;padding:16px 18px 12px;position:relative}.composer textarea{width:100%;resize:vertical;min-height:65px;max-height:160px;background:none;border:0;color:var(--text);outline:none;padding:4px;line-height:1.6}.composer textarea::placeholder{color:var(--faint)}.tools{display:flex;justify-content:space-between;align-items:center;gap:8px}.tool-left{display:flex;gap:6px;align-items:center;min-width:0}.icon-button{padding:7px 12px;font-size:19px;background:transparent;border-color:transparent;min-width:42px}.model-button{border-color:transparent;background:transparent;max-width:290px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--muted);text-align:left}.send{background:linear-gradient(125deg,#caf6ff,#b8a7fa);color:#13182b;border:0;font-size:18px;width:42px;padding:8px}.send:hover{background:#d8d1ff}.footnote{text-align:center;color:var(--faint);font-size:10px;line-height:1.7;margin:10px auto 0;max-width:700px}.attachments{display:flex;gap:8px;flex-wrap:wrap}.attachments button{font-size:11px;padding:6px 9px;min-height:32px;max-width:100%;overflow-wrap:anywhere}.error{max-width:760px;margin:0 auto 10px;color:#ffaaa9;font-size:12px;line-height:1.7}.pending{color:var(--muted);padding:10px 0}.pending:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--cyan);margin-right:9px;animation:pulse 1.4s infinite alternate}@keyframes pulse{to{opacity:.25;box-shadow:0 0 14px var(--violet)}}[hidden]{display:none!important}
+dialog{color:var(--text);padding:24px;border-radius:24px;width:min(480px,calc(100vw - 28px));max-height:85dvh;overflow:auto;background:#10131feb;border:1px solid var(--edge);box-shadow:0 24px 80px #000a;backdrop-filter:blur(30px)}dialog::backdrop{background:#03050ba6;backdrop-filter:blur(7px)}.dialog-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}.dialog-head h2{font-size:18px;margin:0;font-weight:550;letter-spacing:-.02em}.field-label{display:block;color:var(--muted);font-size:12px;margin:16px 0 10px}input[type=search],select{width:100%;border:1px solid var(--edge);border-radius:12px;background:#080b14;color:var(--text);padding:12px;font-size:13px}select{margin-top:10px}select option{background:#10131f}.effort-title{display:flex;justify-content:space-between;align-items:center;margin-top:22px}.badge{font-size:10px;color:#aeefff;border:1px solid #5fe3ff35;border-radius:20px;padding:4px 8px}.energy{--energy:.35;--speed:7s;position:relative;margin-top:24px;border-radius:20px;padding:12px 10px 7px;border:1px solid #ffffff1c;isolation:isolate;background:#151a2d}.energy:before{content:"";position:absolute;inset:4px;border-radius:18px;z-index:-1;background:linear-gradient(100deg,#5fe3ff,#8f7bff,#ff7ad1,#5fe3ff);background-size:300% 100%;opacity:var(--energy);filter:blur(9px);animation:flow var(--speed) linear infinite;transition:opacity .4s,filter .4s}.energy.recommended{box-shadow:0 0 22px #8f7bff38;border-color:#c4b8ff77}.energy input{width:100%;accent-color:#dcdaff;cursor:pointer;height:24px}.levels{display:flex;justify-content:space-between;color:#cbd0e2;font-size:10px;padding:6px 3px}.energy[data-level="4"]:before{filter:blur(13px)}@keyframes flow{to{background-position:150% 0}}.model-meta{font-size:11px;color:var(--muted);line-height:1.8;min-height:38px;margin-top:12px}.dialog-done{width:100%;margin-top:20px}.auth-panel{text-align:center;padding:24px;max-width:430px;margin:20vh auto;position:relative}.auth-panel h1{font-size:26px}.auth-panel p{line-height:1.9;color:var(--muted)}.history-dialog{padding:20px}.history-dialog .history{max-height:55vh}.conversation-actions{max-width:760px;margin:20px auto 0;text-align:right}.conversation-actions button{font-size:11px;color:var(--faint);border:0}
+@media(min-width:1500px){.content{padding-top:40px}.welcome{margin-top:12vh}}@media(max-width:850px){.shell{grid-template-columns:210px 1fr}.sidebar{padding-left:12px;padding-right:12px}.topbar{padding:0 22px}.content{padding:24px}.compose-area{padding-left:24px;padding-right:24px}.suggestions{grid-template-columns:1fr}.suggestions button:nth-child(n+2){display:none}.welcome{margin-top:5vh}.provider-label{display:none}}@media(max-width:600px){.shell{display:flex;min-height:400px}.sidebar{display:none}.workspace{width:100%}.mobile-only{display:inline-flex}.topbar{height:66px;padding:0 16px;gap:6px}.tabs{gap:17px}.tabs a{font-size:12px}.top-actions{gap:0}.top-actions .small{display:none}.top-actions button{font-size:11px;border:0;background:transparent;padding:8px}.content{padding:20px 16px}.welcome{margin:30px auto 24px}.orb{width:50px;height:50px;margin-bottom:22px}.welcome h1{font-size:30px}.welcome>p{font-size:13px}.suggestions{margin:24px 0}.suggestions button{padding:13px 16px}.notice{padding:12px 14px;font-size:11px;gap:9px}.compose-area{padding:4px 12px max(14px,env(safe-area-inset-bottom))}.composer{padding:12px 10px 10px;border-radius:20px}.composer textarea{font-size:16px;min-height:70px}.model-button{max-width:205px;padding:10px 4px;font-size:11px}.icon-button{padding:7px 8px;min-width:36px}.footnote{font-size:9px;max-width:310px}.message-body{font-size:13px}.message.user .message-body{padding:12px 16px}.message-head{font-size:10px}.welcome .eyebrow{font-size:9px}}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<section id="locked" class="auth-panel" hidden><div class="orb" aria-hidden="true"></div><h1>Your private workspace</h1><p>Sign in with your PIN on the dashboard to open chat. The same one-device session protects both tabs.</p><a class="button" href="/">Go to sign in →</a></section>
+<div id="app" class="shell" hidden>
+  <aside class="sidebar" aria-label="Past chats">
+    <div class="brand"><span class="mark" aria-hidden="true">V</span> Viktor Router</div>
+    <button class="new" id="newChat">＋ &nbsp; New chat</button>
+    <div class="history-head"><span class="eyebrow">Past chats</span><span class="small muted">↙</span></div>
+    <div id="history" class="history"></div>
+    <div class="side-foot">Your space to think things through.<br>Chats are saved to your private dashboard.<br><br>GitHub tools are not connected.</div>
+  </aside>
+  <main class="workspace">
+    <header class="topbar">
+      <nav class="tabs" aria-label="Workspace"><button class="icon-button mobile-only" id="openHistory" aria-label="Open past chats">☰</button><a href="/">Dashboard</a><a href="/chat" aria-current="page">Chat</a></nav>
+      <div class="top-actions"><span class="small muted provider-label"><i class="status-dot" id="statusDot"></i><span id="connection">Not connected</span></span><button id="mobileNew" class="mobile-only" aria-label="Start new chat">＋ New</button><button id="lock">Lock</button></div>
+    </header>
+    <div class="content" id="content">
+      <section class="welcome" id="welcome">
+        <div class="orb" aria-hidden="true"></div>
+        <span class="eyebrow">A little space for big ideas</span>
+        <h1>What are we thinking about?</h1>
+        <p>Pick your model. Set the pace. Make something happen.</p>
+        <div class="suggestions">
+          <button data-prompt="Help me turn an idea into a practical plan. Ask me what I want to build."><b>↗ &nbsp; Shape an idea</b><span>From a thought to a clear next step</span></button>
+          <button data-prompt="Help me understand a difficult topic. Ask me what I am exploring."><b>✳ &nbsp; Go a little deeper</b><span>Break down something complex</span></button>
+          <button data-prompt="Help me improve a piece of writing. Ask me to share my draft."><b>✎ &nbsp; Find the right words</b><span>Draft, rethink, and make it yours</span></button>
+        </div>
+      </section>
+      <aside class="notice glass" id="setupNotice"><span class="notice-icon" aria-hidden="true">◇</span><div><strong id="noticeTitle">Connecting your workspace</strong><br><span id="noticeText">Checking provider configuration…</span></div></aside>
+      <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <div class="messages pending" id="pending" role="status" hidden>Thinking with your selected model…</div>
+      <div class="conversation-actions" id="conversationActions" hidden><button id="deleteChat">Delete this chat</button></div>
+    </div>
+    <div class="compose-area">
+      <p class="error" id="error" role="alert"></p>
+      <form class="composer glass" id="composer">
+        <div id="attachments" class="attachments" aria-label="Attachments"></div>
+        <label for="prompt" class="eyebrow" hidden>Message</label>
+        <textarea id="prompt" aria-label="Message" placeholder="Ask anything, or start with an idea…" maxlength="20000" rows="2"></textarea>
+        <div class="tools"><div class="tool-left"><button type="button" class="icon-button" id="attach" aria-label="Attach photos or text files" title="Photos or text files">＋</button><button type="button" class="model-button" id="openModel" aria-haspopup="dialog">Choose model &amp; thinking ⌄</button></div><button class="send" id="send" type="submit" aria-label="Send message" disabled>↑</button><button id="stop" type="button" hidden>Stop</button></div>
+        <input type="file" id="filePicker" accept="image/png,image/jpeg,image/webp,text/plain,text/markdown,.txt,.md,.csv,.json,.js,.py,.html,.css" multiple hidden>
+      </form>
+      <p class="footnote">Real models, your provider account. Replies can be mistaken.<br>Attachments are sent to the selected provider. No GitHub or background tools.</p>
+    </div>
+  </main>
+</div>
+<dialog id="modelDialog" aria-labelledby="modelTitle">
+  <div class="dialog-head"><h2 id="modelTitle">Choose how you think</h2><button class="icon-button" id="closeModel" aria-label="Close model picker">×</button></div>
+  <label for="modelSearch" class="field-label">Search live provider catalog</label><input id="modelSearch" type="search" placeholder="Search models…" autocomplete="off">
+  <label for="modelSelect" class="field-label">Model</label><select id="modelSelect" size="5" aria-describedby="modelMeta"></select>
+  <p id="modelMeta" class="model-meta"></p>
+  <div class="effort-title"><span class="field-label">Thinking effort · <b id="effortValue">Standard</b></span><span class="badge" id="recommended" hidden>Provider default</span></div>
+  <div class="energy" id="energy" data-level="1"><input id="effort" type="range" min="0" max="4" value="1" step="1" aria-label="Thinking effort" aria-valuetext="Medium"><div class="levels" id="effortLabels" aria-hidden="true"></div></div>
+  <p class="small muted" id="effortHelp">Available levels and the default come from the live provider catalog.</p>
+  <button class="dialog-done" id="doneModel">Use this setup</button>
+</dialog>
+<dialog id="historyDialog" class="history-dialog" aria-labelledby="historyTitle"><div class="dialog-head"><h2 id="historyTitle">Past chats</h2><button id="closeHistory" aria-label="Close past chats">×</button></div><div id="mobileHistory" class="history"></div></dialog>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id), levels = ["low","medium","high","xhigh","max"];
+  let authenticated = false, configured = false, catalog = [], selected = null, attachments = [], current = crypto.randomUUID(), messages = [], busy = false, controller = null, generation = 0;
+  const selectedEffort = () => selected?.efforts?.[Number($("effort").value)] || "medium";
+  const error = text => { $("error").textContent = text; };
+  async function api(path, options = {}) {
+    const response = await fetch(path, options);
+    const data = await response.json();
+    if (response.status === 401) { endSession(); throw Error("Your session ended. Sign in again on the dashboard."); }
+    if (!response.ok) throw Error(data.error || "Request failed.");
+    return data;
+  }
+  function endSession() {
+    authenticated = false; generation++; controller?.abort();
+    $("app").hidden = true; $("locked").hidden = false;
+    messages = []; attachments = []; catalog = []; selected = null;
+    $("prompt").value = ""; $("messages").replaceChildren(); $("history").replaceChildren(); $("mobileHistory").replaceChildren();
+    $("modelSelect").replaceChildren(); $("attachments").replaceChildren();
+    document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  }
+  function updateSend() { $("send").disabled = !configured || !selected || busy || !authenticated || !$("prompt").value.trim(); $("attach").disabled = busy; $("openModel").disabled = busy; }
+  function renderAttachments() {
+    $("attachments").replaceChildren();
+    attachments.forEach((a,i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = a.name + " ×"; b.setAttribute("aria-label","Remove " + a.name); b.onclick = () => { attachments.splice(i,1); renderAttachments(); }; $("attachments").append(b); });
+  }
+  function textOf(content) { return typeof content === "string" ? content : content.filter(c => c.type === "text").map(c => c.text).join("\n\n"); }
+  function renderMessages() {
+    $("welcome").hidden = messages.length > 0; $("conversationActions").hidden = !messages.length || busy;
+    $("messages").replaceChildren();
+    messages.forEach(m => {
+      const article = document.createElement("article"); article.className = "message " + m.role;
+      const head = document.createElement("div"); head.className = "message-head";
+      head.textContent = m.role === "user" ? "YOU" : (m.model || "ASSISTANT") + (m.effort ? " · " + m.effort : "");
+      article.append(head);
+      if (m.reasoning) { const details = document.createElement("details"), summary = document.createElement("summary"), pre = document.createElement("pre"); summary.textContent = "Provider-shared reasoning"; pre.textContent = m.reasoning; details.append(summary,pre); article.append(details); }
+      const body = document.createElement("div"); body.className = "message-body"; body.textContent = textOf(m.content); article.append(body);
+      if (Array.isArray(m.content)) m.content.filter(c => c.type === "image_url" && /^data:image\/(png|jpeg|webp);base64,/.test(c.image_url?.url)).forEach(c => { const img = document.createElement("img"); img.src = c.image_url.url; img.alt = "Attached image"; article.append(img); });
+      $("messages").append(article);
+    });
+  }
+  async function history() {
+    const version = generation;
+    const data = await api("/api/chat/threads");
+    if (!authenticated || version !== generation) return;
+    for (const el of [$("history"),$("mobileHistory")]) {
+      el.replaceChildren();
+      if (!data.threads.length) { const p = document.createElement("p"); p.className = "history-empty"; p.textContent = "A fresh start. Your conversations will appear here."; el.append(p); }
+      data.threads.forEach(t => {
+        const b = document.createElement("button"); b.textContent = t.title; b.title = t.title; b.setAttribute("aria-current",String(t.id === current));
+        b.disabled = busy; b.onclick = () => openChat(t.id); el.append(b);
+      });
+    }
+  }
+  async function openChat(id) {
+    if (busy) return;
+    try { const version = generation, data = await api("/api/chat/threads/" + id); if (!authenticated || generation !== version) return; current = id; messages = data.messages; attachments = []; renderAttachments(); renderMessages(); $("historyDialog").close(); await history(); error(""); }
+    catch(e) { error(e.message); }
+  }
+  function newChat() {
+    if (busy) return;
+    current = crypto.randomUUID(); messages = []; attachments = []; $("prompt").value = ""; error(""); renderAttachments(); renderMessages(); updateSend(); history().catch(e => error(e.message)); $("prompt").focus();
+  }
+  function updateEffort() {
+    const name = selectedEffort(), value = Math.max(0,levels.indexOf(name));
+    $("effortValue").textContent = name[0].toUpperCase() + name.slice(1);
+    $("effort").setAttribute("aria-valuetext",name);
+    $("energy").dataset.level = value; $("energy").style.setProperty("--energy",String([.15,.5,.6,.75,.9][value])); $("energy").style.setProperty("--speed",[9,5,4,3,2][value]+"s");
+    const recommended = !!selected?.efforts?.length && name === selected?.default_effort;
+    $("energy").classList.toggle("recommended",recommended);
+    $("recommended").hidden = !recommended;
+    if (!selected?.efforts?.length) $("effortValue").textContent = "Standard";
+  }
+  function pickModel() {
+    const previous = selected?.id;
+    selected = catalog.find(m => m.id === $("modelSelect").value) || null;
+    const options = selected?.efforts || [];
+    $("effort").max = Math.max(0,options.length-1);
+    if (previous !== selected?.id) $("effort").value = Math.max(0, options.indexOf(selected?.default_effort));
+    $("effortLabels").replaceChildren();
+    options.forEach(name => { const span = document.createElement("span"); span.textContent = name[0].toUpperCase()+name.slice(1); $("effortLabels").append(span); });
+    $("openModel").textContent = selected ? selected.name + " · " + (options.length ? selectedEffort() : "standard") + " ⌄" : "Choose model & thinking ⌄";
+    const price = selected?.pricing;
+    const cost = price && Number.isFinite(Number(price.prompt)) && Number.isFinite(Number(price.completion)) ? " · $" + (Number(price.prompt)*1000000).toFixed(2) + " in / $" + (Number(price.completion)*1000000).toFixed(2) + " out per 1M tokens" : "";
+    $("modelMeta").textContent = selected ? (selected.images ? "Images + text" : "Text only") + (selected.context ? " · " + selected.context.toLocaleString() + " token context" : "") + (selected.reasoning ? " · Thinking supported" : " · No adjustable thinking") + cost : configured ? "No matching models." : "Connect OpenRouter to load its real, current model catalog.";
+    $("effort").disabled = !options.length;
+    $("energy").hidden = !options.length;
+    $("effortHelp").textContent = options.length ? "More effort can take longer and cost more. Only levels advertised by this model are shown. The highlighted default comes from the provider. Responses are capped at 8,192 output tokens, including reasoning." : "This model does not advertise adjustable thinking levels. No effort parameter will be sent. Provider-shared reasoning appears only when a model returns it.";
+    updateEffort(); updateSend();
+  }
+  function filterModels() {
+    const old = selected?.id, term = $("modelSearch").value.toLowerCase();
+    $("modelSelect").replaceChildren();
+    catalog.filter(m => (m.name+" "+m.id).toLowerCase().includes(term)).forEach(m => { const option = document.createElement("option"); option.value = m.id; option.textContent = m.name; $("modelSelect").append(option); });
+    if ([...$("modelSelect").options].some(o => o.value === old)) $("modelSelect").value = old;
+    else if ($("modelSelect").options.length) $("modelSelect").selectedIndex = 0;
+    pickModel();
+  }
+  $("openModel").onclick = () => { $("modelDialog").showModal(); $("modelSearch").focus(); };
+  $("closeModel").onclick = $("doneModel").onclick = () => { $("modelDialog").close(); $("openModel").focus(); };
+  $("modelSearch").oninput = filterModels; $("modelSelect").onchange = pickModel; $("effort").oninput = pickModel;
+  $("openHistory").onclick = () => $("historyDialog").showModal(); $("closeHistory").onclick = () => $("historyDialog").close();
+  $("newChat").onclick = $("mobileNew").onclick = newChat;
+  $("prompt").oninput = updateSend;
+  $("prompt").onkeydown = e => { if(e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); if (!$("send").disabled) $("composer").requestSubmit(); } };
+  document.querySelectorAll("[data-prompt]").forEach(b => b.onclick = () => { $("prompt").value = b.dataset.prompt; updateSend(); $("prompt").focus(); });
+  $("attach").onclick = () => $("filePicker").click();
+  $("filePicker").onchange = async () => {
+    const version = generation, id = current;
+    error("");
+    try {
+      for (const file of $("filePicker").files) {
+        if (attachments.length >= 3) throw Error("Attach up to three files.");
+        if (file.size + attachments.reduce((n,a) => n+a.size,0) > 500000) throw Error("Keep all attachments below 500 KB. Resize photos first.");
+        let attachment;
+        if (["image/png","image/jpeg","image/webp"].includes(file.type)) {
+          if (!selected?.images) throw Error("Choose a model with image support before attaching photos.");
+          const url = await new Promise((resolve,reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file); });
+          attachment = { type:"image",url,name:file.name,size:file.size };
+        } else if (file.type.startsWith("text/") || /\.(txt|md|csv|json|js|py|html|css)$/i.test(file.name)) {
+          if (file.size > 100000) throw Error("Text files must be smaller than 100 KB.");
+          attachment = { type:"text",text:await file.text(),name:file.name,size:file.size };
+        } else throw Error("Use PNG, JPEG, WebP or plain text files. PDFs and other documents are not supported yet.");
+        if (version !== generation || id !== current || !authenticated) return;
+        attachments.push(attachment); renderAttachments();
+      }
+    } catch(e) { error(e.message || "Could not read that file."); }
+    $("filePicker").value = "";
+  };
+  $("stop").onclick = () => controller?.abort();
+  $("composer").onsubmit = async e => {
+    e.preventDefault(); if ($("send").disabled) return;
+    const version = generation;
+    busy = true; controller = new AbortController(); error(""); $("pending").hidden = false; $("send").hidden = true; $("stop").hidden = false; $("prompt").disabled = true; $("newChat").disabled = $("mobileNew").disabled = true; updateSend(); renderMessages(); history().catch(() => {});
+    const text = $("prompt").value.trim();
+    const draft = document.createElement("article"); draft.className = "message user"; const body = document.createElement("div"); body.className = "message-body"; body.textContent = text; draft.append(body); $("messages").append(draft); $("welcome").hidden = true;
+    $("content").scrollTop = $("content").scrollHeight;
+    try {
+      const data = await api("/api/chat/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:current,text,model:selected.id,effort:selectedEffort(),attachments}),signal:controller.signal});
+      if (version !== generation || !authenticated) return;
+      messages = data.messages; attachments = []; $("prompt").value = ""; renderAttachments();
+    } catch(e) { if (version === generation && authenticated) error(e.name === "AbortError" ? "Stopped waiting. The provider may still finish and bill this request. Check past chats before retrying." : e.message); }
+    finally {
+      busy = false; $("pending").hidden = true; $("send").hidden = false; $("stop").hidden = true; $("prompt").disabled = false; $("newChat").disabled = $("mobileNew").disabled = false;
+      if (version === generation && authenticated) { renderMessages(); updateSend(); history().catch(e => error(e.message)); $("content").scrollTop = $("content").scrollHeight; $("prompt").focus(); }
+    }
+  };
+  $("deleteChat").onclick = async () => { if (busy || !confirm("Delete this chat permanently?")) return; try { await api("/api/chat/threads/"+current,{method:"DELETE"}); newChat(); } catch(e) { error(e.message); } };
+  $("lock").onclick = async () => { try { await api("/auth/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); endSession(); } catch(e) { error(e.message); } };
+  async function checkSession() {
+    try { const state = await api("/auth/status"); if (!state.authenticated) endSession(); }
+    catch(e) { if (authenticated) error("Connection interrupted. Session will be checked when you reconnect."); }
+  }
+  document.addEventListener("visibilitychange",() => { if (!document.hidden && authenticated) checkSession(); });
+  window.addEventListener("online",() => { if(authenticated) checkSession(); });
+  setInterval(() => { if(authenticated && !document.hidden) checkSession(); },3000);
+  async function init() {
+    try {
+      const state = await api("/auth/status"); if(!state.authenticated) { endSession(); return; }
+      authenticated = true; $("app").hidden = false;
+      const version = generation, status = await api("/api/chat/status");
+      if (!authenticated || version !== generation) return;
+      configured = status.configured; $("noticeTitle").textContent = configured ? "Your models. Your pace." : "One connection away";
+      $("noticeText").textContent = status.message; $("statusDot").classList.toggle("ready",configured); $("connection").textContent = configured ? "OpenRouter" : "Not connected";
+      await history();
+      if(configured) { const data = await api("/api/chat/models"); if (!authenticated || version !== generation) return; catalog = data.models; filterModels(); }
+      else { $("modelMeta").textContent = "Add the Cloudflare Secret first. No demo models are presented as real."; }
+      updateSend();
+    } catch(e) { if(authenticated) { error(e.message); $("noticeTitle").textContent = "Connection needs attention"; $("noticeText").textContent = "The provider could not be loaded. Reload to try again. Your dashboard is unaffected."; } else { $("locked").hidden = false; } }
+  }
+  init();
+})();
+</script>
+</body>
+</html>
