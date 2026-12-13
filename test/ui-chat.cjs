@@ -3,10 +3,11 @@
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const root = path.join(__dirname,".."), out = process.env.PROOF_DIR || "/tmp/chat-proof";
-fs.mkdirSync(out,{recursive:true});
+const root = path.join(__dirname,".."), out = process.env.PROOF_DIR || fs.mkdtempSync(path.join(os.tmpdir(),"router-chat-proof-"));
+fs.mkdirSync(out,{recursive:true,mode:0o700});
 const servers = [];
 function server(port, cwd, fixture=false) {
   const child = spawn(process.execPath,["test/dev-server.mjs"],{
