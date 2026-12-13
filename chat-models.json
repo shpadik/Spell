@@ -1,51 +1,5 @@
 [
  {
-  "id": "claude-fable-5-2",
-  "label": "Claude Fable 5.2",
-  "efforts": [
-   "low",
-   "medium",
-   "high",
-   "xhigh",
-   "max"
-  ],
-  "recommended_effort": "high"
- },
- {
-  "id": "gpt-6.3-astra",
-  "label": "GPT-6.3 Astra",
-  "efforts": [
-   "low",
-   "medium",
-   "high",
-   "xhigh",
-   "max"
-  ],
-  "recommended_effort": null
- },
- {
-  "id": "gemini-4-hydrogen",
-  "label": "Gemini 4 Hydrogen",
-  "efforts": [
-   "low",
-   "medium",
-   "high",
-   "xhigh"
-  ],
-  "recommended_effort": null
- },
- {
-  "id": "gemini-4-neon",
-  "label": "Gemini 4 Neon",
-  "efforts": [
-   "low",
-   "medium",
-   "high",
-   "xhigh"
-  ],
-  "recommended_effort": null
- },
- {
   "id": "claude-fable-5-1",
   "label": "Claude Fable 5.1",
   "efforts": [
@@ -55,7 +9,25 @@
    "xhigh",
    "max"
   ],
-  "recommended_effort": "high"
+  "recommended_effort": "high",
+  "provider": "anthropic",
+  "price_tier": 3,
+  "fast": false
+ },
+ {
+  "id": "claude-fable-5-2",
+  "label": "Claude Fable 5.2",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "recommended_effort": "high",
+  "provider": "anthropic",
+  "price_tier": 3,
+  "fast": false
  },
  {
   "id": "claude-opus-5-5",
@@ -67,7 +39,10 @@
    "xhigh",
    "max"
   ],
-  "recommended_effort": "medium"
+  "recommended_effort": "medium",
+  "provider": "anthropic",
+  "price_tier": 2,
+  "fast": true
  },
  {
   "id": "claude-sonnet-5-5",
@@ -79,19 +54,10 @@
    "xhigh",
    "max"
   ],
-  "recommended_effort": "medium"
- },
- {
-  "id": "gpt-6.2-astra",
-  "label": "GPT-6.2 Astra",
-  "efforts": [
-   "low",
-   "medium",
-   "high",
-   "xhigh",
-   "max"
-  ],
-  "recommended_effort": "medium"
+  "recommended_effort": "medium",
+  "provider": "anthropic",
+  "price_tier": 1,
+  "fast": false
  },
  {
   "id": "gpt-6-astra",
@@ -103,11 +69,14 @@
    "xhigh",
    "max"
   ],
-  "recommended_effort": "medium"
+  "recommended_effort": "medium",
+  "provider": "openai",
+  "price_tier": 3,
+  "fast": true
  },
  {
-  "id": "gpt-6.2-sol",
-  "label": "GPT-6.2 Sol",
+  "id": "gpt-6.2-astra",
+  "label": "GPT-6.2 Astra",
   "efforts": [
    "low",
    "medium",
@@ -115,7 +84,25 @@
    "xhigh",
    "max"
   ],
-  "recommended_effort": "medium"
+  "recommended_effort": "medium",
+  "provider": "openai",
+  "price_tier": 2,
+  "fast": true
+ },
+ {
+  "id": "gpt-6.3-astra",
+  "label": "GPT-6.3 Astra",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "recommended_effort": null,
+  "provider": "openai",
+  "price_tier": 2,
+  "fast": true
  },
  {
   "id": "gpt-6.1-sol",
@@ -127,7 +114,25 @@
    "xhigh",
    "max"
   ],
-  "recommended_effort": "medium"
+  "recommended_effort": "medium",
+  "provider": "openai",
+  "price_tier": 2,
+  "fast": true
+ },
+ {
+  "id": "gpt-6.2-sol",
+  "label": "GPT-6.2 Sol",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "recommended_effort": "medium",
+  "provider": "openai",
+  "price_tier": 2,
+  "fast": true
  },
  {
   "id": "gpt-6.1-terra",
@@ -139,7 +144,10 @@
    "xhigh",
    "max"
   ],
-  "recommended_effort": "medium"
+  "recommended_effort": "medium",
+  "provider": "openai",
+  "price_tier": 1,
+  "fast": true
  },
  {
   "id": "gpt-6-luna",
@@ -151,7 +159,38 @@
    "xhigh",
    "max"
   ],
-  "recommended_effort": "medium"
+  "recommended_effort": "medium",
+  "provider": "openai",
+  "price_tier": 1,
+  "fast": true
+ },
+ {
+  "id": "gemini-4-hydrogen",
+  "label": "Gemini 4 Hydrogen",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh"
+  ],
+  "recommended_effort": null,
+  "provider": "google",
+  "price_tier": null,
+  "fast": false
+ },
+ {
+  "id": "gemini-4-neon",
+  "label": "Gemini 4 Neon",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh"
+  ],
+  "recommended_effort": null,
+  "provider": "google",
+  "price_tier": null,
+  "fast": false
  },
  {
   "id": "grok-4.7",
@@ -162,6 +201,9 @@
    "high",
    "xhigh"
   ],
-  "recommended_effort": "high"
+  "recommended_effort": "high",
+  "provider": "xai",
+  "price_tier": null,
+  "fast": false
  }
 ]

@@ -206,6 +206,17 @@ test("whole-thread replay has no application conversation-count cap",async()=>{
   for(let i=0;i<60;i++) { const id=crypto.randomUUID(); add.run(id,ID,i%2?"assistant":"user"); part.run(id); }
   assert.equal((await send()).status,202); assert.equal(sent[1].payload.messages.length,63);
 });
+test("model presentation metadata matches reference tiers without changing handler pairs",async()=>{
+  const {models}=await (await call("/api/chat/models")).json();
+  assert.deepEqual([...new Set(models.map(m=>m.provider))],["anthropic","openai","google","xai"]);
+  assert.equal(models.filter(m=>m.fast).length,8);
+  assert.equal(models.find(m=>m.id==="claude-fable-5-2").price_tier,3);
+  assert.equal(models.find(m=>m.id==="claude-opus-5-5").price_tier,2);
+  assert.equal(models.find(m=>m.id==="claude-sonnet-5-5").price_tier,1);
+  assert.ok(models.filter(m=>m.provider==="google"||m.provider==="xai").every(m=>m.price_tier===null));
+  for(const [id,effort] of [["gpt-6.1-sol","medium"],["claude-opus-5-5","medium"],["claude-opus-5-5","high"]])
+    assert.ok(models.find(m=>m.id===id).efforts.includes(effort));
+});
 test("script uses safe text rendering, scoped polling and no external provider path",()=>{
   const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8");
   assert.ok(!html.includes("innerHTML")); assert.match(html,/body.textContent = m.content/);
