@@ -4,6 +4,7 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-13",
   "workers_dev": true,
+  "keep_vars": true,
   "observability": { "enabled": true },
   // page.html is imported by worker.js as a text module
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],

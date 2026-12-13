@@ -1,20 +1,32 @@
 // Local preview: `node test/dev-server.mjs`, open http://localhost:8787, PIN 1234.
 // Uses the in-memory D1 stand-in and a fake Viktor that answers after 3 seconds.
 import http from "node:http";
-import { loadWorker, fakeDB } from "./harness.mjs";
+import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 
 const worker = await loadWorker();
 const port = Number(process.env.PORT || 8787);
 const seed = Array.from({ length: Number(process.env.DONE || 0) }, (_, i) => ({ job_id: "seed" + i, status: "done" }));
 const env = { DB: fakeDB(seed), VIKTOR_WEBHOOK_URL: "http://fake-viktor/", CALLBACK_SECRET: "dev-secret", ACCESS_PIN: "1234" };
 
+async function dispatch(request) {
+  const ctx = executionContext();
+  const response = await worker.fetch(request, env, ctx);
+  // Keep background tasks alive just as Workers does.
+  ctx.drain().catch(console.error);
+  return response;
+}
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (String(url) !== env.VIKTOR_WEBHOOK_URL) return realFetch(url, init);
   const { job_id, prompt, callback_url } = JSON.parse(init.body);
   setTimeout(() => {
-    const result = `You asked: "${prompt}"\n\nThis is a fake answer from the local preview server.`;
-    worker.fetch(new Request(callback_url, { method: "POST", body: JSON.stringify({ job_id, result }) }), env);
+    const stage = job_id.split(":").pop();
+    const result = prompt.includes("preview-error") ? "ERROR: Simulated stage failure." :
+      stage === "PLAN" ? JSON.stringify({ task_a: "Draft a clear launch plan", task_b: "List launch risks and practical mitigations" }) :
+      stage === "REVIEW" ? "Launch plan: Start with a small pilot, gather feedback, then expand.\n\nRisks: Keep a rollback ready and review the results before widening access.\n\nLocal preview · simulated Viktor response." :
+      stage === "FAST" ? "Start with a small pilot, gather feedback, then expand.\n\nLocal preview · simulated Viktor response." :
+      "Independent draft: Pilot the launch, verify results, and keep a rollback ready.";
+    dispatch(new Request(callback_url, { method: "POST", body: JSON.stringify({ job_id, result }) }));
   }, 3000);
   return new Response("{}", { status: 200 });
 };
@@ -27,7 +39,7 @@ http.createServer(async (req, res) => {
     headers: req.headers,
     body: chunks.length ? Buffer.concat(chunks) : undefined,
   });
-  const out = await worker.fetch(request, env);
+  const out = await dispatch(request);
   res.writeHead(out.status, Object.fromEntries(out.headers));
   res.end(Buffer.from(await out.arrayBuffer()));
 }).listen(port, () => console.log(`http://localhost:${port}  PIN 1234`));

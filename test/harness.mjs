@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 // Loads worker.js under plain Node with page.html inlined and an in-memory stand-in for D1.
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,32 +18,36 @@ export async function loadWorker() {
   return (await import(pathToFileURL(file).href)).default;
 }
 
+// Execute real SQLite SQL so tests also validate D1 queries and atomic batches.
 export function fakeDB(rows = []) {
-  const jobs = new Map(rows.map((r) => [r.job_id, { ...r }]));
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE jobs (job_id TEXT PRIMARY KEY, status TEXT, result TEXT)");
+  for (const r of rows) db.prepare("INSERT INTO jobs VALUES (?, ?, ?)").run(r.job_id, r.status, r.result ?? null);
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
-    async first() {
-      if (sql.startsWith("SELECT COUNT(*)")) return { n: [...jobs.values()].filter((j) => j.status === "done").length };
-      if (sql.startsWith("SELECT job_id")) return jobs.get(args[0]) ?? null;
-      throw new Error("unexpected first(): " + sql);
-    },
-    async run() {
-      if (sql.startsWith("INSERT INTO jobs")) {
-        jobs.set(args[0], { job_id: args[0], status: "pending", result: null });
-        return { meta: { changes: 1 } };
-      }
-      if (sql.startsWith("UPDATE jobs SET status = 'failed'")) {
-        Object.assign(jobs.get(args[1]), { status: "failed", result: args[0] });
-        return { meta: { changes: 1 } };
-      }
-      if (sql.startsWith("UPDATE jobs SET status = 'done'")) {
-        const j = jobs.get(args[1]);
-        if (!j || j.status !== "pending") return { meta: { changes: 0 } };
-        Object.assign(j, { status: "done", result: args[0] });
-        return { meta: { changes: 1 } };
-      }
-      throw new Error("unexpected run(): " + sql);
-    },
+    async first() { return db.prepare(sql).get(...args) ?? null; },
+    run() { return { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }; },
   });
-  return { prepare: (sql) => stmt(sql), jobs };
+  return {
+    prepare: (sql) => stmt(sql),
+    async batch(statements) {
+      db.exec("BEGIN");
+      try {
+        const results = [];
+        for (const s of statements) results.push(s.run());
+        db.exec("COMMIT");
+        return results;
+      } catch (e) { db.exec("ROLLBACK"); throw e; }
+    },
+    db,
+  };
+}
+
+// Cloudflare keeps waitUntil tasks alive after returning the HTTP response.
+export function executionContext() {
+  const tasks = [];
+  return {
+    waitUntil(promise) { tasks.push(promise); },
+    async drain() { while (tasks.length) await Promise.all(tasks.splice(0)); },
+  };
 }

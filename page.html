@@ -107,6 +107,24 @@ main {
   pointer-events: none;
 }
 
+/* Prompt runner: extend the existing glass controls. */
+.modes { display: flex; gap: 4px; padding: 4px; margin: 0 0 10px; border: 1px solid var(--edge); border-radius: 99px; }
+.modes label { flex: 1; text-align: center; cursor: pointer; font-size: 13px; }
+.modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.modes span { display: block; padding: 10px 4px; border-radius: 99px; color: var(--muted); }
+.modes input:checked + span { background: var(--glass-strong); color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
+.modes input:focus-visible + span, button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.modes input:disabled + span { opacity: .55; cursor: wait; }
+.memory { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.memory .linkbtn { min-height: 44px; color: var(--muted); }
+.memory .linkbtn:disabled { opacity: .5; cursor: wait; }
+.progress { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 0; margin: 14px 0; list-style: none; }
+.progress li { border-top: 2px solid var(--edge); padding-top: 8px; font-size: 11px; color: var(--muted); }
+.progress li.current { border-color: var(--cyan); color: var(--text); font-weight: 700; }
+.progress li.complete { border-color: var(--violet); }
+.progress[hidden] { display: none; }
+.orb { width: min(56vw, 230px); margin: -8px auto -12px; }
+@media (max-width: 380px) { .hint { max-width: 160px; } .state { font-size: 11px; } }
 /* Prompt runner */
 .runner { padding: 14px; }
 textarea {
@@ -197,11 +215,20 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   </div>
 
   <form class="glass runner" id="runner">
+    <div class="modes" role="group" aria-label="Execution mode">
+      <label><input type="radio" name="mode" value="auto" checked><span>Auto</span></label>
+      <label><input type="radio" name="mode" value="fast"><span>Fast (1x)</span></label>
+      <label><input type="radio" name="mode" value="deep"><span>Deep (3-Stage)</span></label>
+    </div>
     <label class="sr" for="prompt">Prompt</label>
     <textarea id="prompt" placeholder="Ask Viktor anything…" maxlength="8000" required></textarea>
     <div class="bar">
       <span class="hint" id="hint">Enter to send, Shift+Enter for a new line</span>
       <button class="btn" id="send" type="submit">Send</button>
+    </div>
+    <div class="memory">
+      <span class="hint" id="memoryNote" role="status">Shared memory · this session</span>
+      <button class="linkbtn" id="clearMemory" type="button">Clear Session Memory</button>
     </div>
   </form>
 
@@ -210,6 +237,10 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
       <span class="label">Response</span>
       <span class="state"><span class="dot"></span><span id="state">Waiting for a prompt</span></span>
     </div>
+    <ol class="progress" id="progress" aria-label="Pipeline progress" hidden>
+      <li data-stage="planning">Planning</li><li data-stage="executing">Executing A &amp; B</li>
+      <li data-stage="reviewing">Reviewing</li><li data-stage="done">Done</li>
+    </ol>
     <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
     <p class="body" id="body">Your answer will appear here.</p>
   </section>
@@ -230,7 +261,15 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 (function () {
   "use strict";
   var KEY = "viktor_router_pin";
-  var POLL_MS = 2000;
+  var SESSION_KEY = "viktor_router_session";
+  var sessionId;
+  try { sessionId = localStorage.getItem(SESSION_KEY); } catch (e) {}
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    try { localStorage.setItem(SESSION_KEY, sessionId); } catch (e) {}
+  }
+  var activeMode = "fast";
+  var POLL_MS = 1000;
   var MAX_WAIT_MS = 10 * 60 * 1000;
   var $ = function (id) { return document.getElementById(id); };
   var app = $("app"), gate = $("gate"), gateErr = $("gateErr"), pinInput = $("pin");
@@ -293,14 +332,47 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     if (text !== undefined) body.textContent = text;
   }
 
+  function showProgress(stage, mode) {
+    activeMode = mode;
+    $("progress").hidden = false;
+    var order = mode === "fast" ? ["executing", "done"] : ["planning", "executing", "reviewing", "done"];
+    Array.from($("progress").children).forEach(function (li) {
+      var key = li.dataset.stage;
+      li.hidden = order.indexOf(key) < 0;
+      if (key === "executing") li.textContent = mode === "fast" ? "Executing" : "Executing A & B";
+      li.className = key === stage ? "current" : (order.indexOf(key) < order.indexOf(stage) ? "complete" : "");
+      if (key === stage) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    });
+    $("progress").style.gridTemplateColumns = "repeat(" + order.length + ", 1fr)";
+  }
+  function controls(disabled) {
+    $("clearMemory").disabled = disabled;
+    document.querySelectorAll('input[name="mode"]').forEach(function (input) { input.disabled = disabled; });
+  }
+  $("clearMemory").addEventListener("click", function () {
+    if (busy) return;
+    $("clearMemory").disabled = true;
+    api("/memory/clear", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId }) }).then(function () {
+        // Rotate too: a late callback from the old session cannot refill this topic.
+        sessionId = crypto.randomUUID();
+        try { localStorage.setItem(SESSION_KEY, sessionId); } catch (e) {}
+        $("memoryNote").textContent = "Memory cleared · new topic";
+      }).catch(function (err) { $("memoryNote").textContent = err.message; })
+      .finally(function () { $("clearMemory").disabled = false; });
+  });
   function poll(jobId, started) {
     var elapsed = Date.now() - started;
     if (elapsed > MAX_WAIT_MS) { finish("error", "Timed out", "No answer after 10 minutes. The job may still finish; job id " + jobId + "."); return; }
-    setState("running", "Viktor is working · " + Math.floor(elapsed / 1000) + "s");
+
     api("/job/" + encodeURIComponent(jobId)).then(function (j) {
+      showProgress(j.stage, j.mode);
+      var labels = { planning: "Planning", executing: j.mode === "fast" ? "Executing" : "Executing A & B", reviewing: "Reviewing", done: "Done" };
+      setState("running", labels[j.stage] + " · " + Math.floor(elapsed / 1000) + "s");
+      loadCredits().catch(function () {});
       if (j.status === "done") {
         var failed = typeof j.result === "string" && j.result.indexOf("ERROR:") === 0;
-        finish(failed ? "error" : "done", failed ? "Viktor reported an error" : "Answered in " + Math.round((Date.now() - started) / 1000) + "s", j.result || "(empty answer)");
+        finish(failed ? "error" : "done", failed ? "Viktor reported an error" : "Done · " + Math.round((Date.now() - started) / 1000) + "s", j.result || "(empty answer)");
         loadCredits().catch(function () {});
       } else if (j.status === "failed") {
         finish("error", "Failed", j.result || "The job failed.");
@@ -314,7 +386,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     });
   }
   function finish(state, label, text) {
-    busy = false; send.disabled = false; send.textContent = "Send";
+    busy = false; controls(false); send.disabled = false; send.textContent = "Send";
     setState(state, label, text);
   }
 
@@ -322,11 +394,11 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     e.preventDefault();
     var prompt = promptEl.value.trim();
     if (!prompt || busy) return;
-    busy = true; send.disabled = true; send.textContent = "Sending…";
+    busy = true; controls(true); $("progress").hidden = true; send.disabled = true; send.textContent = "Sending…";
     setState("running", "Sending");
     var started = Date.now();
-    api("/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: prompt }) })
-      .then(function (r) { send.textContent = "Working…"; poll(r.job_id, started); })
+    api("/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: prompt, session_id: sessionId, mode: document.querySelector('input[name="mode"]:checked').value }) })
+      .then(function (r) { showProgress(r.stage, r.mode); send.textContent = "Working…"; poll(r.job_id, started); })
       .catch(function (err) { finish("error", "Not sent", err.message); });
   });
   promptEl.addEventListener("keydown", function (e) {
