@@ -55,6 +55,7 @@ dialog{color:var(--text);padding:24px;border-radius:24px;width:min(480px,calc(10
         <label for="prompt" class="eyebrow" hidden>Message</label>
         <textarea id="prompt" aria-label="Message" placeholder="Ask anything, or start with an idea…" maxlength="20000" rows="2"></textarea>
         <div class="tools"><div class="tool-left"><button type="button" class="icon-button" id="attach" aria-label="Attach photos or text files" title="Photos or text files">＋</button><button type="button" class="model-button" id="openModel" aria-haspopup="dialog">Choose model &amp; thinking ⌄</button></div><button class="send" id="send" type="submit" aria-label="Send message" disabled>↑</button><button id="stop" type="button" hidden>Stop</button></div>
+        <label for="filePicker" hidden>Choose photos or text files</label>
         <input type="file" id="filePicker" accept="image/png,image/jpeg,image/webp,text/plain,text/markdown,.txt,.md,.csv,.json,.js,.py,.html,.css" multiple hidden>
       </form>
       <p class="footnote">Real models, your provider account. Replies can be mistaken.<br>Attachments are sent to the selected provider. No GitHub or background tools.</p>
