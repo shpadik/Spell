@@ -238,6 +238,7 @@ export async function webhookChat(request, env, url, ctx) {
   }
   if (path === "/models" && method === "GET") return reply({ models: CATALOG.map(m => ({
     id: m.id, name: m.label, efforts: m.efforts, default_effort: m.recommended_effort,
+    provider: m.provider, price_tier: m.price_tier, fast: m.fast,
   })) });
   await schema(env); await expire(env);
   if (path === "/threads" && method === "GET")

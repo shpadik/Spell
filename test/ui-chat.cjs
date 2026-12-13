@@ -121,15 +121,36 @@ async function login(page,url,capture) {
       assert.match(await page.locator("#effortLabels").innerText(),/Low[\s\S]*Max/);
       await page.screenshot({path:path.join(out,`models-${name}-fixture.png`)});
       await page.locator("#modelRow").click();
+      assert.equal(await page.locator(".model-option").count(),14);
+      assert.deepEqual(await page.locator(".provider-heading").allTextContents(),["Anthropic","OpenAI","Google","xAI"]);
+      assert.equal(await page.locator(".model-option .provider-logo").evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0)),true);
+      assert.equal(await page.locator(".model-option .fast-mark").count(),8);
+      await page.screenshot({path:path.join(out,`model-list-${name}-fixture.png`)});
+      await page.locator("#modelSearch").fill("no-match-for-this");
+      assert.equal(await page.locator("#modelEmpty").isVisible(),true);
+      assert.equal(await page.locator("#selectedModelName").innerText(),"Claude Fable 5.2","search never changes the chosen model");
       await page.locator("#modelSearch").fill("gpt-6.3-astra");
+      await page.locator('[data-model="gpt-6.3-astra"]').click();
       assert.equal(await page.locator("#effortLabels .recommended-label").count(),0);
+      await page.locator("#modelRow").click();
       await page.locator("#modelSearch").fill("gemini-4-hydrogen");
+      await page.locator('[data-model="gemini-4-hydrogen"]').click();
       assert.equal(await page.locator("#effort").getAttribute("max"),"3");
       assert.equal(await page.locator("#effortLabels .recommended-label").count(),0);
+      // Native range keyboard semantics, and preserve a custom model/effort across presets.
+      await page.locator("#effort").focus(); await page.keyboard.press("End");
+      assert.equal(await page.locator("#effort").inputValue(),"3");
+      await page.locator("#presetMode").click();
+      await page.screenshot({path:path.join(out,`preset-smart-${name}-fixture.png`)});
+      await page.locator("#customMode").click();
+      assert.equal(await page.locator("#selectedModelName").innerText(),"Gemini 4 Hydrogen");
+      assert.equal(await page.locator("#effort").inputValue(),"3");
+      await page.locator("#modelRow").click();
       await page.locator("#modelSearch").fill("claude-fable-5-2");
+      await page.locator('[data-model="claude-fable-5-2"]').click();
       await page.locator("#closeModel").click();
       await page.locator("#prompt").fill("Help me turn a new idea into a practical first week.");
-      assert.equal(await page.getByRole("button",{name:"Voice input unavailable"}).isDisabled(),true);
+      assert.equal(await page.locator("#voice").isDisabled(),await page.evaluate(()=>!(window.SpeechRecognition || window.webkitSpeechRecognition)));
       await page.screenshot({path:path.join(out,`composer-${name}-fixture.png`)});
       const photo=await phonePhotoFixture(page);assert.ok(photo.length>2000000,"normal multi-MB phone-sized source fixture");
       await page.locator("#filePicker").setInputFiles({name:"phone-landscape.png",mimeType:"image/png",buffer:photo});
@@ -176,6 +197,21 @@ async function login(page,url,capture) {
       page.once("dialog",d=>d.accept());
       await page.locator("#deleteChat").click();
       await page.waitForFunction(()=>document.querySelectorAll(".message").length===0);
+      // Every preset is a real exact pair sent through the existing asynchronous path.
+      for(const [key,model,effort] of [["balanced","gpt-6.1-sol","medium"],["smart","claude-opus-5-5","medium"],["ultra","claude-opus-5-5","high"]]) {
+        await page.locator("#openModel").click(); await page.locator("#presetMode").click();
+        await page.locator(`[data-preset="${key}"]`).click();
+        assert.equal(await page.locator(`[data-preset="${key}"]`).getAttribute("aria-pressed"),"true");
+        assert.equal(await page.locator("#customContent").isVisible(),false);
+        await page.screenshot({path:path.join(out,`preset-${key}-${name}-fixture.png`)});
+        await page.locator("#closeModel").click(); await page.locator("#prompt").fill("Local fixture preset "+key);
+        const request=page.waitForRequest(r=>r.url().endsWith("/api/chat/send")&&r.method()==="POST");
+        await page.locator("#send").click(); const payload=(await request).postDataJSON();
+        assert.equal(payload.model,model); assert.equal(payload.effort,effort);
+        await page.locator(".message.assistant").waitFor();
+        await page.locator(name==="phone"?"#mobileNew":"#newChat").click();
+      }
+      console.log(`${name}: PASS all three presets delivered exact model/effort pairs via local callback fixture`);
       await page.locator("#lock").click();
       await page.locator("#locked:not([hidden])").waitFor();
       assert.equal(await page.locator("#messages").innerText(),"");
