@@ -7,12 +7,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-export async function loadWorker() {
+export async function loadWorker({ chatEnabled } = {}) {
   const page = readFileSync(join(root, "page.html"), "utf8");
-  const src = readFileSync(join(root, "worker.js"), "utf8").replace(
+  let src = readFileSync(join(root, "worker.js"), "utf8").replace(
     'import PAGE from "./page.html";',
     `const PAGE = ${JSON.stringify(page)};`
   );
+  // Exercise the parked orchestrator without enabling it in the deployed build.
+  if (typeof chatEnabled === "boolean") src = src.replace("const CHAT_ENABLED = false;", `const CHAT_ENABLED = ${chatEnabled};`);
   const file = join(mkdtempSync(join(tmpdir(), "vr-")), "worker.mjs");
   writeFileSync(file, src);
   return (await import(pathToFileURL(file).href)).default;

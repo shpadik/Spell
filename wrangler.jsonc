@@ -15,6 +15,6 @@
       "database_id": "0ba62072-8dae-4aa0-8688-8fcc3f38a733"
     }
   ]
-  // Secrets are never stored here. Add them in Cloudflare (or `npx wrangler secret put NAME`):
-  //   VIKTOR_WEBHOOK_URL, CALLBACK_SECRET, ACCESS_PIN
+  // Dashboard + PIN login need only DB. No Cloudflare secrets are required.
+  // The parked chat would need VIKTOR_WEBHOOK_URL and CALLBACK_SECRET if re-enabled.
 }

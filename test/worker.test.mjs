@@ -2,23 +2,31 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 
-const worker = await loadWorker(), ORIGIN = "https://router.example", PIN = "pin-1234";
-let env, sent, realFetch, webhookStatus, contexts;
-beforeEach(() => {
-  env = { DB: fakeDB(), VIKTOR_WEBHOOK_URL: "https://viktor.example/in?token=t", CALLBACK_SECRET: "cb s/ecret", ACCESS_PIN: PIN };
+const worker = await loadWorker({ chatEnabled: true }), dashboard = await loadWorker();
+const ORIGIN = "https://router.example", PIN = "246810"; // Made-up fixture, never the owner's PIN.
+let env, sent, realFetch, webhookStatus, contexts, sessionCookie;
+beforeEach(async () => {
+  env = { DB: fakeDB(), VIKTOR_WEBHOOK_URL: "https://viktor.example/in?token=t", CALLBACK_SECRET: "cb s/ecret" };
   sent = []; contexts = []; webhookStatus = 200; realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     sent.push({ url, ...JSON.parse(init.body) });
     return new Response("{}", { status: webhookStatus });
   };
+  await setup();
 });
 afterEach(() => { globalThis.fetch = realFetch; });
-async function call(path, { method = "GET", pin = PIN, body, raw } = {}) {
+async function call(path, { method = "GET", cookie = sessionCookie, body, raw, headers = {} } = {}, target = worker) {
   const ctx = executionContext(); contexts.push(ctx);
-  return worker.fetch(new Request(ORIGIN + path, { method,
-    headers: { ...(pin ? { "X-Access-Pin": pin } : {}), "Content-Type": "application/json" },
+  return target.fetch(new Request(ORIGIN + path, { method,
+    headers: { ...(cookie ? { Cookie: cookie } : {}), "Content-Type": "application/json", ...headers },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
   }), env, ctx);
+}
+async function setup(target = worker) {
+  const response = await call("/auth/setup", { method: "POST", cookie: "", body: { pin: PIN, confirm_pin: PIN } }, target);
+  assert.equal(response.status, 200);
+  sessionCookie = response.headers.get("Set-Cookie").split(";")[0];
+  return response;
 }
 async function drain() { while (contexts.length) await Promise.all(contexts.splice(0).map(c => c.drain())); }
 async function run(prompt = "Hello", mode = "auto", session_id = "session-1") {
@@ -27,7 +35,7 @@ async function run(prompt = "Hello", mode = "auto", session_id = "session-1") {
   const p = await res.json(); await drain(); return p;
 }
 async function cb(id, result) {
-  const res = await call("/callback?secret=cb%20s%2Fecret", { method: "POST", pin: "", body: { job_id: id, result } });
+  const res = await call("/callback?secret=cb%20s%2Fecret", { method: "POST", cookie: "", body: { job_id: id, result } });
   await drain(); return res;
 }
 const job = async (p) => (await call("/job/" + p.job_id)).json();
@@ -46,16 +54,16 @@ test("page preserves lock, glass orb, safe text rendering, mode and memory contr
   for (const secret of [PIN, env.CALLBACK_SECRET, env.VIKTOR_WEBHOOK_URL]) assert.ok(!html.includes(secret));
   assert.match(res.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
 });
-test("all API routes require the PIN; removed routes stay removed", async () => {
-  for (const pin of ["", "nope"]) for (const [path, method] of [["/credits", "GET"], ["/run", "POST"], ["/job/x", "GET"], ["/memory/clear", "POST"]])
-    assert.equal((await call(path, { method, pin, body: method === "POST" ? {} : undefined })).status, 401);
+test("all active API routes require a session; removed routes stay removed", async () => {
+  for (const cookie of ["", "vr_session=nope"]) for (const [path, method] of [["/credits", "GET"], ["/run", "POST"], ["/job/x", "GET"], ["/memory/clear", "POST"]])
+    assert.equal((await call(path, { method, cookie, body: method === "POST" ? {} : undefined })).status, 401);
   for (const path of ["/admin", "/admin/add", "/v1/run"]) assert.equal((await call(path)).status, 404);
   assert.equal(sent.length, 0);
 });
-test("missing secrets fail closed, but page is public", async () => {
-  for (const name of ["ACCESS_PIN", "CALLBACK_SECRET", "VIKTOR_WEBHOOK_URL"]) {
+test("dashboard needs no secrets; restored chat still fails closed without its two secrets", async () => {
+  for (const name of ["CALLBACK_SECRET", "VIKTOR_WEBHOOK_URL"]) {
     const value = env[name]; delete env[name];
-    assert.equal((await call("/credits")).status, 503);
+    assert.equal((await call("/credits")).status, 200);
     assert.equal((await call("/callback", { method: "POST", body: {} })).status, 503);
     assert.equal((await call("/")).status, 200); env[name] = value;
   }
@@ -221,6 +229,7 @@ test("refused or unreachable webhooks end clearly, never leak URL or retry", asy
 });
 test("credits preserve old completed jobs and floor remaining at zero", async () => {
   env.DB = fakeDB(Array.from({ length: 200 }, (_, i) => ({ job_id: "old" + i, status: "done" })));
+  await setup();
   const c = await credits(); assert.equal(c.remaining, 0); assert.equal(c.used, 17000);
 });
 test("delivery refusal at each Deep dispatch point ends without retries", async () => {
@@ -241,4 +250,111 @@ test("delivery refusal at each Deep dispatch point ends without retries", async 
     assert.equal((await job(p)).status, "failed"); assert.match((await job(p)).result, /No retry/);
     globalThis.fetch = async (url, init) => { sent.push({ url, ...JSON.parse(init.body) }); return new Response("{}"); };
   }
+});
+
+test("deployed default is a no-secret dashboard and all chat entry points are paused", async () => {
+  env = { DB: fakeDB() }; await setup(dashboard);
+  const page = await (await call("/", {}, dashboard)).text();
+  assert.match(page, /data-chat-enabled="false"/);
+  assert.match(page, /linear-gradient\(120deg/);
+  assert.match(page, /r = size \* 0\.43/);
+  assert.match(page, /font-size: 16px; font-weight: 700/);
+  assert.ok(page.includes('id="runner"'), "Chat remains in source");
+  assert.equal((await call("/credits", {}, dashboard)).status, 200);
+  for (const [path, method] of [["/run", "POST"], ["/callback", "POST"], ["/job/old", "GET"], ["/memory/clear", "POST"]]) {
+    const res = await call(path, { method, body: method === "POST" ? {} : undefined }, dashboard);
+    assert.equal(res.status, 503); assert.match((await res.json()).error, /paused/);
+  }
+  assert.equal(sent.length, 0);
+});
+test("first-visit status, PIN setup and remembered cookie work with DB only", async () => {
+  env = { DB: fakeDB() };
+  const before = await (await call("/auth/status", { cookie: "" }, dashboard)).json();
+  assert.deepEqual(before, { configured: false, authenticated: false, chat_enabled: false, reason: null });
+  const response = await setup(dashboard), header = response.headers.get("Set-Cookie");
+  for (const flag of ["HttpOnly", "SameSite=Strict", "Secure", "Max-Age=2592000", "Path=/"]) assert.ok(header.includes(flag), flag);
+  assert.equal((await (await call("/auth/status", {}, dashboard)).json()).authenticated, true);
+  assert.equal((await (await call("/auth/status", { cookie: "" }, dashboard)).json()).configured, true);
+  const db = env.DB.db.prepare("SELECT * FROM router_auth").get();
+  assert.match(db.pin_hash, /^[a-f0-9]{64}$/); assert.match(db.salt, /^[a-f0-9]{64}$/);
+  assert.notEqual(db.pin_hash, PIN); assert.ok(!JSON.stringify(db).includes(PIN));
+  assert.notEqual(db.session_hash, sessionCookie.split("=")[1]);
+  const html = await (await call("/", {}, dashboard)).text();
+  assert.ok(!html.includes(PIN)); assert.ok(!html.includes(db.pin_hash)); assert.ok(!html.includes(db.salt));
+  assert.ok(!html.includes("localStorage.setItem(KEY, pin)"));
+});
+test("setup cannot overwrite an existing PIN and mismatch is rejected", async () => {
+  const overwrite = await call("/auth/setup", { method: "POST", body: { pin: "975310", confirm_pin: "975310" } }, dashboard);
+  assert.equal(overwrite.status, 409); assert.equal((await overwrite.json()).configured, true);
+  env = { DB: fakeDB() };
+  assert.equal((await call("/auth/setup", { method: "POST", body: { pin: PIN, confirm_pin: "975310" } }, dashboard)).status, 400);
+  assert.equal((await (await call("/auth/status", {}, dashboard)).json()).configured, false);
+});
+test("simultaneous first-visit claims allow only one PIN owner", async () => {
+  env = { DB: fakeDB() };
+  const responses = await Promise.all([PIN, "975310"].map(pin => call("/auth/setup", {
+    method: "POST", cookie: "", body: { pin, confirm_pin: pin },
+  }, dashboard)));
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM router_auth").get().n, 1);
+});
+test("a second device login immediately invalidates the first token", async () => {
+  const first = sessionCookie;
+  const login = await call("/auth/login", { method: "POST", cookie: "", body: { pin: PIN } }, dashboard);
+  assert.equal(login.status, 200);
+  const second = login.headers.get("Set-Cookie").split(";")[0];
+  assert.notEqual(first, second);
+  assert.equal((await call("/credits", { cookie: first }, dashboard)).status, 401);
+  assert.equal((await call("/credits", { cookie: second }, dashboard)).status, 200);
+  const status = await (await call("/auth/status", { cookie: first }, dashboard)).json();
+  assert.equal(status.authenticated, false); assert.equal(status.reason, "session_ended");
+});
+test("simultaneous logins leave exactly one active token", async () => {
+  const results = await Promise.all(Array.from({ length: 3 }, () => call("/auth/login", {
+    method: "POST", cookie: "", body: { pin: PIN },
+  }, dashboard)));
+  const cookies = results.map(r => r.headers.get("Set-Cookie").split(";")[0]);
+  const statuses = await Promise.all(cookies.map(cookie => call("/credits", { cookie }, dashboard)));
+  assert.equal(statuses.filter(r => r.status === 200).length, 1);
+});
+test("wrong PIN does not evict the active device; five guesses trigger a global one-minute lockout", async () => {
+  for (let i = 0; i < 5; i++) assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { pin: "975310" } }, dashboard)).status, 401);
+  const blocked = await call("/auth/login", { method: "POST", cookie: "", body: { pin: PIN } }, dashboard);
+  assert.equal(blocked.status, 429); assert.equal(blocked.headers.get("Retry-After"), "60");
+  assert.equal((await call("/credits", {}, dashboard)).status, 200);
+  env.DB.db.prepare("UPDATE router_auth SET locked_until = ?").run(Date.now() - 1);
+  assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { pin: PIN } }, dashboard)).status, 200);
+});
+test("parallel guesses cannot bypass the attempt limit", async () => {
+  const results = await Promise.all(Array.from({ length: 12 }, () => call("/auth/login", {
+    method: "POST", cookie: "", body: { pin: "975310" },
+  }, dashboard)));
+  assert.equal(results.filter(r => r.status === 401).length, 5);
+  assert.equal(results.filter(r => r.status === 429).length, 7);
+});
+test("logout invalidates current cookie; a stale device cannot log out the new device", async () => {
+  const first = sessionCookie;
+  const login = await call("/auth/login", { method: "POST", cookie: "", body: { pin: PIN } }, dashboard);
+  const second = login.headers.get("Set-Cookie").split(";")[0];
+  await call("/auth/logout", { method: "POST", cookie: first, body: {} }, dashboard);
+  assert.equal((await call("/credits", { cookie: second }, dashboard)).status, 200);
+  const logout = await call("/auth/logout", { method: "POST", cookie: second, body: {} }, dashboard);
+  assert.match(logout.headers.get("Set-Cookie"), /Max-Age=0/);
+  assert.equal((await call("/credits", { cookie: second }, dashboard)).status, 401);
+});
+test("expired, forged and old PIN-header credentials are rejected", async () => {
+  assert.equal((await call("/credits", { cookie: "vr_session=" + "a".repeat(64) }, dashboard)).status, 401);
+  assert.equal((await call("/credits", { cookie: "", headers: { "X-Access-Pin": PIN } }, dashboard)).status, 401);
+  env.DB.db.prepare("UPDATE router_auth SET expires_at = 0").run();
+  assert.equal((await call("/credits", {}, dashboard)).status, 401);
+});
+test("auth endpoints validate six digits, JSON, same-origin writes and route methods", async () => {
+  for (const pin of ["", "12345", "1234567", "abcdef", 246810, null])
+    assert.equal((await call("/auth/login", { method: "POST", body: { pin } }, dashboard)).status, 400);
+  assert.equal((await call("/auth/login", { method: "POST", raw: "{" }, dashboard)).status, 400);
+  for (const path of ["/auth/setup", "/auth/login", "/auth/logout"])
+    for (const headers of [{ Origin: "https://other.example" }, { "Sec-Fetch-Site": "cross-site" }, { "Content-Type": "text/plain" }])
+      assert.equal((await call(path, { method: "POST", headers, body: { pin: PIN, confirm_pin: PIN } }, dashboard)).status, 403);
+  assert.equal((await call("/auth/login", {}, dashboard)).status, 404);
+  assert.equal((await call("/auth/unknown", {}, dashboard)).status, 404);
 });

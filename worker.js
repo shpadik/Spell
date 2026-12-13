@@ -1,6 +1,98 @@
 // Single workspace, one webhook, deterministic one-pass orchestration.
 import PAGE from "./page.html";
 
+// One switch restores the parked chat UI and routes. Dashboard/login need only DB.
+const CHAT_ENABLED = false;
+const SESSION_SECONDS = 30 * 24 * 60 * 60;
+const COOKIE = "vr_session";
+const hex = (bytes) => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+const digest = async (value) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+async function pinHash(pin, salt) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({
+    name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 100000, hash: "SHA-256",
+  }, key, 256));
+}
+function cookieHeader(url, token = "", age = SESSION_SECONDS) {
+  // localhost preview uses HTTP; production HTTPS always receives Secure.
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${url.protocol === "https:" ? "; Secure" : ""}`;
+}
+function sessionToken(request) {
+  return (request.headers.get("Cookie") || "").split(";").map(s => s.trim())
+    .find(s => s.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1) || "";
+}
+async function authSchema(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_auth (
+    id INTEGER PRIMARY KEY CHECK(id = 1), salt TEXT NOT NULL, pin_hash TEXT NOT NULL,
+    session_hash TEXT, expires_at INTEGER NOT NULL DEFAULT 0,
+    failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0)`).run();
+}
+const authRow = (env) => env.DB.prepare("SELECT * FROM router_auth WHERE id = 1").first();
+async function signedIn(request, row) {
+  const token = sessionToken(request);
+  return !!(row?.session_hash && row.expires_at > Date.now() && /^[a-f0-9]{64}$/.test(token) &&
+    await safeEqual(await digest(token), row.session_hash));
+}
+function sameOrigin(request, url) {
+  const origin = request.headers.get("Origin");
+  return (!origin || origin === url.origin) && request.headers.get("Sec-Fetch-Site") !== "cross-site";
+}
+async function auth(request, env, url) {
+  await authSchema(env);
+  const row = await authRow(env), path = url.pathname;
+  if (request.method === "GET" && path === "/auth/status") {
+    const authenticated = await signedIn(request, row);
+    return json({ configured: !!row, authenticated, chat_enabled: CHAT_ENABLED,
+      reason: !authenticated && sessionToken(request) ? "session_ended" : null });
+  }
+  if (request.method !== "POST" || !["/auth/setup", "/auth/login", "/auth/logout"].includes(path))
+    return json({ error: "Not found" }, 404);
+  if (!sameOrigin(request, url) || !request.headers.get("Content-Type")?.startsWith("application/json"))
+    return json({ error: "Use a same-origin JSON request" }, 403);
+  if (path === "/auth/logout") {
+    // A stale device cannot clear the current device's session.
+    if (await signedIn(request, row))
+      await stmt(env, "UPDATE router_auth SET session_hash = NULL, expires_at = 0 WHERE id = 1 AND session_hash = ?", row.session_hash).run();
+    const response = json({ ok: true });
+    response.headers.set("Set-Cookie", cookieHeader(url, "", 0));
+    return response;
+  }
+  let data;
+  try { data = await request.json(); } catch { return json({ error: "Body must be JSON" }, 400); }
+  if (typeof data?.pin !== "string" || !/^\d{6}$/.test(data.pin))
+    return json({ error: "Enter exactly six digits" }, 400);
+  const token = randomToken(), sessionHash = await digest(token), expires = Date.now() + SESSION_SECONDS * 1000;
+  if (path === "/auth/setup") {
+    if (row) return json({ error: "A PIN is already set. Sign in with the existing PIN.", configured: true }, 409);
+    if (data.confirm_pin !== data.pin) return json({ error: "The two PIN entries do not match" }, 400);
+    const salt = randomToken(), hashed = await pinHash(data.pin, salt);
+    const result = await stmt(env, `INSERT OR IGNORE INTO router_auth
+      (id, salt, pin_hash, session_hash, expires_at) VALUES (1, ?, ?, ?, ?)`, salt, hashed, sessionHash, expires).run();
+    if (!result.meta?.changes) return json({ error: "A PIN was just set. Sign in with the existing PIN.", configured: true }, 409);
+  } else {
+    if (!row) return json({ error: "No PIN is set yet. Set your PIN first.", configured: false }, 409);
+    const now = Date.now();
+    // Reserve an attempt before hashing, atomically, so parallel guesses cannot bypass the limit.
+    const attempt = await stmt(env, `UPDATE router_auth SET
+      failed_attempts = CASE WHEN locked_until > 0 THEN 1 ELSE failed_attempts + 1 END,
+      locked_until = CASE WHEN locked_until = 0 AND failed_attempts >= 4 THEN ? ELSE 0 END
+      WHERE id = 1 AND locked_until <= ?`, now + 60000, now).run();
+    if (!attempt.meta?.changes) {
+      const response = json({ error: "Too many attempts. Wait one minute, then try again." }, 429);
+      response.headers.set("Retry-After", "60"); return response;
+    }
+    if (!await safeEqual(await pinHash(data.pin, row.salt), row.pin_hash))
+      return json({ error: "That PIN was not accepted." }, 401);
+    // The single session hash is replaced on every successful login.
+    await stmt(env, `UPDATE router_auth SET session_hash = ?, expires_at = ?,
+      failed_attempts = 0, locked_until = 0 WHERE id = 1`, sessionHash, expires).run();
+  }
+  const response = json({ ok: true, configured: true, authenticated: true });
+  response.headers.set("Set-Cookie", cookieHeader(url, token));
+  return response;
+}
+
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
 });
@@ -121,13 +213,16 @@ async function callback(request, env, url, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, method = request.method;
-    if (method === "GET" && path === "/") return new Response(PAGE, { headers: {
+    if (method === "GET" && path === "/") return new Response(PAGE.replace("__CHAT_ENABLED__", String(CHAT_ENABLED)), { headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     } });
-    if (!env.VIKTOR_WEBHOOK_URL || !env.CALLBACK_SECRET || !env.ACCESS_PIN)
-      return json({ error: "Worker is not configured: add VIKTOR_WEBHOOK_URL, CALLBACK_SECRET and ACCESS_PIN as secrets" }, 503);
+    if (path.startsWith("/auth/")) return auth(request, env, url);
+    const chatRoute = path === "/callback" || path === "/run" || path === "/memory/clear" || path.startsWith("/job/");
+    if (chatRoute && !CHAT_ENABLED) return json({ error: "Chat is paused. No jobs are being sent." }, 503);
+    if (chatRoute && (!env.VIKTOR_WEBHOOK_URL || !env.CALLBACK_SECRET))
+      return json({ error: "Chat needs VIKTOR_WEBHOOK_URL and CALLBACK_SECRET before it can be enabled" }, 503);
     if (method === "POST" && path === "/callback") {
       // Authenticate before touching D1.
       if (!await safeEqual(url.searchParams.get("secret"), env.CALLBACK_SECRET)) return json({ error: "Unauthorized callback" }, 401);
@@ -137,7 +232,9 @@ export default {
     const api = (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
-    if (!await safeEqual(request.headers.get("X-Access-Pin"), env.ACCESS_PIN)) return json({ error: "Wrong or missing PIN" }, 401);
+    await authSchema(env);
+    if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
+    if (method === "POST" && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     await schema(env);
     if (path === "/credits") {
       const completed = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'done'").first()).n);

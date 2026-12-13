@@ -1,12 +1,13 @@
-// Local preview: `node test/dev-server.mjs`, open http://localhost:8787, PIN 1234.
+// Local preview: `node test/dev-server.mjs`; choose a made-up six-digit PIN in the page.
 // Uses the in-memory D1 stand-in and a fake Viktor that answers after 3 seconds.
 import http from "node:http";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 
-const worker = await loadWorker();
+const chatEnabled = process.env.PREVIEW_CHAT === "1";
+const worker = await loadWorker({ chatEnabled });
 const port = Number(process.env.PORT || 8787);
 const seed = Array.from({ length: Number(process.env.DONE || 0) }, (_, i) => ({ job_id: "seed" + i, status: "done" }));
-const env = { DB: fakeDB(seed), VIKTOR_WEBHOOK_URL: "http://fake-viktor/", CALLBACK_SECRET: "dev-secret", ACCESS_PIN: "1234" };
+const env = { DB: fakeDB(seed), ...(chatEnabled ? { VIKTOR_WEBHOOK_URL: "http://fake-viktor/", CALLBACK_SECRET: "dev-secret" } : {}) };
 
 async function dispatch(request) {
   const ctx = executionContext();
@@ -42,4 +43,4 @@ http.createServer(async (req, res) => {
   const out = await dispatch(request);
   res.writeHead(out.status, Object.fromEntries(out.headers));
   res.end(Buffer.from(await out.arrayBuffer()));
-}).listen(port, () => console.log(`http://localhost:${port}  PIN 1234`));
+}).listen(port, () => console.log(`http://localhost:${port}  Set a fixture PIN in the page. Chat ${chatEnabled ? "enabled (simulated)" : "paused"}.`));

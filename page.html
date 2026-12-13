@@ -90,14 +90,14 @@ main {
 .linkbtn:hover { color: var(--text); }
 
 /* Orb */
-.orb { position: relative; width: min(78vw, 320px); aspect-ratio: 1; margin: 6px auto 2px; }
+.orb { position: relative; width: 100%; max-width: 560px; aspect-ratio: 1; margin: 18px auto; }
 .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .badge {
   position: absolute; left: 50%; top: 50%;
-  padding: 9px 16px; border-radius: 99px;
-  font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  padding: 6px 11px; border-radius: 99px;
+  font-size: 16px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
   color: #fff;
-  background: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(120deg, rgba(95, 227, 255, 0.76), rgba(143, 123, 255, 0.8) 55%, rgba(255, 122, 209, 0.78));
   border: 1px solid rgba(255, 255, 255, 0.34);
   -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 24px -10px rgba(0, 0, 0, 0.6);
@@ -123,7 +123,9 @@ main {
 .progress li.current { border-color: var(--cyan); color: var(--text); font-weight: 700; }
 .progress li.complete { border-color: var(--violet); }
 .progress[hidden] { display: none; }
-.orb { width: min(56vw, 230px); margin: -8px auto -12px; }
+[data-chat-enabled="false"] #runner, [data-chat-enabled="false"] #answer { display: none; }
+.session-note { text-align: center; font-size: 12px; color: var(--muted); margin: 0; }
+.gate [hidden] { display: none; }
 @media (max-width: 380px) { .hint { max-width: 160px; } .state { font-size: 11px; } }
 /* Prompt runner */
 .runner { padding: 14px; }
@@ -193,7 +195,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 }
 </style>
 </head>
-<body>
+<body data-chat-enabled="__CHAT_ENABLED__">
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <main id="app" inert>
@@ -213,6 +215,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     <canvas id="orb"></canvas>
     <div class="badge" id="badge">16k</div>
   </div>
+  <p class="session-note" id="sessionNote" role="status">One device at a time · private session</p>
 
   <form class="glass runner" id="runner">
     <div class="modes" role="group" aria-label="Execution mode">
@@ -246,13 +249,15 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   </section>
 </main>
 
-<div class="gate" id="gate" hidden>
+<div class="gate" id="gate">
   <form class="glass" id="gateForm" autocomplete="off">
-    <h1>Viktor Router</h1>
-    <p>Enter your PIN once. This device remembers it.</p>
+    <h1 id="gateTitle">Viktor Router</h1>
+    <p id="gateHelp">Checking your lock…</p>
     <label class="sr" for="pin">Access PIN</label>
-    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" placeholder="PIN" required>
-    <button class="btn" type="submit" id="unlock">Unlock</button>
+    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="current-password" placeholder="6-digit PIN" required>
+    <label class="sr" for="confirmPin" id="confirmLabel" hidden>Confirm PIN</label>
+    <input id="confirmPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="new-password" placeholder="Confirm your PIN" hidden disabled>
+    <button class="btn" type="submit" id="unlock" disabled>Unlock</button>
     <div class="err" id="gateErr" role="alert"></div>
   </form>
 </div>
@@ -260,7 +265,9 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 <script>
 (function () {
   "use strict";
-  var KEY = "viktor_router_pin";
+  var CHAT_ENABLED = document.body.dataset.chatEnabled === "true";
+  // Remove the previous plaintext credential; only an HttpOnly session cookie is used now.
+  try { localStorage.removeItem("viktor_router_pin"); } catch (e) {}
   var SESSION_KEY = "viktor_router_session";
   var sessionId;
   try { sessionId = localStorage.getItem(SESSION_KEY); } catch (e) {}
@@ -268,15 +275,13 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     sessionId = crypto.randomUUID();
     try { localStorage.setItem(SESSION_KEY, sessionId); } catch (e) {}
   }
-  var activeMode = "fast";
   var POLL_MS = 1000;
   var MAX_WAIT_MS = 10 * 60 * 1000;
   var $ = function (id) { return document.getElementById(id); };
   var app = $("app"), gate = $("gate"), gateErr = $("gateErr"), pinInput = $("pin");
   var answer = $("answer"), body = $("body"), stateEl = $("state");
   var send = $("send"), promptEl = $("prompt");
-  var pin = "";
-  try { pin = localStorage.getItem(KEY) || ""; } catch (e) {}
+  var authenticated = false, configured = null, checking = false, authVersion = 0;
   var credits = { remaining: 16000, total: 16000 };
   var shown = 16000;
   var busy = false;
@@ -289,10 +294,13 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 
   function api(path, opts) {
     opts = opts || {};
-    opts.headers = Object.assign({ "X-Access-Pin": pin }, opts.headers || {});
+    opts.credentials = "same-origin";
     return fetch(path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
-        if (res.status === 401) { lock("That PIN was not accepted."); throw new Error("Wrong or missing PIN"); }
+        if (res.status === 401 && path.indexOf("/auth/") !== 0) {
+          lock("Your session ended. Another device may have signed in.");
+          throw new Error("Sign in again");
+        }
         if (!res.ok) throw new Error(data.error || ("Request failed (" + res.status + ")"));
         return data;
       });
@@ -300,15 +308,50 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   }
 
   function lock(message) {
-    pin = "";
-    try { localStorage.removeItem(KEY); } catch (e) {}
+    authVersion++;
+    authenticated = false;
     app.inert = true;
     gate.hidden = false;
     gateErr.textContent = message || "";
     pinInput.value = "";
+    $("confirmPin").value = "";
     setTimeout(function () { pinInput.focus(); }, 30);
   }
-  function unlock() { gate.hidden = true; app.inert = false; }
+  function unlock() { authVersion++; authenticated = true; gate.hidden = true; app.inert = false; }
+  function configureGate(isConfigured) {
+    configured = isConfigured;
+    $("gateTitle").textContent = isConfigured ? "Welcome back" : "Set your PIN";
+    $("gateHelp").textContent = isConfigured
+      ? "A PIN is already set. Sign in with your 6-digit PIN. This signs out any other device."
+      : "No PIN is set yet. The first person to set it owns this lock. Choose six digits.";
+    $("confirmPin").hidden = isConfigured;
+    $("confirmPin").disabled = isConfigured;
+    $("confirmPin").required = !isConfigured;
+    $("confirmLabel").hidden = isConfigured;
+    pinInput.autocomplete = isConfigured ? "current-password" : "new-password";
+    $("unlock").textContent = isConfigured ? "Unlock" : "Set PIN & unlock";
+    $("unlock").disabled = false;
+  }
+  function checkSession() {
+    if (checking) return;
+    checking = true;
+    var version = authVersion;
+    return api("/auth/status").then(function (s) {
+      if (version !== authVersion) return;
+      var firstCheck = configured === null;
+      if (configured !== s.configured) configureGate(s.configured);
+      if (s.authenticated) {
+        var wasLocked = !authenticated;
+        unlock();
+        if (wasLocked) loadCredits().catch(function (err) { $("sessionNote").textContent = err.message; });
+      } else if (authenticated || firstCheck && s.reason) {
+        var message = s.reason === "session_ended" ? "This device was signed out. Another device may have signed in." : "";
+        lock(message);
+      }
+    }).catch(function (err) {
+      if (!authenticated) { gateErr.textContent = err.message; }
+    }).finally(function () { checking = false; });
+  }
 
   function renderCredits(c) {
     credits = c;
@@ -333,7 +376,6 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   }
 
   function showProgress(stage, mode) {
-    activeMode = mode;
     $("progress").hidden = false;
     var order = mode === "fast" ? ["executing", "done"] : ["planning", "executing", "reviewing", "done"];
     Array.from($("progress").children).forEach(function (li) {
@@ -350,7 +392,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     document.querySelectorAll('input[name="mode"]').forEach(function (input) { input.disabled = disabled; });
   }
   $("clearMemory").addEventListener("click", function () {
-    if (busy) return;
+    if (!CHAT_ENABLED || busy) return;
     $("clearMemory").disabled = true;
     api("/memory/clear", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: sessionId }) }).then(function () {
@@ -380,7 +422,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
         setTimeout(function () { poll(jobId, started); }, POLL_MS);
       }
     }).catch(function (err) {
-      if (!pin) { finish("error", "Locked", "Unlock again to see the answer."); return; }
+      if (!authenticated) { finish("error", "Locked", "Unlock again to see the answer."); return; }
       // A dropped poll is not a failed job: keep trying.
       setTimeout(function () { poll(jobId, started); }, POLL_MS * 2);
     });
@@ -393,7 +435,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   $("runner").addEventListener("submit", function (e) {
     e.preventDefault();
     var prompt = promptEl.value.trim();
-    if (!prompt || busy) return;
+    if (!CHAT_ENABLED || !prompt || busy) return;
     busy = true; controls(true); $("progress").hidden = true; send.disabled = true; send.textContent = "Sending…";
     setState("running", "Sending");
     var started = Date.now();
@@ -407,21 +449,35 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 
   $("gateForm").addEventListener("submit", function (e) {
     e.preventDefault();
-    pin = pinInput.value.trim();
-    if (!pin) return;
+    if (configured === null) return;
+    var payload = { pin: pinInput.value, confirm_pin: $("confirmPin").value };
+    if (!/^\d{6}$/.test(payload.pin)) return;
     gateErr.textContent = "";
     $("unlock").disabled = true;
-    loadCredits().then(function () {
-      try { localStorage.setItem(KEY, pin); } catch (e) {}
-      unlock(); promptEl.focus();
+    api(configured ? "/auth/login" : "/auth/setup", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(function () {
+      pinInput.value = ""; $("confirmPin").value = "";
+      configureGate(true); unlock(); loadCredits().catch(function (err) { $("sessionNote").textContent = err.message; });
+      if (CHAT_ENABLED) promptEl.focus(); else $("lock").focus();
     }).catch(function (err) {
-      if (pin) { gateErr.textContent = err.message; }
+      gateErr.textContent = err.message;
+      // If setup was claimed elsewhere, make that state obvious.
+      checkSession();
     }).then(function () { $("unlock").disabled = false; });
   });
-  $("lock").addEventListener("click", function () { lock(""); });
+  $("lock").addEventListener("click", function () {
+    authVersion++;
+    api("/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then(function () { lock(""); }).catch(function (err) { $("sessionNote").textContent = err.message; });
+  });
 
-  if (pin) { unlock(); loadCredits().catch(function (err) { if (pin) setState("error", "Could not load credits", err.message); }); }
-  else { lock(""); }
+  checkSession();
+  // API access is revoked as soon as another login replaces the D1 session hash.
+  // Visible screens notice on the next one-second heartbeat; suspended tabs check on return.
+  setInterval(function () { if (!document.hidden) checkSession(); }, 1000);
+  window.addEventListener("focus", checkSession);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) checkSession(); });
+  setInterval(function () { if (authenticated && !document.hidden) loadCredits().catch(function () {}); }, 30000);
 
   // ---- Liquid orb -------------------------------------------------------
   var canvas = $("orb"), ctx = canvas.getContext("2d"), badge = $("badge");
@@ -450,12 +506,12 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     ctx.closePath();
   }
   function draw(ms) {
-    var t = ms / 1000, c = size / 2, r = size * 0.33;
+    var t = ms / 1000, c = size / 2, r = size * 0.43;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
 
     // Glow under the orb
-    var glow = ctx.createRadialGradient(c, c, r * 0.4, c, c, r * 1.5);
+    var glow = ctx.createRadialGradient(c, c, r * 0.4, c, c, size * 0.49);
     glow.addColorStop(0, "rgba(143,123,255,0.38)"); glow.addColorStop(1, "rgba(143,123,255,0)");
     ctx.fillStyle = glow; ctx.fillRect(0, 0, size, size);
 
