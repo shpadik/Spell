@@ -30,6 +30,11 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
 #setupNotice[data-connected=true]{background:none;border:0;padding:0;text-align:center;display:block;font-size:11px}
 #setupNotice[data-connected=true] .notice-icon,#setupNotice[data-connected=true] strong,#setupNotice[data-connected=true] br,#setupNotice[data-connected=true] .connection-button{display:none}
 @media(max-width:600px){.welcome{margin-top:10vh;margin-bottom:26px}.welcome h1{font-size:30px}.start-prompts{gap:7px;margin-top:24px}.start-prompts button{font-size:11px;padding:8px 12px;min-height:40px}.welcome-mark{font-size:34px;margin-bottom:22px}.top-actions #manageConnection{font-size:18px;padding:8px 5px}#connectionDialog{padding:22px;width:calc(100vw - 24px)}}
+
+.attachments .photo-attachment{display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto;column-gap:9px;text-align:left;align-items:center;max-width:100%;padding:8px 10px;border-radius:14px;background:#2a292f}
+.photo-attachment img{grid-row:1 / 3;width:48px;height:48px;object-fit:cover;border-radius:7px}
+.photo-attachment small{grid-column:2;font-size:10px;color:#aaa5b6;display:block;margin-top:3px;font-weight:400}
+.attachment-status{font-size:11px;line-height:1.6;color:#bba9df;margin:0 0 12px}
 </style>
 </head>
 <body>
@@ -67,12 +72,12 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     <div class="compose-area">
       <p class="error" id="error" role="alert"></p>
       <form class="composer glass" id="composer">
-        <div id="attachments" class="attachments" aria-label="Attachments"></div>
+        <div id="attachments" class="attachments" aria-label="Attachments"></div><p id="attachmentStatus" class="attachment-status" role="status" aria-live="polite" hidden></p>
         <label for="prompt" class="eyebrow" hidden>Message</label>
         <textarea id="prompt" aria-label="Message" placeholder="Message Viktor…" rows="2"></textarea>
         <div class="tools"><div class="tool-left"><button type="button" class="icon-button" id="attach" aria-label="Attach photos or text files" title="Photos or text files">＋</button><button type="button" class="model-button" id="openModel" aria-haspopup="dialog">Choose model ⌄</button></div><button class="voice" type="button" disabled aria-label="Voice input unavailable" title="Voice input is not available"><svg viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="2" width="8" height="15" rx="4"/><path d="M4 12v2a8 8 0 0 0 16 0v-2M12 22v5M8 27h8"/></svg></button><button class="send" id="send" type="submit" aria-label="Send message" disabled>↑</button><button id="stop" type="button" hidden>Stop waiting</button></div>
         <label for="filePicker" hidden>Choose photos or text files</label>
-        <input type="file" id="filePicker" accept="image/png,image/jpeg,image/webp,text/plain,text/markdown,.txt,.md,.csv,.json,.js,.py,.html,.css" multiple hidden>
+        <input type="file" id="filePicker" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif,.heic,.heif,text/plain,text/markdown,.txt,.md,.csv,.json,.js,.py,.html,.css" multiple hidden>
       </form>
       <p class="footnote">Messages use your Viktor credits · retained by Viktor for at least 14 days.<br>Answer-only · no GitHub access · reasoning summary after completion.</p>
     </div>
@@ -117,7 +122,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   "use strict";
   const $ = id => document.getElementById(id), levels = ["low","medium","high","xhigh","max"];
   let authenticated = false, configured = false, catalog = [], selected = null, attachments = [];
-  let current = crypto.randomUUID(), messages = [], activeJob = null, busy = false, generation = 0, checking = false;
+  let current = crypto.randomUUID(), messages = [], activeJob = null, busy = false, preparing = false, generation = 0, checking = false;
   const selectedEffort = () => selected?.efforts?.[Number($("effort").value)] || "medium";
   const error = text => { $("error").textContent = text; };
   async function api(path, options = {}) {
@@ -130,7 +135,8 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   }
   const post = (path, body = {}) => api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   function endSession() {
-    authenticated = false; generation++; activeJob = null; busy = false;
+    authenticated = false; generation++; activeJob = null; busy = false; preparing = false;
+    $("attachmentStatus").textContent=""; $("attachmentStatus").hidden=true;
     $("app").hidden = true; $("locked").hidden = false;
     messages = []; attachments = []; catalog = []; selected = null;
     $("prompt").value = ""; $("messages").replaceChildren(); $("history").replaceChildren(); $("mobileHistory").replaceChildren();
@@ -169,17 +175,22 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
 
   function updateControls() {
     $("composer").dataset.busy = String(busy);
-    $("send").disabled = !configured || !selected || busy || !authenticated || !$("prompt").value.trim();
+    $("send").disabled = !configured || !selected || busy || preparing || !authenticated || !$("prompt").value.trim();
     $("send").hidden = busy; $("stop").hidden = !busy;
-    for (const id of ["attach","openModel","prompt","newChat","mobileNew"]) $(id).disabled = busy;
+    for (const id of ["attach","openModel","prompt","newChat","mobileNew"]) $(id).disabled = busy || preparing;
     $("pending").hidden = !busy; $("conversationActions").hidden = !messages.length || busy;
   }
   function renderAttachments() {
     $("attachments").replaceChildren();
     attachments.forEach((a,i) => {
       const b = document.createElement("button"); b.type = "button"; b.textContent = a.name + " ×";
+      if(a.type.startsWith("image/")) {
+        const img=document.createElement("img"); img.src="data:"+a.type+";base64,"+a.data_base64; img.alt="Attached photo preview";
+        b.prepend(img); b.classList.add("photo-attachment");
+        const info=document.createElement("small"); info.textContent="Ready · "+a.width+"×"+a.height+" · "+Math.ceil(a.size/1000)+" KB"; b.append(info);
+      }
       b.setAttribute("aria-label","Remove " + a.name);
-      b.onclick = () => { attachments.splice(i,1); renderAttachments(); }; $("attachments").append(b);
+      b.onclick = () => { attachments.splice(i,1); renderAttachments(); if(!attachments.length)$("attachmentStatus").hidden=true; }; $("attachments").append(b);
     });
   }
   function renderMessages() {
@@ -228,7 +239,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     return data.threads;
   }
   async function openChat(id) {
-    if (busy) return;
+    if (busy || preparing) return;
     const version = ++generation;
     try {
       const data = await api("/api/chat/threads/" + id);
@@ -239,8 +250,9 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     } catch(e) { error(e.message); }
   }
   function newChat() {
-    if (busy) return;
+    if (busy || preparing) return;
     generation++; current = crypto.randomUUID(); messages = []; attachments = []; activeJob = null;
+    $("attachmentStatus").textContent=""; $("attachmentStatus").hidden=true;
     window.history.replaceState(null,"",location.pathname);
     $("prompt").value = ""; error(""); renderAttachments(); renderMessages();
     history().catch(e=>error(e.message)); $("prompt").focus();
@@ -296,22 +308,74 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   $("prompt").onkeydown = e => { if(e.key==="Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); if (!$("send").disabled) $("composer").requestSubmit(); } };
   document.querySelectorAll("[data-prompt]").forEach(b=>b.onclick=()=>{ $("prompt").value=b.dataset.prompt; updateControls(); $("prompt").focus(); });
   $("attach").onclick = ()=>$("filePicker").click();
-  $("filePicker").onchange = async () => {
-    const version=generation, id=current; error("");
+  // ---- Photo preparation: local only; originals never leave the device ----
+  const isPhoto = file => ["image/png","image/jpeg","image/webp","image/avif","image/heic","image/heif"].includes(file.type) ||
+    (!file.type && /\.(jpe?g|png|webp|avif|heic|heif)$/i.test(file.name));
+  const fileData = blob => new Promise((resolve,reject)=>{
+    const reader=new FileReader(); reader.onload=()=>resolve(String(reader.result).split(",")[1]);
+    reader.onerror=()=>reject(Error("Could not read this file. Try choosing it again.")); reader.readAsDataURL(blob);
+  });
+  async function preparePhoto(file, budget) {
+    if(file.size>40000000) throw Error("This photo is too large to open safely on this device. Choose a smaller copy.");
+    if(budget<3000) throw Error("There is no room for another photo in this message. Remove a file and try again.");
+    let bitmap;
+    try { bitmap=await createImageBitmap(file,{imageOrientation:"from-image"}); }
+    catch { throw Error("This browser cannot open that photo. Choose a JPEG or PNG version from Photos."); }
     try {
-      for (const file of $("filePicker").files) {
-        if(attachments.length>=3) throw Error("Attach up to three files.");
-        if(file.size+attachments.reduce((n,a)=>n+a.size,0)>100000) throw Error("Keep attachments below 100 KB total while webhook upload limits are being verified. Resize photos first.");
-        const image = ["image/png","image/jpeg","image/webp"].includes(file.type);
-        const text = file.type.startsWith("text/") || /\.(txt|md|csv|json|js|py|html|css)$/i.test(file.name);
-        if(!image && !text) throw Error("Use PNG, JPEG, WebP or plain text/code files. PDFs are not supported yet.");
-        const url = await new Promise((resolve,reject)=>{ const r=new FileReader(); r.onload=()=>resolve(r.result); r.onerror=reject; r.readAsDataURL(file); });
-        if(version!==generation || id!==current || !authenticated) return;
-        attachments.push({name:file.name.slice(0,120),type:image?file.type:"text/plain",data_base64:String(url).split(",")[1],size:file.size});
-        renderAttachments();
+      if(!bitmap.width || !bitmap.height || bitmap.width*bitmap.height>60000000)
+        throw Error("This photo is too large to open safely on this device. Choose a smaller copy.");
+      const canvas=document.createElement("canvas"),context=canvas.getContext("2d");
+      if(!context) throw Error("Photo preparation is unavailable in this browser. Try choosing a JPEG from Photos.");
+      let edge=Math.min(1280,Math.max(bitmap.width,bitmap.height));
+      while(edge>=160) {
+        const scale=edge/Math.max(bitmap.width,bitmap.height);
+        canvas.width=Math.max(1,Math.round(bitmap.width*scale)); canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+        context.fillStyle="#fff"; context.fillRect(0,0,canvas.width,canvas.height);
+        context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+        for(const quality of [.86,.72,.58,.44]) {
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",quality));
+          if(!blob) throw Error("Could not prepare this photo. Try choosing it again.");
+          if(blob.size<=budget) return {name:file.name.replace(/\.[^.]+$/,"").slice(0,110)+".jpg",
+            type:"image/jpeg",data_base64:await fileData(blob),size:blob.size,width:canvas.width,height:canvas.height};
+        }
+        edge=Math.floor(edge*.78);
       }
-    } catch(e) { error(e.message || "Could not read that file."); }
-    $("filePicker").value="";
+      throw Error("This photo still cannot fit after shrinking. Remove another attachment, or choose a less detailed photo.");
+    } finally { bitmap.close(); }
+  }
+  // ---- end Photo preparation -------------------------------------------
+  $("filePicker").onchange = async () => {
+    if(preparing || busy) return;
+    const version=generation, id=current, files=[...$("filePicker").files]; error("");
+    preparing=true; updateControls();
+    try {
+      for (let index=0;index<files.length;index++) {
+        const file=files[index];
+        if(attachments.length>=3) throw Error("Attach up to three files in one message.");
+        const image=isPhoto(file), text=file.type.startsWith("text/") || /\.(txt|md|csv|json|js|py|html|css)$/i.test(file.name);
+        if(!image && !text) throw Error("Choose a photo or a plain text/code file. PDFs and animated images are not supported yet.");
+        const remaining=100000-attachments.reduce((n,a)=>n+a.size,0);
+        let attachment;
+        if(image) {
+          $("attachmentStatus").hidden=false; $("attachmentStatus").textContent="Preparing your photo on this device…";
+          const rest=files.slice(index), count=rest.filter(isPhoto).length;
+          const reserved=rest.filter(f=>!isPhoto(f)).reduce((n,f)=>n+f.size,0);
+          attachment=await preparePhoto(file,Math.min(80000,Math.floor(Math.max(0,remaining-reserved)/count)));
+        } else {
+          if(file.size>remaining) throw Error("These files do not fit in one message. Keep text files under 100 KB total, or remove a file.");
+          attachment={name:file.name.slice(0,120),type:"text/plain",data_base64:await fileData(file),size:file.size};
+        }
+        if(version!==generation || id!==current || !authenticated) return;
+        attachments.push(attachment); renderAttachments();
+        $("attachmentStatus").hidden=false;
+        $("attachmentStatus").textContent=attachments.some(a=>a.type.startsWith("image/")) ?
+          "Photo ready. A smaller JPEG copy will be sent; your original stays on this device." : "File ready.";
+      }
+     } catch(e) { if(authenticated && version===generation) {
+      error(e.message || "Could not read that file.");
+      $("attachmentStatus").hidden=!attachments.length; $("attachmentStatus").textContent="Your attached files are ready.";
+    } }
+    finally { $("filePicker").value=""; preparing=false; updateControls(); }
   };
   $("composer").onsubmit = async e => {
     e.preventDefault(); if($("send").disabled) return;

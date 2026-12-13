@@ -17,6 +17,21 @@ function server(port, cwd, fixture=false, legacy=false) {
   return new Promise((resolve,reject) => { child.stdout.on("data", b => { if(String(b).includes("http://")) resolve(); }); child.stderr.on("data",b => process.stderr.write(b)); child.on("error",reject); child.on("exit",code => { if(code) reject(Error("Preview exited "+code)); }); });
 }
 const PASSWORD="amber breeze canyon drift ember forest gentle harbor island jasmine kettle lantern meadow north ocean pebble";
+async function phonePhotoFixture(page) {
+  const data=await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");canvas.width=3200;canvas.height=2400;
+    const ctx=canvas.getContext("2d"),sky=ctx.createLinearGradient(0,0,0,2400);
+    sky.addColorStop(0,"#6c9dbb");sky.addColorStop(.58,"#d4ddd0");sky.addColorStop(.59,"#789c99");sky.addColorStop(1,"#284b51");
+    ctx.fillStyle=sky;ctx.fillRect(0,0,3200,2400);
+    ctx.fillStyle="#778f8b";ctx.beginPath();ctx.moveTo(0,1450);ctx.lineTo(600,720);ctx.lineTo(1340,1510);ctx.lineTo(2250,650);ctx.lineTo(3200,1450);ctx.fill();
+    ctx.fillStyle="#354f51";ctx.beginPath();ctx.moveTo(0,1600);ctx.lineTo(850,1150);ctx.lineTo(1600,1620);ctx.lineTo(2600,1120);ctx.lineTo(3200,1650);ctx.fill();
+    // Seeded fine grain makes a genuinely multi-MB camera-sized PNG, no external photo/data.
+    const pixels=ctx.getImageData(0,0,3200,2400);let seed=173;
+    for(let i=0;i<pixels.data.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)|0;const n=(seed>>>28)-8;for(let c=0;c<3;c++)pixels.data[i+c]=Math.max(0,Math.min(255,pixels.data[i+c]+n));}
+    ctx.putImageData(pixels,0,0);return canvas.toDataURL("image/png").split(",")[1];
+  });
+  return Buffer.from(data,"base64");
+}
 async function login(page,url,capture) {
   await page.goto(url);
   await page.locator("#unlock:not([disabled])").waitFor();
@@ -111,10 +126,27 @@ async function login(page,url,capture) {
       await page.locator("#prompt").fill("Help me turn a new idea into a practical first week.");
       assert.equal(await page.getByRole("button",{name:"Voice input unavailable"}).isDisabled(),true);
       await page.screenshot({path:path.join(out,`composer-${name}-fixture.png`)});
+      const photo=await phonePhotoFixture(page);assert.ok(photo.length>2000000,"normal multi-MB phone-sized source fixture");
+      await page.locator("#filePicker").setInputFiles({name:"phone-landscape.png",mimeType:"image/png",buffer:photo});
+      await page.locator("#attachments img").waitFor();
+      await page.locator("#attachmentStatus").filter({hasText:"Photo ready"}).waitFor();
+      const prepared=await page.locator("#attachments img").evaluate(async img=>{await img.decode();return{width:img.naturalWidth,height:img.naturalHeight,src:img.src};});
+      assert.ok(Math.max(prepared.width,prepared.height)<=1280);
+      assert.ok(prepared.src.startsWith("data:image/jpeg;base64,"));
+      const encodedBytes=Buffer.from(prepared.src.split(",")[1],"base64").length;
+      assert.ok(encodedBytes<=80000);
+      fs.writeFileSync(path.join(out,`photo-metrics-${name}.json`),JSON.stringify({original_bytes:photo.length,encoded_bytes:encodedBytes,width:prepared.width,height:prepared.height}));
+      console.log(`${name}: phone photo ${photo.length} bytes → JPEG ${encodedBytes} bytes (${prepared.width}×${prepared.height})`);
+      assert.equal(await page.locator("#send").isEnabled(),true);
+      await page.screenshot({path:path.join(out,`photo-attached-${name}-fixture.png`)});
       await page.locator("#filePicker").setInputFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("A small launch is easier to reverse.")});
-      await page.locator("#attachments button").waitFor();
+      await page.locator("#attachments button").filter({hasText:"notes.txt"}).waitFor();
       await page.locator("#prompt").fill("Help me turn a new idea into a practical first week.");
+      const submitted=page.waitForRequest(r=>r.url().endsWith("/api/chat/send")&&r.method()==="POST");
       await page.locator("#send").click();
+      const delivered=(await submitted).postDataJSON();
+      assert.equal(delivered.attachments.length,2);assert.equal(delivered.attachments[0].type,"image/jpeg");
+      assert.ok(delivered.attachments.reduce((n,a)=>n+Buffer.from(a.data_base64,"base64").length,0)<=100000);
       await page.locator("#pending:not([hidden])").waitFor();
       await page.screenshot({path:path.join(out,`pending-${name}-fixture.png`)});
       // Reload while the agent fixture is still running; no second webhook send.

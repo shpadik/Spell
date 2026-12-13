@@ -18,7 +18,7 @@ This dependency-free app uses its inline stylesheets as component layers and sem
 | Chat `.topbar`, `.tabs`, `.sidebar` | Active tab, desktop history, mobile history dialog, New, connection management and Lock. |
 | `.welcome`, `.welcome-mark`, `.start-prompts` | Calm new-chat greeting and optional prompt starters that fill the composer but never send. |
 | `.notice`, `#connectionDialog` | Missing/connected/fixture states; password-type write-only URL input, save/disconnect/status. |
-| `.composer`, `.attachments`, `.voice`, `.send` | Reference rounded neutral card, plus/model/mic/round white arrow. Mic honestly disabled. Pending/stop, empty/disabled/send, attachment remove. |
+| `.composer`, `.attachments`, `.voice`, `.send` | Reference rounded neutral card, plus/model/mic/round white arrow. Mic honestly disabled. Pending/stop, empty/disabled/send, attachment remove. Phone photos are locally resized to a transport-sized JPEG, with preview and ready/preparing state; originals never upload. |
 | `#modelDialog`, `.preset-card`, `.custom-card`, `.model-row` | Native modal/bottom sheet, inactive Not configured preset, selected Custom model, searchable actual handler catalog. |
 | `.energy`, `.stop-dots`, `.levels` | Exact four/five levels; purple fill and rounded dark thumb; documented Recommended label only. Recommended gets distinctive premium violet shimmer, other levels increase motion, all motion off under reduced-motion. |
 | `.message`, `details`, `.pending`, `.error` | Safe plain text, attached images, completed agent-written reasoning summary, honest asynchronous waiting/error. Never fake live thoughts. |
