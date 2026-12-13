@@ -8,10 +8,14 @@ const COOKIE = "vr_session";
 const hex = (bytes) => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
 const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const digest = async (value) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+// Workers Free stops a request at about 10 ms of CPU; 100,000 rounds measured 13-16 ms, 10,000 about 1.5 ms.
+// A six-digit PIN is protected by the private D1 row and the attempt limit, not by hash cost.
+// Changing this number invalidates a PIN that is already set.
+const PIN_ITERATIONS = 10000;
 async function pinHash(pin, salt) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
   return hex(await crypto.subtle.deriveBits({
-    name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 100000, hash: "SHA-256",
+    name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: PIN_ITERATIONS, hash: "SHA-256",
   }, key, 256));
 }
 function cookieHeader(url, token = "", age = SESSION_SECONDS) {

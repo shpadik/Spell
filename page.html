@@ -473,8 +473,10 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 
   checkSession();
   // API access is revoked as soon as another login replaces the D1 session hash.
-  // Visible screens notice on the next one-second heartbeat; suspended tabs check on return.
-  setInterval(function () { if (!document.hidden) checkSession(); }, 1000);
+  // A signed-in, visible screen notices within three seconds; suspended tabs check on return.
+  // Lock screens do not poll: an open tab must not use up the Worker's daily request allowance.
+  var HEARTBEAT_MS = 3000;
+  setInterval(function () { if (authenticated && !document.hidden) checkSession(); }, HEARTBEAT_MS);
   window.addEventListener("focus", checkSession);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) checkSession(); });
   setInterval(function () { if (authenticated && !document.hidden) loadCredits().catch(function () {}); }, 30000);

@@ -358,3 +358,15 @@ test("auth endpoints validate six digits, JSON, same-origin writes and route met
   assert.equal((await call("/auth/login", {}, dashboard)).status, 404);
   assert.equal((await call("/auth/unknown", {}, dashboard)).status, 404);
 });
+
+test("PIN hashing and the session heartbeat stay inside Workers Free limits", async () => {
+  const { readFileSync } = await import("node:fs");
+  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../page.html", import.meta.url), "utf8");
+  const rounds = Number(worker.match(/const PIN_ITERATIONS = (\d+);/)?.[1]);
+  assert.ok(rounds >= 1000 && rounds <= 20000, `PBKDF2 rounds ${rounds} must fit a 10 ms CPU budget`);
+  assert.match(worker, /iterations: PIN_ITERATIONS/);
+  const beat = Number(page.match(/var HEARTBEAT_MS = (\d+);/)?.[1]);
+  assert.ok(beat >= 2000 && beat <= 5000, `heartbeat ${beat} ms`);
+  assert.match(page, /if \(authenticated && !document\.hidden\) checkSession\(\); \}, HEARTBEAT_MS\)/);
+});
