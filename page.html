@@ -218,7 +218,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 <div class="gate" id="gate" hidden>
   <form class="glass" id="gateForm" autocomplete="off">
     <h1>Viktor Router</h1>
-    <p>This device is not paired. Open your pairing link on it.</p>
+    <p>Enter your PIN once. This device remembers it.</p>
     <label class="sr" for="pin">Access PIN</label>
     <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" placeholder="PIN" required>
     <button class="btn" type="submit" id="unlock">Unlock</button>
@@ -238,12 +238,6 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   var send = $("send"), promptEl = $("prompt");
   var pin = "";
   try { pin = localStorage.getItem(KEY) || ""; } catch (e) {}
-  var hk = /[#&]key=([^&]+)/.exec(location.hash);
-  if (hk) {
-    pin = decodeURIComponent(hk[1]);
-    try { localStorage.setItem(KEY, pin); } catch (e) {}
-    history.replaceState(null, "", location.pathname + location.search);
-  }
   var credits = { remaining: 16000, total: 16000 };
   var shown = 16000;
   var busy = false;
