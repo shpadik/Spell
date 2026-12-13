@@ -84,7 +84,7 @@ main {
 }
 .count span { font-size: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .meter { margin-top: 14px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-.meter i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); transform-origin: left; transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.meter i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); transform-origin: left; transform: scaleX(0); }
 .jobs { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .linkbtn { background: none; border: 0; padding: 4px 0; color: var(--faint); font: inherit; font-size: 12px; cursor: pointer; }
 .linkbtn:hover { color: var(--text); }
@@ -112,11 +112,15 @@ main {
 .addons h2 { font-size: 18px; margin: 0 0 8px; }
 .addon-help { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 0; }
 .addons label { display: block; font-size: 13px; margin: 14px 0 8px; }
-.addons input { width: 100%; min-width: 0; padding: 12px; min-height: 46px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(0,0,0,.28); color: var(--text); font: inherit; font-size: 16px; }
-.addons input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.addons textarea { width: 100%; min-width: 0; padding: 12px; min-height: 46px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(0,0,0,.28); color: var(--text); font: inherit; font-size: 16px; }
+.addons textarea { resize: vertical; }
+.addons textarea:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .addons .btn { width: 100%; margin: 10px 0 6px; min-height: 44px; }
 .addon-message { font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--cyan); overflow-wrap: anywhere; }
 .addon-message[data-error="true"] { color: var(--bad); }
+#webhookResults { list-style: none; padding: 0; margin: 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+#webhookResults li { padding: 8px 0; border-top: 1px solid var(--edge); }
+#webhookResults [data-error="true"] { color: var(--bad); }
 #webhookList { list-style: none; padding: 0; margin: 0; }
 #webhookList li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--edge); font-size: 13px; }
 #webhookList span { min-width: 0; overflow-wrap: anywhere; }
@@ -220,27 +224,28 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
       <button class="linkbtn" id="lock" type="button">Lock</button>
     </div>
     <div class="count" aria-live="polite">
-      <b id="remaining">16,000</b><span id="total">/ 16,000</span>
+      <b id="remaining">0</b><span id="total">/ 0</span>
     </div>
-    <div class="meter" role="progressbar" aria-label="Credits remaining" aria-valuemin="0" aria-valuemax="16000" aria-valuenow="16000" id="meter"><i id="meterFill"></i></div>
+    <div class="meter" role="progressbar" aria-label="Credits remaining" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" id="meter"><i id="meterFill"></i></div>
     <div class="row" style="margin-top:10px"><span class="jobs" id="jobs">0 jobs completed</span><span class="jobs">85 per job</span></div>
   </header>
 
   <div class="orb" aria-hidden="true">
     <canvas id="orb"></canvas>
-    <div class="badge" id="badge">16k</div>
+    <div class="badge" id="badge">0</div>
   </div>
   <section class="glass addons" aria-labelledby="addonTitle">
     <h2 id="addonTitle">Credits add-on</h2>
     <p class="addon-help" id="addonHelp">Your app’s webhooks only. Viktor links are blocked.</p>
     <form id="webhookForm" autocomplete="off">
-      <label for="webhookUrl">Webhook link</label>
-      <input id="webhookUrl" type="url" placeholder="https://example.com/…" maxlength="4096" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp">
+      <label for="webhookUrl">Webhook links · one per line</label>
+      <textarea id="webhookUrl" rows="3" placeholder="https://example.com/…&#10;https://another.example/…" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp"></textarea>
       <button class="btn" id="addWebhook" type="submit">Check &amp; add</button>
     </form>
-    <p class="addon-help" id="checkHelp">Quick check · under 1 second · no jobs sent</p>
+    <p class="addon-help" id="checkHelp">Quick check per link · under 1 second · no jobs sent. Paste any number; spaces and commas work too.</p>
     <p class="addon-help" id="addonRate"></p>
     <p class="addon-message" id="webhookMessage" role="status" aria-live="polite"></p>
+    <ul id="webhookResults" aria-label="Results for pasted links" aria-live="polite"></ul>
     <ul id="webhookList" aria-label="Saved webhooks"></ul>
   </section>
   <p class="session-note" id="sessionNote" role="status">One device at a time · private session</p>
@@ -310,8 +315,9 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   var answer = $("answer"), body = $("body"), stateEl = $("state");
   var send = $("send"), promptEl = $("prompt");
   var authenticated = false, configured = null, checking = false, authVersion = 0;
-  var credits = { remaining: 16000, total: 16000 };
-  var shown = 16000;
+  var credits = { remaining: 0, total: 0 };
+  var shown = 0, shownTotal = 0, shownRatio = 0, creditFrame = 0;
+  var creditRequest = 0, webhookRequest = 0, batchVersion = 0;
   var busy = false;
 
   function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
@@ -341,6 +347,15 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     app.inert = true;
     $("webhookUrl").value = "";
     $("webhookList").replaceChildren();
+    $("webhookResults").replaceChildren();
+    batchVersion++;
+    creditRequest++; webhookRequest++;
+    cancelAnimationFrame(creditFrame);
+    shown = shownTotal = shownRatio = 0;
+    $("remaining").textContent = $("badge").textContent = "0";
+    $("badge").style.scale = "1";
+    $("total").textContent = "/ 0";
+    $("meterFill").style.transform = "scaleX(0)";
     $("addonRate").textContent = "";
     webhookMessage("");
     gate.hidden = false;
@@ -386,31 +401,45 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   }
 
   function renderCredits(c) {
+    var changed = c.remaining !== credits.remaining || c.total !== credits.total;
     credits = c;
-    var from = shown, to = c.remaining, t0 = performance.now();
+    cancelAnimationFrame(creditFrame);
+    var from = shown, fromTotal = shownTotal, fromRatio = shownRatio;
+    var ratio = c.total ? c.remaining / c.total : 0, t0 = performance.now();
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     (function step(now) {
-      var p = Math.min(1, (now - t0) / 700), e = 1 - Math.pow(1 - p, 3);
-      shown = from + (to - from) * e;
+      var p = reduced || !changed ? 1 : Math.min(1, (now - t0) / 600);
+      var e = 1 - Math.pow(1 - p, 3);
+      shown = from + (c.remaining - from) * e;
+      shownTotal = fromTotal + (c.total - fromTotal) * e;
+      shownRatio = fromRatio + (ratio - fromRatio) * e;
       $("remaining").textContent = fmt(shown);
       $("badge").textContent = short(shown);
-      if (p < 1) requestAnimationFrame(step);
+      $("total").textContent = "/ " + fmt(shownTotal);
+      $("meterFill").style.transform = "scaleX(" + shownRatio + ")";
+      $("badge").style.scale = String(reduced ? 1 : 1 + Math.sin(p * Math.PI) * 0.12);
+      if (p < 1) creditFrame = requestAnimationFrame(step);
     })(t0);
-    $("meterFill").style.transform = "scaleX(" + (c.total ? c.remaining / c.total : 0) + ")";
     $("meter").setAttribute("aria-valuenow", String(c.remaining));
     $("meter").setAttribute("aria-valuemax", String(c.total));
-    $("total").textContent = "/ " + fmt(c.total);
     $("jobs").textContent = fmt(c.completed_jobs) + (c.completed_jobs === 1 ? " job completed" : " jobs completed");
   }
-  function loadCredits() { return api("/credits").then(renderCredits); }
+  function loadCredits() {
+    var request = ++creditRequest;
+    return api("/credits").then(function (c) {
+      if (authenticated && request === creditRequest) renderCredits(c);
+    });
+  }
   function webhookMessage(text, error) {
     $("webhookMessage").textContent = text;
     $("webhookMessage").dataset.error = String(!!error);
   }
   function loadWebhooks() {
+    var request = ++webhookRequest;
     return api("/webhooks").then(function (data) {
-      if (!authenticated) return;
+      if (!authenticated || request !== webhookRequest) return;
       $("addonRate").textContent = "+" + fmt(data.credits_per_webhook) + " credits per webhook · " +
-        data.webhooks.length + "/" + data.limit + " saved";
+        data.webhooks.length + " saved · no limit";
       $("webhookList").replaceChildren();
       data.webhooks.forEach(function (hook) {
         var li = document.createElement("li"), name = document.createElement("span"), detail = document.createElement("small");
@@ -432,20 +461,47 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     });
   }
   function loadDashboard() { return Promise.all([loadCredits(), loadWebhooks()]); }
-  $("webhookForm").addEventListener("submit", function (event) {
+  // Never echo a submitted path, query or unparseable text in a result.
+  function safeWebhookLabel(value) {
+    try { return new URL(value).hostname + "/…"; } catch (e) { return "Invalid link"; }
+  }
+  $("webhookForm").addEventListener("submit", async function (event) {
     event.preventDefault();
     if (!authenticated || $("addWebhook").disabled) return;
-    var value = $("webhookUrl").value.trim();
-    // The full link is sent only to our authenticated API, never retained in the UI or localStorage.
+    var links = $("webhookUrl").value.trim().split(/[\s,]+/).filter(Boolean);
     $("webhookUrl").value = "";
-    $("addWebhook").disabled = true; $("addWebhook").textContent = "Checking…";
-    webhookMessage("");
-    api("/webhooks", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: value }) }).then(function (hook) {
-      webhookMessage("Webhook added · " + hook.latency_ms + " ms. Credits updated.");
-      return loadDashboard();
-    }).catch(function (err) { webhookMessage(err.message, true); })
-      .finally(function () { $("addWebhook").disabled = false; $("addWebhook").textContent = "Check & add"; });
+    $("webhookResults").replaceChildren();
+    $("addWebhook").disabled = true;
+    var version = batchVersion, added = 0;
+    try {
+      // One HEAD per API request: even a large paste cannot hit Workers' 50-subrequest limit.
+      for (var i = 0; i < links.length; i++) {
+        if (!authenticated || version !== batchVersion) break;
+        $("addWebhook").textContent = "Checking " + (i + 1) + " of " + links.length + "…";
+        var row = document.createElement("li"), label = "Link " + (i + 1) + " · " + safeWebhookLabel(links[i]);
+        row.textContent = label + " · Checking…";
+        $("webhookResults").appendChild(row);
+        try {
+          var hook = await api("/webhooks", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: links[i] }) });
+          if (!authenticated || version !== batchVersion) break;
+          row.textContent = label + " · Added · " + hook.latency_ms + " ms";
+          added++;
+          await loadDashboard();
+        } catch (err) {
+          if (!authenticated || version !== batchVersion) break;
+          row.textContent = label + " · Refused: " + err.message;
+          row.dataset.error = "true";
+        }
+        links[i] = ""; // Keep full links only while waiting to check them.
+      }
+      if (authenticated && version === batchVersion)
+        webhookMessage(added + " added · " + (links.length - added) + " refused. Credits updated.");
+    } finally {
+      links.length = 0;
+      $("addWebhook").disabled = false;
+      $("addWebhook").textContent = "Check & add";
+    }
   });
 
   function setState(state, label, text) {
@@ -558,7 +614,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   setInterval(function () { if (authenticated && !document.hidden) checkSession(); }, HEARTBEAT_MS);
   window.addEventListener("focus", checkSession);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) checkSession(); });
-  setInterval(function () { if (authenticated && !document.hidden) loadCredits().catch(function () {}); }, 30000);
+  setInterval(function () { if (authenticated && !document.hidden) loadDashboard().catch(function () {}); }, 30000);
 
   // ---- Liquid orb -------------------------------------------------------
   var canvas = $("orb"), ctx = canvas.getContext("2d"), badge = $("badge");

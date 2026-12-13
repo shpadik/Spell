@@ -4,7 +4,6 @@ import PAGE from "./page.html";
 // One switch restores the parked chat UI and routes. Dashboard/login need only DB.
 const CHAT_ENABLED = false;
 const CREDITS_PER_WEBHOOK = 16000;
-const MAX_WEBHOOKS = 20;
 const WEBHOOK_CHECK_MS = 900;
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const COOKIE = "vr_session";
@@ -179,7 +178,7 @@ async function webhooks(request, env, url) {
     const rows = await env.DB.prepare("SELECT id, url, latency_ms, created_at FROM addon_webhooks ORDER BY created_at, id").all();
     return json({ webhooks: rows.results.map(row => ({
       id: row.id, label: maskedWebhook(row.url), latency_ms: row.latency_ms, created_at: row.created_at,
-    })), limit: MAX_WEBHOOKS, credits_per_webhook: CREDITS_PER_WEBHOOK });
+    })), credits_per_webhook: CREDITS_PER_WEBHOOK });
   }
   if (request.method === "DELETE") {
     const result = await stmt(env, "DELETE FROM addon_webhooks WHERE id = ?", url.pathname.slice(10)).run();
@@ -195,18 +194,16 @@ async function webhooks(request, env, url) {
   try { target = webhookURL(data?.url); } catch (error) { return json({ error: error.message }, 400); }
   if (await stmt(env, "SELECT id FROM addon_webhooks WHERE url = ?", target.href).first())
     return json({ error: "That webhook is already saved." }, 409);
-  const count = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM addon_webhooks").first()).n);
-  if (count >= MAX_WEBHOOKS) return json({ error: "You can save up to " + MAX_WEBHOOKS + " webhooks. Remove one first." }, 409);
   let latency;
   try { latency = await checkWebhook(target); } catch (error) { return json({ error: error.message }, 422); }
   // A second device may have signed in during the check.
   if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again." }, 401);
   const id = crypto.randomUUID();
-  // One atomic statement enforces both the cap and URL uniqueness during simultaneous adds.
+  // The unique URL constraint also protects simultaneous adds.
   const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at)
-    SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM addon_webhooks) < ?`,
-    id, target.href, latency, Date.now(), MAX_WEBHOOKS).run();
-  if (!result.meta?.changes) return json({ error: "Already saved, or the webhook list is full. Refresh the list." }, 409);
+    VALUES (?, ?, ?, ?)`,
+    id, target.href, latency, Date.now()).run();
+  if (!result.meta?.changes) return json({ error: "That webhook is already saved." }, 409);
   return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency }, 201);
 }
 async function schema(env) {
@@ -349,7 +346,7 @@ export default {
       const completed = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'done'").first()).n);
       await webhookSchema(env);
       const saved = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM addon_webhooks").first()).n);
-      const total = CREDITS_PER_WEBHOOK * (1 + saved);
+      const total = CREDITS_PER_WEBHOOK * saved;
       return json({ total, per_job: 85, completed_jobs: completed, used: completed * 85, remaining: Math.max(0, total - completed * 85) });
     }
     if (method === "GET") {

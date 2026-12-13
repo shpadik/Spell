@@ -88,7 +88,7 @@ test("Fast sends one correctly shaped job, finishes once, updates memory and cre
   assert.match(memory(), /144/); const saved = memory();
   assert.equal((await cb(sent[0].job_id, "rewritten")).status, 200);
   assert.equal((await job(p)).result, "144"); assert.equal(memory(), saved);
-  assert.equal((await credits()).remaining, 15915);
+  assert.equal((await credits()).remaining, 0);
 });
 test("Auto uses literal 120-character boundary and explicit modes override", async () => {
   assert.equal((await run("x".repeat(119))).mode, "fast");
@@ -111,7 +111,7 @@ test("Deep: strict plan -> independent A/B -> one review -> final, four complete
   await cb(p.job_id + ":REVIEW", "Polished plan and mitigations.");
   assert.equal((await job(p)).result, "Polished plan and mitigations.");
   assert.equal((await credits()).completed_jobs, 4);
-  assert.equal((await credits()).remaining, 15660); assert.equal(sent.length, 4);
+  assert.equal((await credits()).remaining, 0); assert.equal(sent.length, 4);
 });
 test("A and B sends overlap using Promise.all", async () => {
   const p = await run("Two tasks", "deep");
@@ -404,15 +404,15 @@ test("HEAD-only add stores latency privately, masks every token, updates total a
   const row = env.DB.db.prepare("SELECT * FROM addon_webhooks").get();
   assert.equal(row.url, secretURL); assert.equal(row.latency_ms, result.latency_ms);
   const listed = await (await call("/webhooks", {}, dashboard)).json();
-  assert.equal(listed.webhooks.length, 1); assert.equal(listed.limit, 20); assert.equal(listed.credits_per_webhook, 16000);
+  assert.equal(listed.webhooks.length, 1); assert.equal("limit" in listed, false); assert.equal(listed.credits_per_webhook, 16000);
   const exposed = JSON.stringify([result, listed]);
   for (const hidden of [secretURL, "secret-path-token", "private-query", "?token", '"url"']) assert.ok(!exposed.includes(hidden), hidden);
-  assert.equal((await credits()).total, 32000); assert.equal((await credits()).remaining, 32000);
+  assert.equal((await credits()).total, 16000); assert.equal((await credits()).remaining, 16000);
   env.DB.db.prepare("INSERT INTO jobs VALUES (?, 'done', NULL)").run("completed-fixture");
-  assert.equal((await credits()).remaining, 31915);
-  const removed = await call("/webhooks/" + result.id, { method: "DELETE" }, dashboard);
-  assert.equal(removed.status, 200); assert.equal((await credits()).total, 16000);
   assert.equal((await credits()).remaining, 15915);
+  const removed = await call("/webhooks/" + result.id, { method: "DELETE" }, dashboard);
+  assert.equal(removed.status, 200); assert.equal((await credits()).total, 0);
+  assert.equal((await credits()).remaining, 0);
   assert.equal((await call("/webhooks/" + result.id, { method: "DELETE" }, dashboard)).status, 404);
   assert.equal(sent.length, 1); // Listing, counting and deletion never contact saved webhooks.
 });
@@ -435,7 +435,7 @@ test("manual redirects to any Viktor host are refused and never followed", async
     const response = await addHook("https://redirect.example.com/webhook");
     assert.equal(response.status, 422); assert.match((await response.json()).error, /redirects to Viktor/);
   }
-  assert.equal(sent.length, 3); assert.equal((await credits()).total, 16000);
+  assert.equal(sent.length, 3); assert.equal((await credits()).total, 0);
   headStub(307, { Location: "/next" });
   assert.equal((await addHook("https://redirect.example.com/webhook")).status, 201);
   assert.equal(sent.length, 4); // Other redirects count as an HTTP response, without following.
@@ -455,7 +455,7 @@ test("5xx and DNS failures have plain safe reasons and add no credits", async ()
   const response = await addHook("https://dead.example.com/private-token");
   assert.equal(response.status, 422); const text = await response.text();
   assert.match(text, /Could not reach/); assert.ok(!text.includes("private-token"));
-  assert.equal((await credits()).total, 16000);
+  assert.equal((await credits()).total, 0);
 });
 test("an unanswered check aborts near 900ms, even if fetch ignores cancellation", async () => {
   let signal;
@@ -464,9 +464,9 @@ test("an unanswered check aborts near 900ms, even if fetch ignores cancellation"
   const elapsed = performance.now() - started;
   assert.equal(response.status, 422); assert.match((await response.json()).error, /0.9 seconds/);
   assert.ok(elapsed >= 850 && elapsed < 1100, `deadline elapsed ${elapsed}ms`); assert.equal(signal.aborted, true);
-  assert.equal((await credits()).total, 16000);
+  assert.equal((await credits()).total, 0);
 });
-test("duplicates normalize fragments and default ports; concurrent adds obey cap and uniqueness", async () => {
+test("duplicates normalize fragments and default ports; concurrent adds have no cap and preserve uniqueness", async () => {
   headStub();
   const url = "https://hooks.example.com/webhook";
   assert.equal((await addHook(url)).status, 201);
@@ -475,11 +475,11 @@ test("duplicates normalize fragments and default ports; concurrent adds obey cap
   const same = await Promise.all(Array.from({ length: 5 }, () => addHook("https://hooks.example.com/concurrent")));
   assert.equal(same.filter(r => r.status === 201).length, 1);
   const many = await Promise.all(Array.from({ length: 25 }, (_, i) => addHook("https://hooks.example.com/extra/" + i)));
-  assert.equal(many.filter(r => r.status === 201).length, 18);
-  assert.equal((await (await call("/webhooks", {}, dashboard)).json()).webhooks.length, 20);
-  assert.equal((await credits()).total, 336000);
-  const calls = sent.length; assert.equal((await addHook("https://hooks.example.com/over-cap")).status, 409);
-  assert.equal(sent.length, calls);
+  assert.equal(many.filter(r => r.status === 201).length, 25);
+  assert.equal((await (await call("/webhooks", {}, dashboard)).json()).webhooks.length, 27);
+  assert.equal((await credits()).total, 432000);
+  const calls = sent.length; assert.equal((await addHook("https://hooks.example.com/beyond-old-cap")).status, 201);
+  assert.equal(sent.length, calls + 1);
 });
 test("checker validates JSON, https and public hostnames without fetching", async () => {
   headStub();
@@ -507,4 +507,127 @@ test("phone add-on uses safe text, dynamic total/meter and existing polling only
   assert.ok(html.indexOf('id="webhookForm"') > html.indexOf('id="orb"'));
   assert.equal((html.match(/setInterval\(/g) || []).length, 2);
   assert.equal((await call("/run", { method: "POST", body: {} }, dashboard)).status, 503);
+});
+
+test("zero webhooks starts at zero, including old job usage and the initial shell", async () => {
+  const c = await credits();
+  assert.equal(c.total, 0); assert.equal(c.remaining, 0); assert.equal(c.used, 0);
+  const html = await (await call("/", {}, dashboard)).text();
+  assert.match(html, /id="remaining">0</);
+  assert.match(html, /id="total">\/ 0</);
+  assert.match(html, /id="badge">0</);
+  assert.match(html, /<textarea id="webhookUrl"/);
+  assert.ok(!html.includes("MAX_WEBHOOKS"));
+  assert.match(html, /!document\.hidden\) loadDashboard\(\)\.catch\(function \(\) \{\}\); \}, 30000\)/);
+});
+
+// Execute the real dashboard functions with a minimal DOM and deterministic animation clock.
+// No browser package, external network, real PIN or webhook is needed.
+async function dashboardUI({ reduced = false, request } = {}) {
+  const { readFileSync } = await import("node:fs");
+  const { runInNewContext } = await import("node:vm");
+  const html = readFileSync(new URL("../page.html", import.meta.url), "utf8");
+  const nodes = new Map(), frames = new Map();
+  let time = 0, frame = 0;
+  function node() {
+    return { textContent: "", value: "", disabled: false, style: {}, dataset: {}, children: [],
+      replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); },
+      append(...children) { this.children.push(...children); }, setAttribute(key, value) { this[key] = value; },
+      addEventListener(type, listener) { this[type] = listener; } };
+  }
+  const $ = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+  const context = {
+    $, URL, console, authenticated: true, batchVersion: 0, webhookRequest: 0, creditRequest: 0,
+    credits: { remaining: 0, total: 0 }, shown: 0, shownTotal: 0, shownRatio: 0, creditFrame: 0,
+    fmt: n => Math.round(n).toLocaleString("en-US"), short: n => String(Math.round(n)),
+    performance: { now: () => time }, window: { matchMedia: () => ({ matches: reduced }) },
+    document: { createElement: node },
+    requestAnimationFrame: cb => { frames.set(++frame, cb); return frame; },
+    cancelAnimationFrame: id => frames.delete(id),
+    api: request || (async path => path === "/credits"
+      ? { remaining: 0, total: 0, completed_jobs: 0 } : { webhooks: [], credits_per_webhook: 16000 }),
+  };
+  runInNewContext(html.slice(html.indexOf("  function renderCredits(c)"), html.indexOf("  function setState(")), context);
+  return { $, context, frames, tick(ms) {
+    time = ms; const pending = [...frames.values()]; frames.clear(); pending.forEach(cb => cb(ms));
+  } };
+}
+
+test("multiline/space/comma paste processes every link separately, in order, with safe per-link results", async () => {
+  const requests = [];
+  let active = 0, maxActive = 0, saved = 0;
+  const ui = await dashboardUI({ request: async (path, options) => {
+    if (path === "/credits") return { remaining: saved * 16000, total: saved * 16000, completed_jobs: 0 };
+    if (!options) return { webhooks: [], credits_per_webhook: 16000 };
+    const url = JSON.parse(options.body).url;
+    requests.push(url); active++; maxActive = Math.max(maxActive, active);
+    await Promise.resolve(); active--;
+    if (url.includes("viktor.com")) throw Error("Viktor links cannot be added.");
+    if (url === "invalid-secret-text") throw Error("Paste a valid HTTPS webhook link.");
+    saved++; return { id: String(saved), latency_ms: 3 };
+  } });
+  const good = Array.from({ length: 24 }, (_, i) => "https://hooks.example.com/private-" + i + "?token=fake");
+  ui.$("webhookUrl").value = good.slice(0, 8).join("\n") + "\r\n" + good.slice(8, 16).join(" ") +
+    "," + good.slice(16).join(", ") + "\nhttps://api.viktor.com/private-token\ninvalid-secret-text";
+  const promise = ui.$("webhookForm").submit({ preventDefault() {} });
+  assert.equal(ui.$("webhookUrl").value, "");
+  assert.equal(ui.$("addWebhook").disabled, true);
+  await promise;
+  assert.equal(requests.length, 26); assert.equal(maxActive, 1); assert.equal(saved, 24);
+  assert.deepEqual(requests.slice(0, 24), good);
+  const results = ui.$("webhookResults").children.map(row => row.textContent).join("\n");
+  assert.equal(ui.$("webhookResults").children.length, 26);
+  assert.equal((results.match(/ · Added · /g) || []).length, 24);
+  assert.match(results, /Link 25 · api.viktor.com\/… · Refused: Viktor/);
+  assert.match(results, /Link 26 · Invalid link · Refused:/);
+  for (const secret of ["private-", "?token", "private-token", "invalid-secret-text"]) assert.ok(!results.includes(secret));
+  assert.equal(ui.$("webhookMessage").textContent, "24 added · 2 refused. Credits updated.");
+  assert.equal(ui.$("addWebhook").disabled, false);
+});
+
+test("credits, total, meter and bubble animate together, cancel stale frames and count down to zero", async () => {
+  const ui = await dashboardUI();
+  ui.context.renderCredits({ remaining: 16000, total: 16000, completed_jobs: 0 });
+  assert.equal(ui.$("remaining").textContent, "0");
+  ui.tick(300);
+  assert.equal(ui.$("remaining").textContent, "14,000");
+  assert.equal(ui.$("total").textContent, "/ 14,000");
+  assert.equal(ui.$("badge").textContent, "14000");
+  assert.equal(ui.$("meterFill").style.transform, "scaleX(0.875)");
+  assert.ok(Number(ui.$("badge").style.scale) > 1);
+  ui.context.renderCredits({ remaining: 32000, total: 32000, completed_jobs: 0 });
+  assert.equal(ui.frames.size, 1, "only the latest animation may run");
+  ui.tick(900);
+  assert.equal(ui.$("remaining").textContent, "32,000");
+  assert.equal(ui.$("meterFill").style.transform, "scaleX(1)");
+  ui.context.renderCredits({ remaining: 0, total: 0, completed_jobs: 0 });
+  ui.tick(1200);
+  assert.equal(ui.$("remaining").textContent, "4,000");
+  ui.tick(1500);
+  assert.equal(ui.$("remaining").textContent, "0");
+  assert.equal(ui.$("total").textContent, "/ 0");
+  assert.equal(ui.$("meterFill").style.transform, "scaleX(0)");
+  assert.equal(ui.frames.size, 0);
+});
+
+test("reduced-motion uses immediate credit, bar and bubble updates without a count animation", async () => {
+  const ui = await dashboardUI({ reduced: true });
+  ui.context.renderCredits({ remaining: 16000, total: 16000, completed_jobs: 0 });
+  assert.equal(ui.$("remaining").textContent, "16,000");
+  assert.equal(ui.$("total").textContent, "/ 16,000");
+  assert.equal(ui.$("badge").textContent, "16000");
+  assert.equal(ui.$("badge").style.scale, "1");
+  assert.equal(ui.$("meterFill").style.transform, "scaleX(1)");
+  assert.equal(ui.frames.size, 0);
+});
+
+test("an ended session stops the rest of a pasted batch", async () => {
+  let ui, requests = 0;
+  ui = await dashboardUI({ request: async () => {
+    requests++; ui.context.authenticated = false; ui.context.batchVersion++;
+    throw Error("Sign in again");
+  } });
+  ui.$("webhookUrl").value = "https://hooks.example.com/a\nhttps://hooks.example.com/b";
+  await ui.$("webhookForm").submit({ preventDefault() {} });
+  assert.equal(requests, 1); assert.equal(ui.$("addWebhook").disabled, false);
 });
