@@ -218,9 +218,9 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 <div class="gate" id="gate" hidden>
   <form class="glass" id="gateForm" autocomplete="off">
     <h1>Viktor Router</h1>
-    <p>Enter your access PIN. It is saved on this device only.</p>
+    <p>Enter your PIN once. This device remembers it.</p>
     <label class="sr" for="pin">Access PIN</label>
-    <input id="pin" type="password" inputmode="text" autocomplete="current-password" placeholder="PIN" required>
+    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" placeholder="PIN" required>
     <button class="btn" type="submit" id="unlock">Unlock</button>
     <div class="err" id="gateErr" role="alert"></div>
   </form>
