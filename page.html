@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06070d">
+<meta name="robots" content="noindex, nofollow">
+<title>Viktor Router</title>
+<style>
+:root {
+  --bg: #06070d;
+  --text: #f3f5fb;
+  --muted: #9aa3b8;
+  --faint: #6b7389;
+  --glass: rgba(255, 255, 255, 0.055);
+  --glass-strong: rgba(255, 255, 255, 0.09);
+  --edge: rgba(255, 255, 255, 0.14);
+  --edge-soft: rgba(255, 255, 255, 0.07);
+  --cyan: #5fe3ff;
+  --violet: #8f7bff;
+  --pink: #ff7ad1;
+  --bad: #ff8d8d;
+  --radius: 26px;
+  --font: ui-sans-serif, -apple-system, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+/* Slow colour field behind the glass, so the blur has something to bend. */
+.aurora { position: fixed; inset: -20%; z-index: 0; pointer-events: none; filter: blur(70px); opacity: 0.75; }
+.aurora i { position: absolute; border-radius: 50%; }
+.aurora i:nth-child(1) { width: 46vmax; height: 46vmax; left: -6%; top: -8%; background: radial-gradient(circle, rgba(95, 227, 255, 0.5), transparent 65%); animation: drift1 26s ease-in-out infinite alternate; }
+.aurora i:nth-child(2) { width: 52vmax; height: 52vmax; right: -10%; top: 18%; background: radial-gradient(circle, rgba(143, 123, 255, 0.55), transparent 65%); animation: drift2 32s ease-in-out infinite alternate; }
+.aurora i:nth-child(3) { width: 40vmax; height: 40vmax; left: 20%; bottom: -12%; background: radial-gradient(circle, rgba(255, 122, 209, 0.35), transparent 65%); animation: drift3 38s ease-in-out infinite alternate; }
+@keyframes drift1 { to { transform: translate(9vmax, 7vmax) scale(1.12); } }
+@keyframes drift2 { to { transform: translate(-8vmax, 6vmax) scale(0.92); } }
+@keyframes drift3 { to { transform: translate(6vmax, -8vmax) scale(1.1); } }
+
+main {
+  position: relative; z-index: 1;
+  width: 100%; max-width: 560px; margin: 0 auto;
+  padding: max(18px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 16px;
+}
+
+.glass {
+  position: relative;
+  background: linear-gradient(180deg, var(--glass-strong), var(--glass));
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 24px 60px -24px rgba(0, 0, 0, 0.75);
+}
+/* Specular sweep along the top edge of each pane. */
+.glass::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16), transparent 34%, transparent 70%, rgba(255, 255, 255, 0.05));
+  -webkit-mask: linear-gradient(#000, #000) content-box, linear-gradient(#000, #000);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  padding: 1px;
+}
+
+/* Credits header */
+.credits { padding: 18px 20px 16px; }
+.credits .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.label { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.count { margin-top: 6px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.count b {
+  font-size: clamp(38px, 11vw, 52px); line-height: 1; font-weight: 800; letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(100deg, #fff 10%, #bfefff 45%, #c9bcff 80%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.count span { font-size: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter { margin-top: 14px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); transform-origin: left; transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.jobs { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.linkbtn { background: none; border: 0; padding: 4px 0; color: var(--faint); font: inherit; font-size: 12px; cursor: pointer; }
+.linkbtn:hover { color: var(--text); }
+
+/* Orb */
+.orb { position: relative; width: min(78vw, 320px); aspect-ratio: 1; margin: 6px auto 2px; }
+.orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.badge {
+  position: absolute; left: 50%; top: 50%;
+  padding: 9px 16px; border-radius: 99px;
+  font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 24px -10px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -50%);
+  will-change: transform;
+  text-shadow: 0 1px 8px rgba(20, 10, 60, 0.45);
+  pointer-events: none;
+}
+
+/* Prompt runner */
+.runner { padding: 14px; }
+textarea {
+  display: block; width: 100%; min-height: 92px; max-height: 40vh; resize: vertical;
+  padding: 14px 16px; border-radius: 18px;
+  background: rgba(0, 0, 0, 0.28); color: var(--text);
+  border: 1px solid var(--edge-soft);
+  font: inherit; font-size: 16px; line-height: 1.45; outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+textarea::placeholder, input::placeholder { color: var(--faint); }
+textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0.6); box-shadow: 0 0 0 4px rgba(95, 227, 255, 0.14); }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.hint { font-size: 12px; color: var(--faint); }
+.btn {
+  position: relative; border: 0; cursor: pointer;
+  padding: 13px 26px; min-height: 46px; border-radius: 99px;
+  font: inherit; font-size: 15px; font-weight: 700; color: #07080f;
+  background: linear-gradient(100deg, #9af0ff, #b3a6ff 55%, #ffa9e0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 12px 28px -12px rgba(143, 123, 255, 0.9);
+  transition: transform 0.15s, filter 0.15s, opacity 0.15s;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn:active { transform: scale(0.97); }
+.btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.btn[disabled] { opacity: 0.5; cursor: not-allowed; filter: grayscale(0.4); }
+
+/* Response card */
+.answer { padding: 18px 20px; min-height: 96px; }
+.answer .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.state { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.answer[data-state="running"] .dot { background: var(--cyan); animation: pulse 1.2s ease-in-out infinite; }
+.answer[data-state="done"] .dot { background: #7dffb5; }
+.answer[data-state="error"] .dot { background: var(--bad); }
+@keyframes pulse { 50% { transform: scale(1.7); opacity: 0.4; } }
+.body { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.answer[data-state="idle"] .body { color: var(--faint); }
+.answer[data-state="error"] .body { color: var(--bad); }
+.skeleton { display: none; }
+.answer[data-state="running"] .skeleton { display: grid; gap: 10px; }
+.answer[data-state="running"] .body { display: none; }
+.skeleton i { height: 12px; border-radius: 99px; background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.18), rgba(255,255,255,0.06)); background-size: 220% 100%; animation: shimmer 1.6s linear infinite; }
+.skeleton i:nth-child(2) { width: 82%; } .skeleton i:nth-child(3) { width: 58%; }
+@keyframes shimmer { to { background-position: -220% 0; } }
+
+/* PIN gate */
+.gate { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: rgba(4, 5, 10, 0.55); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.gate[hidden] { display: none; }
+.gate form { width: 100%; max-width: 360px; padding: 26px 22px 22px; text-align: center; }
+.gate h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.02em; }
+.gate p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.gate input {
+  width: 100%; padding: 14px 16px; border-radius: 16px; text-align: center;
+  background: rgba(0, 0, 0, 0.3); color: var(--text); border: 1px solid var(--edge-soft);
+  font: inherit; font-size: 18px; letter-spacing: 0.2em; outline: none; margin-bottom: 12px;
+}
+.gate .btn { width: 100%; }
+.gate .err { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: var(--bad); }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora i, .skeleton i, .dot { animation: none !important; }
+  .meter i { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<main id="app" inert>
+  <header class="glass credits">
+    <div class="row">
+      <span class="label">Workspace Credits</span>
+      <button class="linkbtn" id="lock" type="button">Lock</button>
+    </div>
+    <div class="count" aria-live="polite">
+      <b id="remaining">16,000</b><span>/ 16,000</span>
+    </div>
+    <div class="meter" role="progressbar" aria-label="Credits remaining" aria-valuemin="0" aria-valuemax="16000" aria-valuenow="16000" id="meter"><i id="meterFill"></i></div>
+    <div class="row" style="margin-top:10px"><span class="jobs" id="jobs">0 jobs completed</span><span class="jobs">85 per job</span></div>
+  </header>
+
+  <div class="orb" aria-hidden="true">
+    <canvas id="orb"></canvas>
+    <div class="badge" id="badge">16k</div>
+  </div>
+
+  <form class="glass runner" id="runner">
+    <label class="sr" for="prompt">Prompt</label>
+    <textarea id="prompt" placeholder="Ask Viktor anything…" maxlength="8000" required></textarea>
+    <div class="bar">
+      <span class="hint" id="hint">Enter to send, Shift+Enter for a new line</span>
+      <button class="btn" id="send" type="submit">Send</button>
+    </div>
+  </form>
+
+  <section class="glass answer" id="answer" data-state="idle" aria-live="polite">
+    <div class="head">
+      <span class="label">Response</span>
+      <span class="state"><span class="dot"></span><span id="state">Waiting for a prompt</span></span>
+    </div>
+    <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p class="body" id="body">Your answer will appear here.</p>
+  </section>
+</main>
+
+<div class="gate" id="gate" hidden>
+  <form class="glass" id="gateForm" autocomplete="off">
+    <h1>Viktor Router</h1>
+    <p>Enter your access PIN. It is saved on this device only.</p>
+    <label class="sr" for="pin">Access PIN</label>
+    <input id="pin" type="password" inputmode="text" autocomplete="current-password" placeholder="PIN" required>
+    <button class="btn" type="submit" id="unlock">Unlock</button>
+    <div class="err" id="gateErr" role="alert"></div>
+  </form>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "viktor_router_pin";
+  var POLL_MS = 2000;
+  var MAX_WAIT_MS = 10 * 60 * 1000;
+  var $ = function (id) { return document.getElementById(id); };
+  var app = $("app"), gate = $("gate"), gateErr = $("gateErr"), pinInput = $("pin");
+  var answer = $("answer"), body = $("body"), stateEl = $("state");
+  var send = $("send"), promptEl = $("prompt");
+  var pin = "";
+  try { pin = localStorage.getItem(KEY) || ""; } catch (e) {}
+  var credits = { remaining: 16000, total: 16000 };
+  var shown = 16000;
+  var busy = false;
+
+  function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
+  function short(n) {
+    if (n >= 1000) { var k = n / 1000; return (k >= 10 && k % 1 === 0 ? k.toFixed(0) : k.toFixed(1).replace(/\.0$/, "")) + "k"; }
+    return String(Math.round(n));
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ "X-Access-Pin": pin }, opts.headers || {});
+    return fetch(path, opts).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (res.status === 401) { lock("That PIN was not accepted."); throw new Error("Wrong or missing PIN"); }
+        if (!res.ok) throw new Error(data.error || ("Request failed (" + res.status + ")"));
+        return data;
+      });
+    });
+  }
+
+  function lock(message) {
+    pin = "";
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    app.inert = true;
+    gate.hidden = false;
+    gateErr.textContent = message || "";
+    pinInput.value = "";
+    setTimeout(function () { pinInput.focus(); }, 30);
+  }
+  function unlock() { gate.hidden = true; app.inert = false; }
+
+  function renderCredits(c) {
+    credits = c;
+    var from = shown, to = c.remaining, t0 = performance.now();
+    (function step(now) {
+      var p = Math.min(1, (now - t0) / 700), e = 1 - Math.pow(1 - p, 3);
+      shown = from + (to - from) * e;
+      $("remaining").textContent = fmt(shown);
+      $("badge").textContent = short(shown);
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+    $("meterFill").style.transform = "scaleX(" + (c.total ? c.remaining / c.total : 0) + ")";
+    $("meter").setAttribute("aria-valuenow", String(c.remaining));
+    $("jobs").textContent = fmt(c.completed_jobs) + (c.completed_jobs === 1 ? " job completed" : " jobs completed");
+  }
+  function loadCredits() { return api("/credits").then(renderCredits); }
+
+  function setState(state, label, text) {
+    answer.dataset.state = state;
+    stateEl.textContent = label;
+    if (text !== undefined) body.textContent = text;
+  }
+
+  function poll(jobId, started) {
+    var elapsed = Date.now() - started;
+    if (elapsed > MAX_WAIT_MS) { finish("error", "Timed out", "No answer after 10 minutes. The job may still finish; job id " + jobId + "."); return; }
+    setState("running", "Viktor is working · " + Math.floor(elapsed / 1000) + "s");
+    api("/job/" + encodeURIComponent(jobId)).then(function (j) {
+      if (j.status === "done") {
+        var failed = typeof j.result === "string" && j.result.indexOf("ERROR:") === 0;
+        finish(failed ? "error" : "done", failed ? "Viktor reported an error" : "Answered in " + Math.round((Date.now() - started) / 1000) + "s", j.result || "(empty answer)");
+        loadCredits().catch(function () {});
+      } else if (j.status === "failed") {
+        finish("error", "Failed", j.result || "The job failed.");
+      } else {
+        setTimeout(function () { poll(jobId, started); }, POLL_MS);
+      }
+    }).catch(function (err) {
+      if (!pin) { finish("error", "Locked", "Unlock again to see the answer."); return; }
+      // A dropped poll is not a failed job: keep trying.
+      setTimeout(function () { poll(jobId, started); }, POLL_MS * 2);
+    });
+  }
+  function finish(state, label, text) {
+    busy = false; send.disabled = false; send.textContent = "Send";
+    setState(state, label, text);
+  }
+
+  $("runner").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var prompt = promptEl.value.trim();
+    if (!prompt || busy) return;
+    busy = true; send.disabled = true; send.textContent = "Sending…";
+    setState("running", "Sending");
+    var started = Date.now();
+    api("/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: prompt }) })
+      .then(function (r) { send.textContent = "Working…"; poll(r.job_id, started); })
+      .catch(function (err) { finish("error", "Not sent", err.message); });
+  });
+  promptEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("runner").requestSubmit(); }
+  });
+
+  $("gateForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    pin = pinInput.value.trim();
+    if (!pin) return;
+    gateErr.textContent = "";
+    $("unlock").disabled = true;
+    loadCredits().then(function () {
+      try { localStorage.setItem(KEY, pin); } catch (e) {}
+      unlock(); promptEl.focus();
+    }).catch(function (err) {
+      if (pin) { gateErr.textContent = err.message; }
+    }).then(function () { $("unlock").disabled = false; });
+  });
+  $("lock").addEventListener("click", function () { lock(""); });
+
+  if (pin) { unlock(); loadCredits().catch(function (err) { if (pin) setState("error", "Could not load credits", err.message); }); }
+  else { lock(""); }
+
+  // ---- Liquid orb -------------------------------------------------------
+  var canvas = $("orb"), ctx = canvas.getContext("2d"), badge = $("badge");
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var size = 0, dpr = 1;
+  function resize() {
+    var rect = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    size = rect.width;
+    canvas.width = Math.round(size * dpr); canvas.height = Math.round(size * dpr);
+  }
+  // A closed blob: radius wobbles with a few slow sine waves, joined by smooth curves.
+  function blob(cx, cy, r, t, amp, seed) {
+    var n = 9, pts = [], i, a, k;
+    for (i = 0; i < n; i++) {
+      a = (i / n) * Math.PI * 2;
+      k = 1 + amp * (Math.sin(a * 2 + t * 0.9 + seed) * 0.5 + Math.sin(a * 3 - t * 0.65 + seed * 2.1) * 0.32 + Math.sin(a * 5 + t * 0.4 + seed * 0.7) * 0.18);
+      pts.push([cx + Math.cos(a) * r * k, cy + Math.sin(a) * r * k]);
+    }
+    ctx.beginPath();
+    for (i = 0; i < n; i++) {
+      var p0 = pts[(i + n - 1) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+      if (i === 0) ctx.moveTo(p1[0], p1[1]);
+      ctx.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+    }
+    ctx.closePath();
+  }
+  function draw(ms) {
+    var t = ms / 1000, c = size / 2, r = size * 0.33;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+
+    // Glow under the orb
+    var glow = ctx.createRadialGradient(c, c, r * 0.4, c, c, r * 1.5);
+    glow.addColorStop(0, "rgba(143,123,255,0.38)"); glow.addColorStop(1, "rgba(143,123,255,0)");
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, size, size);
+
+    // Body
+    blob(c, c, r, t, 0.11, 0);
+    var g = ctx.createLinearGradient(c - r, c - r, c + r, c + r);
+    g.addColorStop(0, "#6fe9ff"); g.addColorStop(0.5, "#8f7bff"); g.addColorStop(1, "#ff7ad1");
+    ctx.fillStyle = g; ctx.fill();
+
+    ctx.save(); ctx.clip();
+    // Liquid moving inside
+    ctx.globalCompositeOperation = "screen";
+    var ox = Math.cos(t * 0.5) * r * 0.28, oy = Math.sin(t * 0.37) * r * 0.24;
+    var g2 = ctx.createRadialGradient(c + ox, c + oy, 0, c + ox, c + oy, r * 0.95);
+    g2.addColorStop(0, "rgba(255,255,255,0.42)"); g2.addColorStop(1, "rgba(255,255,255,0)");
+    blob(c + ox, c + oy, r * 0.7, t * 1.3, 0.2, 2.4); ctx.fillStyle = g2; ctx.fill();
+    var px = Math.cos(t * 0.31 + 2) * r * 0.36, py = Math.sin(t * 0.44 + 1) * r * 0.32;
+    var g3 = ctx.createRadialGradient(c + px, c + py, 0, c + px, c + py, r * 0.8);
+    g3.addColorStop(0, "rgba(95,227,255,0.5)"); g3.addColorStop(1, "rgba(95,227,255,0)");
+    blob(c + px, c + py, r * 0.55, t * 1.1, 0.24, 5.1); ctx.fillStyle = g3; ctx.fill();
+    // Depth: darker towards the bottom right
+    ctx.globalCompositeOperation = "source-over";
+    var shade = ctx.createRadialGradient(c - r * 0.35, c - r * 0.45, r * 0.2, c, c, r * 1.25);
+    shade.addColorStop(0, "rgba(10,8,40,0)"); shade.addColorStop(1, "rgba(10,8,40,0.5)");
+    ctx.fillStyle = shade; ctx.fillRect(0, 0, size, size);
+    // Glass highlight
+    ctx.globalCompositeOperation = "screen";
+    ctx.beginPath();
+    ctx.ellipse(c - r * 0.3, c - r * 0.48, r * 0.46, r * 0.2, -0.5, 0, Math.PI * 2);
+    var hl = ctx.createLinearGradient(c, c - r * 0.75, c, c - r * 0.2);
+    hl.addColorStop(0, "rgba(255,255,255,0.75)"); hl.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = hl; ctx.fill();
+    ctx.restore();
+
+    // Rim light
+    blob(c, c, r, t, 0.11, 0);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.stroke();
+
+    // Badge drifts inside the orb
+    var bx = Math.sin(t * 0.42) * r * 0.26 + Math.sin(t * 0.17) * r * 0.08;
+    var by = Math.cos(t * 0.33) * r * 0.22;
+    badge.style.transform = "translate(-50%, -50%) translate(" + bx.toFixed(1) + "px," + by.toFixed(1) + "px) rotate(" + (Math.sin(t * 0.5) * 3).toFixed(2) + "deg)";
+  }
+  function loop(ms) { draw(ms); if (!still && !document.hidden) requestAnimationFrame(loop); }
+  resize();
+  window.addEventListener("resize", function () { resize(); if (still) draw(0); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && !still) requestAnimationFrame(loop); });
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  // Deploy with: npx wrangler deploy
+  "name": "viktor-router",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-13",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // page.html is imported by worker.js as a text module
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "viktor-router",
+      "database_id": "0ba62072-8dae-4aa0-8688-8fcc3f38a733"
+    }
+  ]
+  // Secrets are never stored here. Add them in Cloudflare (or `npx wrangler secret put NAME`):
+  //   VIKTOR_WEBHOOK_URL, CALLBACK_SECRET, ACCESS_PIN
+}
