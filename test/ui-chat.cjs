@@ -16,7 +16,7 @@ function server(port, cwd, fixture=false, legacy=false) {
   servers.push(child);
   return new Promise((resolve,reject) => { child.stdout.on("data", b => { if(String(b).includes("http://")) resolve(); }); child.stderr.on("data",b => process.stderr.write(b)); child.on("error",reject); child.on("exit",code => { if(code) reject(Error("Preview exited "+code)); }); });
 }
-const PASSWORD="aB7dE9gH2jK4mN6"; // Invented Chrome-shaped 15-character suggestion.
+const PASSWORD=require("node:crypto").randomBytes(11).toString("base64url"); // 15-character manager-shaped fixture; never a real credential.
 async function phonePhotoFixture(page) {
   const data=await page.evaluate(()=>{
     const canvas=document.createElement("canvas");canvas.width=3200;canvas.height=2400;
