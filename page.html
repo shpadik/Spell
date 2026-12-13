@@ -400,7 +400,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
       <section class="set-card" aria-labelledby="securityTitle">
         <h3 id="securityTitle">Account &amp; Security</h3><button class="info-button" type="button" aria-label="About Account &amp; Security" aria-expanded="false" aria-controls="settingHelp1">i</button><p class="info-copy" id="settingHelp1" hidden>Only one device can be signed in at a time. Tabs on the same browser share a session. Clearing cookies or signing in elsewhere means entering your password again.</p>
         <p>Applied immediately.</p>
-        <p class="field-help">Your 16-word password is stored as a salted hash, never readable from the site. Keep it in a password manager. There is no email reset.</p>
+        <p class="field-help">Your password is stored as a salted hash, never readable from the site. Keep it in a password manager. There is no email reset.</p>
         <div class="field">
           <div class="field-label">Active session</div>
           <dl class="session-facts" id="sessionInfo">
@@ -505,19 +505,21 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
 </dialog>
 
 <div class="gate" id="gate">
-  <form class="glass" id="gateForm" autocomplete="off">
+  <form class="glass" id="gateForm" method="post" action="/auth/setup" autocomplete="on">
+    <!-- One fixed account: gives password managers a stable identity without asking for a username. -->
+    <input type="hidden" name="username" value="owner" autocomplete="username">
     <h1 id="gateTitle">Viktor Router</h1>
     <p id="gateHelp">Checking your lock…</p>
     <span class="gate-mark" aria-hidden="true">✳</span>
-    <div id="legacyField" hidden><label for="legacyPin">Current access code · one-time upgrade</label><input id="legacyPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
+    <div id="legacyField" hidden><label for="legacyPin">Current access code · one-time upgrade</label><input id="legacyPin" name="legacy_pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
     <div id="passwordFields">
-      <label for="password">Your 16-word password</label>
-      <input id="password" type="password" minlength="64" maxlength="1024" autocomplete="new-password" placeholder="Enter 16 words, separated by spaces" aria-describedby="passwordHint passwordCount" required>
+      <label for="password">Your password</label>
+      <input id="password" name="password" type="password" minlength="15" maxlength="1024" autocomplete="new-password" placeholder="16+ characters recommended" aria-describedby="passwordHint passwordCount" required>
       <label for="confirmPassword" id="confirmLabel">Confirm your password</label>
-      <input id="confirmPassword" type="password" maxlength="1024" autocomplete="new-password" placeholder="Enter the same 16 words again" required>
-      <p class="password-count" id="passwordCount" aria-live="polite">0 of 16 words</p>
+      <input id="confirmPassword" name="confirm_password" type="password" maxlength="1024" autocomplete="new-password" placeholder="Enter the same password again" required>
+      <p class="password-count" id="passwordCount" aria-live="polite">15 characters minimum · 16+ recommended</p>
     </div>
-    <p class="password-hint" id="passwordHint">Use 16 randomly chosen words, not a sentence or a quote. Save them in your password manager.</p>
+    <p class="password-hint" id="passwordHint">Use a unique password. Google Password Manager can suggest, save and fill it.</p>
     <button class="btn" type="submit" id="unlock" disabled>Unlock</button>
     <div class="err" id="gateErr" role="alert"></div>
   </form>
@@ -600,24 +602,25 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     gateMode = legacy ? (signed ? "migrate" : "legacy") : isConfigured ? "login" : "setup";
     var create = gateMode === "setup" || gateMode === "migrate", old = gateMode === "legacy";
     $("gateTitle").textContent = old ? "Secure your workspace" : create ? (gateMode === "migrate" ? "Upgrade your password" : "Make this space yours") : "Welcome back";
-    $("gateHelp").textContent = old ? "Prove you own the current lock once. Then replace it with your own 16-word password."
-      : gateMode === "migrate" ? "Choose a 16-word password to replace your old access code. Your saved data stays."
-      : create ? "Create your own 16-word password. The first person to complete setup owns this workspace. Set it before sharing the address."
+    $("gateHelp").textContent = old ? "Prove you own the current lock once. Then replace it with your own password."
+      : gateMode === "migrate" ? "Choose a password to replace your old access code. Your saved data stays."
+      : create ? "Create your own password. The first person to complete setup owns this workspace. Set it before sharing the address."
       : "Enter your password to remember this device. Signing in here signs out your other device.";
     $("legacyField").hidden=!old; $("legacyPin").disabled=!old; $("legacyPin").required=old;
     $("passwordFields").hidden=old; passwordInput.disabled=old; passwordInput.required=!old;
     $("confirmPassword").hidden=!create; $("confirmPassword").disabled=!create; $("confirmPassword").required=create;
-    $("confirmLabel").hidden=!create; $("passwordCount").hidden=old;
+    $("confirmLabel").hidden=!create; $("passwordCount").hidden=!create;
+    $("gateForm").action = old || !create ? "/auth/login" : gateMode === "migrate" ? "/auth/migrate" : "/auth/setup";
     $("passwordHint").textContent = old ? "Your existing code is used only for this upgrade, then retired."
-      : create ? "Use 16 random words (at least 64 characters). Save them in a password manager. We cannot recover them."
+      : create ? "Use 16+ characters, or Google’s suggested password (15 minimum). Save it in your password manager. There is no email reset."
       : "This device stays signed in for up to 400 days unless you sign out, clear cookies, or sign in elsewhere.";
     passwordInput.autocomplete=create?"new-password":"current-password";
     $("unlock").textContent = old ? "Continue to upgrade" : create ? "Save password & continue" : "Sign in";
     $("unlock").disabled=false;
   }
   passwordInput.addEventListener("input", function () {
-    var n=passwordInput.value.trim().split(/\s+/).filter(Boolean).length;
-    $("passwordCount").textContent=n+" of 16 words";
+    var n=[...passwordInput.value.normalize("NFC").trim().replace(/\s+/gu," ")].length;
+    $("passwordCount").textContent=n+" characters · 15 minimum · 16+ recommended";
   });
   function checkSession() {
     if (checking) return;
@@ -1064,10 +1067,11 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     gateErr.textContent = ""; $("unlock").disabled = true;
     api(mode==="legacy" || mode==="login" ? "/auth/login" : mode==="migrate" ? "/auth/migrate" : "/auth/setup", { method:"POST",
       headers:{"Content-Type":"application/json"},body:JSON.stringify(payload) }).then(function () {
-      passwordInput.value=""; $("confirmPassword").value=""; $("legacyPin").value=""; payload=null;
-      if(mode==="legacy") { configureGate(true,true,true); return; }
-      configureGate(true,false,false); unlock(); loadDashboard().catch(function(err){$("sessionNote").textContent=err.message;});
-      $("lock").focus();
+      payload=null;
+      if(mode==="legacy") { $("legacyPin").value=""; configureGate(true,true,true); return; }
+      // Keep the submitted fields intact until navigation so password managers can
+      // detect a successful sign-in/save. No credential is put in a URL or storage.
+      window.location.replace("/");
     }).catch(function (err) {
       gateErr.textContent = err.message;
       // If setup was claimed elsewhere, make that state obvious.
