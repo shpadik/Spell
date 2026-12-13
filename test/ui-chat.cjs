@@ -9,9 +9,9 @@ const path = require("node:path");
 const root = path.join(__dirname,".."), out = process.env.PROOF_DIR || fs.mkdtempSync(path.join(os.tmpdir(),"router-chat-proof-"));
 fs.mkdirSync(out,{recursive:true,mode:0o700});
 const servers = [];
-function server(port, cwd, fixture=false) {
+function server(port, cwd, fixture=false, legacy=false) {
   const child = spawn(process.execPath,["test/dev-server.mjs"],{
-    cwd,env:{...process.env,PORT:String(port),PREVIEW_WORKSPACE:fixture===true?"1":"0",PREVIEW_LEGACY_PIN:fixture==="legacy"?"1":"0"},stdio:["ignore","pipe","pipe"],
+    cwd,env:{...process.env,PORT:String(port),PREVIEW_WORKSPACE:fixture?"1":"0",PREVIEW_LEGACY_PIN:legacy?"1":"0"},stdio:["ignore","pipe","pipe"],
   });
   servers.push(child);
   return new Promise((resolve,reject) => { child.stdout.on("data", b => { if(String(b).includes("http://")) resolve(); }); child.stderr.on("data",b => process.stderr.write(b)); child.on("error",reject); child.on("exit",code => { if(code) reject(Error("Preview exited "+code)); }); });
@@ -34,7 +34,7 @@ async function login(page,url,capture) {
 (async() => {
   let browser;
   try {
-    await Promise.all([server(8791,root),server(8792,root,true),server(8794,root,"legacy"),...(process.env.BEFORE_ROOT?[server(8790,process.env.BEFORE_ROOT)]:[])]);
+    await Promise.all([server(8791,root),server(8792,root,true),server(8794,root,false,true),...(process.env.BEFORE_ROOT?[server(8790,process.env.BEFORE_ROOT)]:[])]);
     browser = await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})});
     const errors = [];
     for (const [name,viewport] of [["desktop",{width:1440,height:1000}],["phone",{width:390,height:844}]]) {
