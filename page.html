@@ -616,7 +616,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     $("unlock").disabled=false;
   }
   passwordInput.addEventListener("input", function () {
-    var n=passwordInput.value.trim().split(/\\s+/).filter(Boolean).length;
+    var n=passwordInput.value.trim().split(/\s+/).filter(Boolean).length;
     $("passwordCount").textContent=n+" of 16 words";
   });
   function checkSession() {
