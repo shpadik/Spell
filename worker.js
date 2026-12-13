@@ -27,9 +27,9 @@ function normalizePassword(value) {
   if (typeof value !== "string" || value.length > 4096) return null;
   const normalized = value.normalize("NFC").trim().replace(/\s+/gu, " ");
   const length = [...normalized].length;
-  return length >= 64 && length <= 1024 && normalized.split(" ").length === 16 ? normalized : null;
+  return length >= 15 && length <= 1024 ? normalized : null;
 }
-const passwordError = () => json({ error: "Use exactly 16 whitespace-separated words, 64 to 1,024 characters after normalization." }, 400);
+const passwordError = () => json({ error: "Use 15 to 1,024 characters after normalization; 16 or more recommended." }, 400);
 const rememberedDevice = {
   remembered_device: true, remember_device_days: 400,
   device_notice: "This browser is remembered for up to 400 days unless you sign out, clear cookies, or sign in on another device.",
@@ -127,7 +127,7 @@ async function auth(request, env, url) {
   let password;
   if (legacyLogin) {
     if (typeof data.legacy_pin !== "string" || !/^\d{6}$/.test(data.legacy_pin))
-      return json({ error: "Sign in with legacy_pin, then set your 16-word password at /auth/migrate.", legacy_pin: true }, 400);
+      return json({ error: "Sign in with legacy_pin, then set your password at /auth/migrate.", legacy_pin: true }, 400);
   } else {
     if (Object.hasOwn(data, "legacy_pin")) return json({ error: "Legacy PIN sign-in is not available." }, 400);
     if (path === "/auth/login" && row.credential_version !== PASSWORD_VERSION)

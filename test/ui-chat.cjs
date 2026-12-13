@@ -16,7 +16,7 @@ function server(port, cwd, fixture=false, legacy=false) {
   servers.push(child);
   return new Promise((resolve,reject) => { child.stdout.on("data", b => { if(String(b).includes("http://")) resolve(); }); child.stderr.on("data",b => process.stderr.write(b)); child.on("error",reject); child.on("exit",code => { if(code) reject(Error("Preview exited "+code)); }); });
 }
-const PASSWORD="amber breeze canyon drift ember forest gentle harbor island jasmine kettle lantern meadow north ocean pebble";
+const PASSWORD="aB7dE9gH2jK4mN6"; // Invented Chrome-shaped 15-character suggestion.
 async function phonePhotoFixture(page) {
   const data=await page.evaluate(()=>{
     const canvas=document.createElement("canvas");canvas.width=3200;canvas.height=2400;
@@ -37,6 +37,11 @@ async function login(page,url,capture) {
   await page.locator("#unlock:not([disabled])").waitFor();
   if(capture) await page.screenshot({path:path.join(out,capture)});
   if(await page.locator("#password").count()) {
+    assert.equal(await page.locator("#gateForm").getAttribute("autocomplete"), "on");
+    assert.equal(await page.locator("[name=username]").inputValue(), "owner");
+    assert.equal(await page.locator("#password").getAttribute("name"), "password");
+    assert.equal(await page.locator("#password").getAttribute("minlength"), "15");
+    assert.equal(await page.locator("#password").getAttribute("autocomplete"), await page.locator("#confirmPassword").isVisible() ? "new-password" : "current-password");
     await page.locator("#password").fill(PASSWORD);
     if(await page.locator("#confirmPassword").isVisible()) await page.locator("#confirmPassword").fill(PASSWORD);
   } else {
@@ -187,16 +192,18 @@ async function login(page,url,capture) {
       await page.locator("#legacyPin").fill("135790");
       await page.locator("#unlock").click();
       await page.getByRole("heading",{name:"Upgrade your password"}).waitFor();
+      assert.equal(await page.locator("#password").getAttribute("autocomplete"), "new-password");
+      assert.equal(await page.locator("#gateForm").getAttribute("action"), "/auth/migrate");
       await page.locator("#password").fill(PASSWORD);
       await page.locator("#confirmPassword").fill(PASSWORD);
-      assert.equal(await page.locator("#passwordCount").innerText(),"16 of 16 words");
+      assert.equal(await page.locator("#passwordCount").innerText(),PASSWORD.length+" characters · 15 minimum · 16+ recommended");
       await page.locator("#unlock").click();
       await page.waitForFunction(()=>!document.querySelector("#app").inert);
       await page.reload();
       await page.waitForFunction(()=>!document.querySelector("#app").inert);
       assert.equal(await page.locator("#gate").isVisible(),false);
       await context.close();
-      console.log("PASS: old owner code → 16-word password upgrade → reload remembered");
+      console.log("PASS: old owner code → password upgrade → reload remembered");
     }
     // Intermediate widths and a narrow phone, without layout overflow.
     const context = await browser.newContext({reducedMotion:"reduce"});

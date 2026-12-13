@@ -54,10 +54,9 @@ function beforeWrite(pattern, effect) {
   };
 }
 
-test("new installs reject PIN-only setup and require a valid confirmed 16-word password", async () => {
+test("new installs reject PIN-only setup and require a valid confirmed character-based password", async () => {
   assert.equal((await post("/auth/setup", { pin: LEGACY_PIN, confirm_pin: LEGACY_PIN })).status, 400);
-  for (const password of [null, 17, "word ".repeat(15).trim(), "word ".repeat(17).trim(),
-    Array(16).fill("a").join(" "), "x".repeat(1025) + " " + Array(15).fill("word").join(" ")]) {
+  for (const password of [null, 17, "x".repeat(14), " ".repeat(64), "x".repeat(1025) + " " + Array(15).fill("word").join(" ")]) {
     assert.equal((await setup(password)).status, 400);
   }
   assert.equal((await setup(PASSWORD, OTHER)).status, 400);
@@ -81,10 +80,10 @@ test("setup normalizes NFC and whitespace, stores only salted versioned PBKDF2-S
   assert.equal((await post("/auth/login", { password: decomposed })).status, 200);
 });
 
-test("exact normalized character bounds: 64 and 1024 accepted, 63 and 1025 rejected", async () => {
-  const atLength = n => "x".repeat(n - 30) + " " + Array(15).fill("y").join(" ");
-  assert.equal((await setup(atLength(63))).status, 400);
-  assert.equal((await setup(atLength(64))).status, 200);
+test("exact normalized character bounds: 15 and 1024 accepted, 14 and 1025 rejected", async () => {
+  const atLength = n => "x".repeat(n);
+  assert.equal((await setup(atLength(14))).status, 400);
+  assert.equal((await setup(atLength(15))).status, 200);
   env = { DB: fakeDB() };
   assert.equal((await setup(atLength(1025))).status, 400);
   assert.equal((await setup(atLength(1024))).status, 200);
@@ -281,4 +280,25 @@ test("versioned owner cannot use migration or unknown credential versions as leg
   assert.equal((await status()).legacy_pin, false);
   assert.equal((await post("/auth/login", { password: PASSWORD })).status, 409);
   assert.equal((await post("/auth/login", { legacy_pin: LEGACY_PIN })).status, 400);
+});
+
+// Chrome's default suggested password is 15 characters; no word, letter-only or exact-length rule.
+test("Google-shaped 15-character and 16-character passwords work for setup, login and PIN migration", async () => {
+  for (const password of ["aB7dE9gH2jK4mN6", "aB7dE9gH2jK4mN6!", "é".repeat(16), "☀".repeat(16)]) {
+    env = { DB: fakeDB() };
+    assert.equal((await setup(password)).status, 200);
+    assert.equal((await post("/auth/login", { password })).status, 200);
+    env = { DB: fakeDB() };
+    const cookie = seedLegacy();
+    assert.equal((await migrate(cookie, password)).status, 200);
+    assert.equal((await post("/auth/login", { password })).status, 200);
+  }
+});
+
+test("already-saved 16-word credential hashes stay valid without resetting owner", async () => {
+  await setup();
+  const before = owner();
+  assert.equal((await post("/auth/login", { password: PASSWORD })).status, 200);
+  assert.equal(owner().salt, before.salt);
+  assert.equal(owner().pin_hash, before.pin_hash);
 });
