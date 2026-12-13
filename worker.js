@@ -115,8 +115,13 @@ async function webhookSchema(env) {
     id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, latency_ms INTEGER NOT NULL,
     created_at INTEGER NOT NULL)`).run();
 }
+function canonicalHost(host) {
+  let end = host.length;
+  while (host[end - 1] === ".") end--;
+  return host.slice(0, end).toLowerCase();
+}
 function viktorHost(host) {
-  host = host.toLowerCase().replace(/\.+$/, "");
+  host = canonicalHost(host);
   return host === "viktor.com" || host.endsWith(".viktor.com");
 }
 function webhookURL(value) {
@@ -127,7 +132,7 @@ function webhookURL(value) {
   if (url.protocol !== "https:" || url.username || url.password)
     throw Error("Use an HTTPS link without a username or password.");
   // Do not turn the owner-only checker into a local-network probe. No DNS lookup or redirect following.
-  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+  const host = canonicalHost(url.hostname);
   if (!host.includes(".") || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.includes(":") || /^\d+\.\d+\.\d+\.\d+$/.test(host))
     throw Error("Use a public HTTPS hostname, not a local address.");
