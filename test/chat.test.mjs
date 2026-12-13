@@ -4,151 +4,247 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 
-const ORIGIN = "https://router.example";
+const ORIGIN = "https://viktor-router.fixture.workers.dev";
+const PASSWORD = "amber breeze canyon drift ember forest gentle harbor island jasmine kettle lantern meadow north ocean pebble";
 const ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-let worker, env, cookie, realFetch, calls, answer, providerStatus;
-const catalog = { data: [
-  { id: "fixture/vision", name: "Fixture Vision", architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] }, supported_parameters: ["reasoning"], reasoning: { supported_efforts: ["max","xhigh","high","medium","low"], default_effort:"high" }, context_length: 100000 },
-  { id: "fixture/text", name: "Fixture Text", architecture: { input_modalities: ["text"], output_modalities: ["text"] }, supported_parameters: [] },
-  { id: "fixture/image-output", name: "Not a chat model", architecture: { output_modalities: ["image"] } },
-  { id: "fixture/subset", name: "Limited efforts", architecture: { output_modalities: ["text"] }, supported_parameters:["reasoning"], reasoning:{supported_efforts:["high","low"],default_effort:"high"} },
-  { id: "fixture/all", name: "Gateway efforts", architecture: { output_modalities: ["text"] }, supported_parameters:["reasoning"], reasoning:{supported_efforts:null} },
-] };
+let worker, env, cookie, realFetch, sent, contexts, deliveryStatus, deliveryThrows;
 beforeEach(async () => {
   worker = await loadWorker();
-  env = { DB: fakeDB(), OPENROUTER_API_KEY: "fixture-provider-secret" };
-  calls = []; providerStatus = 200;
-  answer = { choices: [{ message: { content: "A real-shaped fixture answer.", reasoning: "Provider-shared fixture reasoning." } }] };
+  env = { DB: fakeDB(), VIKTOR_WEBHOOK_URL: "https://hooks.example.com/chat?token=fixture-private-webhook-token",
+    CALLBACK_SECRET: "fixture-legacy-secret-not-for-new-chat" };
+  sent = []; contexts = []; deliveryStatus = 202; deliveryThrows = false;
   realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    calls.push({ url, init });
-    return new Response(JSON.stringify(String(url).endsWith("/models") ? catalog : answer), { status: providerStatus });
+    sent.push({ url, init, payload: JSON.parse(init.body) });
+    if (deliveryThrows) throw new TypeError("fixture uncertain delivery");
+    return new Response("{}", { status: deliveryStatus });
   };
-  const res = await call("/auth/setup", { method: "POST", body: { pin: "135790", confirm_pin: "135790" } });
+  const res = await call("/auth/setup", { method: "POST", body: { password: PASSWORD, confirm_password: PASSWORD }, session: "" });
   cookie = res.headers.get("Set-Cookie").split(";")[0];
+  await call("/api/chat/connection",{method:"POST",body:{url:"https://api.viktor.com/api/triggers/in/webhook/fixture?token=fixture-private-webhook-token"}});
+
 });
 afterEach(() => { globalThis.fetch = realFetch; });
-function call(path, { method = "GET", body, raw, headers = {}, session = cookie } = {}) {
-  return worker.fetch(new Request(ORIGIN + path, {
-    method, headers: { Cookie: session || "", "Content-Type": "application/json", ...headers },
+function call(path, { method = "GET", body, raw, headers = {}, session = cookie, origin = ORIGIN } = {}) {
+  const ctx = executionContext(); contexts.push(ctx);
+  return worker.fetch(new Request(origin + path, { method,
+    headers: { Cookie: session || "", "Content-Type": "application/json", ...headers },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
-  }), env, executionContext());
+  }), env, ctx);
 }
-const send = (changes = {}, options = {}) => call("/api/chat/send", { method: "POST", body: {
-  id: ID, text: "Help me plan", model: "fixture/vision", effort: "high", attachments: [], ...changes,
-}, ...options });
+async function drain() { while(contexts.length) await Promise.all(contexts.splice(0).map(c=>c.drain())); }
+async function send(changes = {}, options = {}) {
+  const res = await call("/api/chat/send", { method:"POST", body:{
+    id:ID, text:"Help me plan", model:"claude-fable-5-2", effort:"high", attachments:[], ...changes,
+  }, ...options }); await drain(); return res;
+}
+async function callback(payload = sent.at(-1).payload, changes = {}, options = {}) {
+  const url = new URL(options.url || payload.callback_url);
+  return call(url.pathname+url.search,{method:"POST", session:"", headers:{Origin:"https://viktor.example",...options.headers},
+    body:{job_id:payload.job_id,status:"done",answer:"A useful answer.",reasoning:"Compared alternatives.\nChose a reversible first step.",...changes}});
+}
+const getThread = async () => (await call("/api/chat/threads/"+ID)).json();
 
-test("chat shell has no key, strict CSP, dashboard link and native picker", async () => {
-  const res = await call("/chat", { session: "" }), html = await res.text();
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get("Content-Security-Policy"), /connect-src 'self'/);
-  for (const text of ['id="locked"', 'id="modelDialog"', 'type="file"', 'prefers-reduced-motion', "Provider-shared reasoning", "GitHub tools are not connected"]) assert.ok(html.includes(text), text);
-  assert.ok(!html.includes(env.OPENROUTER_API_KEY));
-  const js = html.match(/<script>([\s\S]*)<\/script>/)[1];
-  assert.doesNotThrow(() => new vm.Script(js));
-  assert.match(await (await call("/")).text(), /href="\/chat"/);
+test("chat shell has no secrets, strict CSP, native picker and honest summary wording", async () => {
+  const res = await call("/chat",{session:""}), html = await res.text();
+  assert.equal(res.status,200); assert.match(res.headers.get("Content-Security-Policy"),/connect-src 'self'/);
+  for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","Reasoning summary","not raw or live model thinking","Viktor credits","at least 14 days","Stop waiting"])
+    assert.ok(html.includes(text),text);
+  for(const secret of [env.VIKTOR_WEBHOOK_URL,env.CALLBACK_SECRET]) assert.ok(!html.includes(secret));
+  assert.ok(!html.includes("OpenRouter")); assert.ok(!html.includes("OPENROUTER_API_KEY"));
+  assert.doesNotThrow(()=>new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]));
+  assert.match(await (await call("/")).text(),/href="\/chat"/);
 });
-test("all new endpoints require current session and same origin, including reads", async () => {
-  for (const [path, method] of [["/status","GET"],["/models","GET"],["/threads","GET"],["/threads/"+ID,"GET"],["/threads/"+ID,"DELETE"],["/send","POST"]]) {
+test("browser routes require the current session and same origin, including reads",async()=>{
+  for(const [path,method] of [["/status","GET"],["/models","GET"],["/threads","GET"],["/threads/"+ID,"GET"],["/threads/"+ID,"DELETE"],["/jobs/"+ID,"GET"],["/jobs/"+ID+"/cancel","POST"],["/send","POST"]]) {
     assert.equal((await call("/api/chat"+path,{method,session:"",body:method==="POST"?{}:undefined})).status,401);
     assert.equal((await call("/api/chat"+path,{method,headers:{Origin:"https://evil.example"},body:method==="POST"?{}:undefined})).status,403);
   }
-  const newer = await call("/auth/login",{method:"POST",body:{pin:"135790"}});
-  assert.equal(newer.status,200);
-  assert.equal((await call("/api/chat/status")).status,401);
-  assert.equal(calls.length,0);
+  await call("/auth/login",{method:"POST",body:{password:PASSWORD}});
+  assert.equal((await call("/api/chat/status")).status,401); assert.equal(sent.length,0);
 });
-test("no-key state is explicit, dashboard works and webhook chat stays parked", async () => {
-  delete env.OPENROUTER_API_KEY;
-  const status = await (await call("/api/chat/status")).json();
-  assert.equal(status.configured,false); assert.match(status.message,/OPENROUTER_API_KEY/);
-  assert.equal((await send()).status,503);
-  assert.equal((await call("/api/chat/models")).status,503);
-  assert.equal((await call("/credits")).status,200);
-  assert.equal((await call("/run",{method:"POST",body:{}})).status,503);
-  assert.equal(calls.length,0);
+test("missing or bare webhook URL is disconnected; catalog and dashboard still work; legacy chat stays parked",async()=>{
+  for(const value of [undefined,"https://hooks.example.com/chat","http://hooks.example.com/chat?token=x"]) {
+    await env.DB.prepare("DELETE FROM router_chat_connection").run();
+    if(value) await env.DB.prepare("INSERT INTO router_chat_connection VALUES (1, ?, ?)").bind(value,Date.now()).run();
+    const status=await (await call("/api/chat/status")).json();
+    assert.equal(status.configured,false); assert.match(status.message,/Paste your Viktor/);
+    assert.equal((await send()).status,503);
+    assert.equal((await call("/api/chat/models")).status,200);
+    assert.equal((await call("/credits")).status,200);
+    assert.equal((await call("/run",{method:"POST",body:{}})).status,503);
+  }
+  assert.equal(sent.length,0);
 });
-test("catalog comes from provider, filters non-text output and caches briefly", async () => {
-  const res = await (await call("/api/chat/models")).json();
-  assert.deepEqual(res.models.map(m=>m.id),["fixture/vision","fixture/text","fixture/subset","fixture/all"]);
-  assert.equal(res.models[0].images,true); assert.equal(res.models[0].reasoning,true);
-  assert.deepEqual(res.models[0].efforts,["low","medium","high","xhigh","max"]);
-  assert.equal(res.models[0].default_effort,"high");
-  assert.deepEqual(res.models[1].efforts,[]);
-  await call("/api/chat/models"); assert.equal(calls.length,1);
-  assert.equal(calls[0].init.headers.Authorization,"Bearer fixture-provider-secret");
+test("catalog matches the exact 14-model, 67-handler contract; unknown recommendations stay null",async()=>{
+  const data=await (await call("/api/chat/models")).json();
+  assert.equal(data.models.length,14); assert.equal(data.models.reduce((n,m)=>n+m.efforts.length,0),67);
+  assert.equal(data.models.find(m=>m.id==="claude-fable-5-2").default_effort,"high");
+  assert.equal(data.models.find(m=>m.id==="gpt-6.3-astra").default_effort,null);
+  assert.ok(!data.models.find(m=>m.id==="grok-4.7").efforts.includes("max"));
+  assert.equal(sent.length,0);
 });
-test("real-shaped completion persists history, effort and provider reasoning; replay excludes reasoning", async () => {
-  const res = await send(); assert.equal(res.status,200);
-  const data = await res.json(); assert.equal(data.messages.length,2); assert.match(data.messages[1].reasoning,/Provider-shared/);
-  let body = JSON.parse(calls.at(-1).init.body);
-  assert.equal(body.model,"fixture/vision"); assert.deepEqual(body.reasoning,{effort:"high"});
-  assert.equal(body.messages.length,1);
-  assert.equal((await (await call("/api/chat/threads")).json()).threads[0].id,ID);
-  const thread = await (await call("/api/chat/threads/"+ID)).json();
-  assert.equal(thread.messages.length,2);
-  await send({text:"A follow-up",effort:"max"});
-  body = JSON.parse(calls.at(-1).init.body);
-  assert.equal(body.messages.length,3); assert.equal(body.reasoning.effort,"max");
-  assert.ok(!JSON.stringify(body.messages).includes("reasoning"));
+test("send returns 202 and dispatches exactly one whole-conversation webhook event with a scoped token",async()=>{
+  const res=await send(); assert.equal(res.status,202);
+  const data=await res.json(), p=sent[0].payload;
+  assert.equal(sent.length,1); assert.equal(sent[0].url,"https://api.viktor.com/api/triggers/in/webhook/fixture?token=fixture-private-webhook-token");
+  assert.equal(p.kind,"chat.message"); assert.equal(p.model,"claude-fable-5-2"); assert.equal(p.effort,"high");
+  assert.deepEqual(p.messages,[{role:"user",content:"Help me plan"}]);
+  assert.match(p.callback_url,/^https:\/\/viktor-router\.fixture\.workers\.dev\/api\/chat\/callback\//);
+  const token=new URL(p.callback_url).searchParams.get("token");
+  assert.match(token,/^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(p).includes(env.CALLBACK_SECRET)); assert.ok(!JSON.stringify(p).includes(env.VIKTOR_WEBHOOK_URL));
+  const row=env.DB.db.prepare("SELECT * FROM workspace_chat_jobs WHERE id=?").get(p.job_id);
+  assert.equal(row.callback_hash.length,64); assert.notEqual(row.callback_hash,token);
+  assert.ok(!JSON.stringify(data).includes(token)); assert.equal(data.thread.messages.length,1);
+  const saved=await getThread(); assert.equal(saved.job.status,"waiting");
+  assert.equal((await call("/api/chat/jobs/"+p.job_id)).status,200);
 });
-test("non-thinking models get no fabricated effort parameter", async () => {
-  assert.equal((await send({model:"fixture/text",effort:"xhigh"})).status,200);
-  assert.equal(JSON.parse(calls.at(-1).init.body).reasoning,undefined);
-  const messages = (await (await call("/api/chat/threads/"+ID)).json()).messages;
-  assert.equal(messages[1].effort,null);
+test("callback needs no cookie, is idempotent, and reasoning is not replayed as an instruction",async()=>{
+  await send(); const p=sent[0].payload;
+  assert.equal((await callback(p)).status,200);
+  assert.equal((await callback(p,{answer:"Overwrite attempt"})).status,200);
+  let t=await getThread(); assert.equal(t.messages.length,2); assert.equal(t.messages[1].content,"A useful answer.");
+  assert.match(t.messages[1].reasoning,/Compared alternatives/); assert.equal(t.job.status,"done");
+  assert.equal((await send({text:"Follow up",effort:"max"})).status,202);
+  assert.equal(sent.length,2); assert.equal(sent[1].payload.messages.length,3);
+  assert.ok(!JSON.stringify(sent[1].payload.messages).includes("reasoning"));
+  assert.notEqual(sent[1].payload.callback_url,p.callback_url);
 });
-test("provider effort subsets are enforced, null means all gateway levels", async () => {
-  const data = await (await call("/api/chat/models")).json();
-  assert.deepEqual(data.models.find(m=>m.id==="fixture/subset").efforts,["low","high"]);
-  assert.equal((await send({model:"fixture/subset",effort:"max"})).status,400);
-  assert.equal((await send({model:"fixture/subset",effort:"high"})).status,200);
-  assert.equal((await send({model:"fixture/all",effort:"xhigh"})).status,200);
-  assert.equal(JSON.parse(calls.at(-1).init.body).reasoning.effort,"xhigh");
+test("simultaneous callbacks append exactly one assistant message",async()=>{
+  await send(); const p=sent[0].payload;
+  await Promise.all([callback(p,{answer:"First"}),callback(p,{answer:"Second"})]);
+  const t=await getThread();
+  assert.equal(t.messages.length,2); assert.ok(["First","Second"].includes(t.messages[1].content));
+  await callback(p,{answer:"Late overwrite"}); assert.equal((await getThread()).messages[1].content,t.messages[1].content);
 });
-test("validated image and text attachments are forwarded, arbitrary URLs are refused", async () => {
-  assert.equal((await send({attachments:[{type:"image",url:"data:image/png;base64,YWJj"},{type:"text",name:"note.txt",text:"A note"}]})).status,200);
-  const content = JSON.parse(calls.at(-1).init.body).messages[0].content;
-  assert.equal(content[1].type,"image_url"); assert.match(content[2].text,/note.txt/);
-  for (const url of ["https://internal.example/image","data:image/svg+xml;base64,YWJj","javascript:alert(1)"])
-    assert.equal((await send({attachments:[{type:"image",url}]})).status,400);
-  assert.equal((await send({model:"fixture/text",attachments:[{type:"image",url:"data:image/png;base64,YWJj"}]})).status,400);
+test("callback token cannot be used on another message, expired message or malformed callback",async()=>{
+  await send(); const p=sent[0].payload, url=new URL(p.callback_url);
+  url.searchParams.set("token","f".repeat(64)); assert.equal((await callback(p,{}, {url:url.href})).status,401);
+  url.pathname="/api/chat/callback/"+ID; assert.equal((await callback(p,{}, {url:url.href})).status,401);
+  assert.equal((await callback(p,{job_id:ID})).status,400);
+  assert.equal((await callback(p,{status:"running"})).status,400);
+  assert.equal((await callback(p,{answer:""})).status,400);
+  assert.equal((await callback(p,{}, {headers:{"Content-Type":"text/plain"}})).status,415);
+  env.DB.db.prepare("UPDATE workspace_chat_jobs SET expires_at=? WHERE id=?").run(Date.now()-1,p.job_id);
+  assert.equal((await callback(p)).status,410); assert.equal((await getThread()).messages.length,1);
+  assert.equal((await getThread()).job.status,"timed_out");
 });
-test("invalid input cannot supply arbitrary models or unbounded bodies", async () => {
-  for (const changes of [{id:"bad"},{text:" "},{text:"a".repeat(20001)},{effort:"fake"},{model:"not-in-catalog"},{attachments:null},{attachments:[{type:"pdf"}]}])
-    assert.equal((await send(changes)).status,400,JSON.stringify(changes).slice(0,100));
-  assert.equal((await call("/api/chat/send",{method:"POST",raw:"{"})).status,400);
-  assert.equal((await call("/api/chat/send",{method:"POST",raw:"x".repeat(750001)})).status,413);
-  assert.equal((await send({}, {headers:{"Content-Type":"text/plain"}})).status,415);
-  assert.equal(calls.filter(c=>String(c.url).endsWith("/chat/completions")).length,0);
+test("stop waiting discards late answers and releases the chat without resending",async()=>{
+  await send(); const p=sent[0].payload;
+  assert.equal((await call("/api/chat/jobs/"+p.job_id+"/cancel",{method:"POST",body:{}})).status,200);
+  await callback(p);
+  const t=await getThread(); assert.equal(t.messages.length,1); assert.equal(t.job.status,"cancelled");
+  assert.equal(sent.length,1); assert.equal((await send({text:"Another question"})).status,202);
 });
-test("provider failures are safe, release busy lock, and do not persist partial turns", async () => {
-  await call("/api/chat/models"); providerStatus = 402;
-  let res = await send(); assert.equal(res.status,502); assert.match((await res.json()).error,/balance/);
-  let row = env.DB.db.prepare("SELECT * FROM direct_chats WHERE id=?").get(ID);
-  assert.equal(row.busy_until,0); assert.equal(row.messages,"[]");
-  providerStatus = 200; assert.equal((await send()).status,200);
-  answer = {choices:[{message:{content:""}}]};
-  res = await send(); assert.equal(res.status,502);
-  assert.equal(JSON.parse(env.DB.db.prepare("SELECT messages FROM direct_chats WHERE id=?").get(ID).messages).length,2);
-});
-test("same-chat concurrent sends are refused; deletion is persistent", async () => {
-  await send();
-  env.DB.db.prepare("UPDATE direct_chats SET busy_until = ? WHERE id=?").run(Date.now()+100000,ID);
-  assert.equal((await send()).status,409);
-  assert.equal((await call("/api/chat/threads/"+ID,{method:"DELETE"})).status,200);
+test("deletion erases the transcript and makes late callbacks harmless",async()=>{
+  await send(); const p=sent[0].payload;
+  await call("/api/chat/threads/"+ID,{method:"DELETE"});
+  assert.equal((await callback(p)).status,200);
   assert.equal((await call("/api/chat/threads/"+ID)).status,404);
   assert.deepEqual((await (await call("/api/chat/threads")).json()).threads,[]);
 });
-test("conversation caps refuse additional provider spend", async () => {
-  await send();
-  const messages = Array.from({length:60},(_,i)=>({role:i%2?"assistant":"user",content:"hello"}));
-  env.DB.db.prepare("UPDATE direct_chats SET messages=? WHERE id=?").run(JSON.stringify(messages),ID);
-  const before = calls.length;
-  assert.equal((await send()).status,413); assert.equal(calls.length,before);
+test("agent errors become terminal answer-only messages with a summary",async()=>{
+  await send(); await callback(sent[0].payload,{status:"error",answer:"This model is unavailable."});
+  const t=await getThread(); assert.equal(t.job.status,"error");
+  assert.equal(t.messages[1].content,"This model is unavailable.");
 });
-test("raw response text is rendered via textContent, not executable HTML", () => {
-  const html = readFileSync(new URL("../chat.html",import.meta.url),"utf8");
-  assert.ok(!html.includes("innerHTML")); assert.match(html,/body.textContent = textOf/);
-  assert.match(html,/pre.textContent = m.reasoning/);
+test("same-chat concurrency permits one dispatch and refuses the competing request",async()=>{
+  const results=await Promise.all([send(),send()]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[202,409]); assert.equal(sent.length,1);
+});
+test("there is no site rate or daily quota and no output-token budget",async()=>{
+  const results=await Promise.all(Array.from({length:11},()=>send({id:crypto.randomUUID()})));
+  assert.equal(results.filter(r=>r.status===202).length,11); assert.equal(sent.length,11);
+  assert.equal(env.DB.db.prepare("SELECT name FROM sqlite_master WHERE name='workspace_chat_limits'").get(),undefined);
+  for(const {payload} of sent) for(const key of ["max_tokens","max_output_tokens","max_completion_tokens","daily_limit"])
+    assert.equal(payload[key],undefined);
+});
+test("answers above the former output limit are preserved in chunks without splitting emoji",async()=>{
+  await send(); const answer="x😀".repeat(360000);
+  assert.equal((await callback(sent[0].payload,{answer})).status,200);
+  assert.equal((await getThread()).messages[1].content,answer);
+  assert.ok(env.DB.db.prepare("SELECT COUNT(*) AS n FROM workspace_chat_chunks").get().n>2);
+});
+test("delivery refusals are safe; uncertain delivery remains pending and is never automatically retried",async()=>{
+  deliveryStatus=401; await send();
+  let t=await getThread(); assert.equal(t.job.status,"error"); assert.match(t.job.error,/token/);
+  deliveryThrows=true; await send({text:"Uncertain network"}); const p=sent.at(-1).payload;
+  t=await getThread(); assert.equal(t.job.status,"waiting"); assert.match(t.job.error,/not confirmed/);
+  assert.equal(sent.length,2); await callback(p); assert.equal((await getThread()).job.status,"done");
+});
+test("only approved workers.dev callback origins dispatch; preview prefix works, custom host fails closed",async()=>{
+  assert.equal((await send({}, {origin:"https://evil.example"})).status,503);
+  assert.equal(sent.length,0);
+  assert.equal((await send({}, {origin:"https://abc123-viktor-router.fixture.workers.dev"})).status,202);
+  assert.match(sent[0].payload.callback_url,/^https:\/\/abc123-viktor-router\.fixture\.workers\.dev\//);
+});
+test("attachments use the handler's MIME/base64 contract, newest message only",async()=>{
+  const a=[{name:"note.txt",type:"text/plain",data_base64:"YWJj"},{name:"photo.png",type:"image/png",data_base64:"YWJj"}];
+  assert.equal((await send({attachments:a})).status,202);
+  assert.deepEqual(sent[0].payload.attachments,a);
+  assert.equal(typeof sent[0].payload.messages[0].content,"string");
+  await callback(); await send({text:"Follow up"});
+  assert.equal(sent[1].payload.attachments,undefined);
+  assert.ok(!JSON.stringify(sent[1].payload.messages).includes("data_base64"));
+  assert.deepEqual((await getThread()).messages[0].attachments,a);
+});
+test("invalid pairs, unsafe attachments and oversized incoming request bodies cannot dispatch",async()=>{
+  for(const change of [{model:"not-configured"},{model:"grok-4.7",effort:"max"},{effort:"none"},{id:"bad"},{text:" "},{attachments:null},
+    {attachments:[{name:"a.svg",type:"image/svg+xml",data_base64:"YWJj"}]},
+    {attachments:[{name:"a.txt",type:"text/plain",data_base64:"https://internal.example"}]},
+    {attachments:[{name:"large.png",type:"image/png",data_base64:"YWJj".repeat(33334)}]}])
+    assert.equal((await send(change)).status,400);
+  assert.equal((await call("/api/chat/send",{method:"POST",raw:"{"})).status,400);
+  assert.equal((await call("/api/chat/send",{method:"POST",raw:"x".repeat(250001)})).status,413);
+  assert.equal((await send({}, {headers:{"Content-Type":"text/plain"}})).status,415); assert.equal(sent.length,0);
+});
+test("whole-thread replay has no application conversation-count cap",async()=>{
+  await send(); await callback();
+  const add=env.DB.db.prepare("INSERT INTO workspace_chat_messages (id,chat_id,role,metadata) VALUES (?,?,?,'{}')");
+  const part=env.DB.db.prepare("INSERT INTO workspace_chat_chunks (message_id,part,content) VALUES (?,0,'History')");
+  for(let i=0;i<60;i++) { const id=crypto.randomUUID(); add.run(id,ID,i%2?"assistant":"user"); part.run(id); }
+  assert.equal((await send()).status,202); assert.equal(sent[1].payload.messages.length,63);
+});
+test("script uses safe text rendering, scoped polling and no external provider path",()=>{
+  const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8");
+  assert.ok(!html.includes("innerHTML")); assert.match(html,/body.textContent = m.content/);
+  assert.match(html,/setInterval\(heartbeat,3000\)/);
+  assert.match(html,/No recommended effort is documented/);
+  assert.ok(!html.includes("openrouter.ai"));
+});
+
+
+test("one in-app connection is write-only, validated, replaceable, removable and makes no network calls",async()=>{
+  sent.length=0;
+  const link="https://api.viktor.com/api/triggers/in/webhook/replaced?token=NEVER-ECHO-THIS-TOKEN";
+  for(const url of ["http://api.viktor.com/api/triggers/in/webhook/x?token=x","https://evil.example/chat?token=x","https://api.viktor.com/api/triggers/in/webhook/x","https://api.viktor.com.evil.example/api/triggers/in/webhook/x?token=x","https://user@api.viktor.com/api/triggers/in/webhook/x?token=x","https://api.viktor.com:444/api/triggers/in/webhook/x?token=x"]) {
+    assert.equal((await call("/api/chat/connection",{method:"POST",body:{url}})).status,400);
+  }
+  for(const method of ["GET","POST","DELETE"]){
+    assert.equal((await call("/api/chat/connection",{method,session:"",body:method==="POST"?{url:link}:undefined})).status,401);
+    assert.equal((await call("/api/chat/connection",{method,headers:{Origin:"https://evil.example"},body:method==="POST"?{url:link}:undefined})).status,403);
+  }
+  const saved=await call("/api/chat/connection",{method:"POST",body:{url:link}});
+  assert.equal(saved.status,200);assert.ok(!(await saved.text()).includes("NEVER-ECHO"));
+  for(const route of ["/api/chat/status","/api/chat/connection","/settings","/","/chat"])assert.ok(!(await (await call(route)).text()).includes("NEVER-ECHO"));
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM router_chat_connection").get().n,1);
+  assert.equal(sent.length,0,"saving must not start a paid run");
+  await send();assert.equal(sent[0].url,link);
+  assert.ok(!JSON.stringify(sent[0].payload).includes("NEVER-ECHO"));
+  assert.equal((await call("/api/chat/connection",{method:"DELETE"})).status,200);
+  assert.equal((await (await call("/api/chat/status")).json()).configured,false);
+});
+
+
+test("failed content persistence rolls back the job and active claim before any paid dispatch",async()=>{
+  await call("/api/chat/threads");
+  env.DB.db.exec("CREATE TEMP TRIGGER fixture_fail BEFORE INSERT ON workspace_chat_chunks BEGIN SELECT RAISE(ABORT, 'fixture storage failure'); END;");
+  await assert.rejects(send(),/fixture storage failure/);
+  assert.equal(sent.length,0);
+  assert.equal(env.DB.db.prepare("SELECT active_job FROM workspace_chats WHERE id=?").get(ID).active_job,null);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM workspace_chat_jobs").get().n,0);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM workspace_chat_messages").get().n,0);
+  env.DB.db.exec("DROP TRIGGER fixture_fail");
+  assert.equal((await send()).status,202);
 });

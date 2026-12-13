@@ -1,29 +1,32 @@
-# Chat workspace
+# Chat workspace and owner setup
 
 ## Direction
 
-Preserve the shipped Settings/dashboard glass style: `#06070d` background, system/SF Pro stack, cyan `#5fe3ff`, violet `#8f7bff`, pink `#ff7ad1`, fine translucent borders and blurred panels. No new branding package or external fonts. The existing app has one dark theme and no component framework; the Chat page stays dependency-free.
+The supplied **Viktor mobile screenshots are the reference**, not an invitation to invent another theme. Chat uses a near-black `#09090b` canvas, neutral rounded `#1f1f22` composer, white round send control, a purple custom-model sheet and a thick stepped purple rail with dark thumb. No cyan/rainbow chat glow. The dashboard/Settings retain their shipped glass system; owner setup uses those same surfaces. System/SF Pro font stack throughout; no fetched fonts or UI packages.
 
-Workflow: dashboard header → Chat → provider configuration notice or current model catalog → native attachments/model/effort → response → saved conversation. Phone history lives behind the top-left control; New remains available top-right. Desktop shows the history column. GitHub tools are explicitly not connected.
+Start flow: secure first-owner setup (16 words) → dashboard → Chat → paste one webhook inside the site → compose/model/effort/native attachment → wait honestly → completed answer/summary → past chats. Existing PIN owners get a one-time proof-of-ownership upgrade, not an anonymous reset. Remembered devices skip login until expiry, sign-out or another device's login.
 
 ## Kit
 
-The standalone `chat.html` stylesheet is the component layer. Semantic browser primitives are intentional here, not unstyled controls from a second UI library.
+This dependency-free app uses its inline stylesheets as component layers and semantic native controls intentionally. No Tailwind, React inline styles or second component library.
 
-| Component | Purpose and states |
+| Component | Role and states |
 | --- | --- |
-| `.glass`, `.notice` | Existing glass treatment; truthful no-key/configured/error guidance |
-| `.topbar`, `.tabs` | Dashboard/Chat navigation, active underline and text, Lock |
-| `.history`, `.history-dialog` | Saved titles; empty, active, disabled while answering; modal on phones |
-| `.welcome`, `.suggestions` | Empty chat, suggested prompts that fill but never auto-send |
-| `.composer`, `.attachments` | Message, native file picker, remove buttons, send/disabled/waiting/stop |
-| `.message`, `details` | Safe plain-text conversation and optional provider-shared reasoning |
-| `#modelDialog`, search, native select | Searchable runtime catalog, keyboard navigation, capability and price metadata |
-| `.energy`, `.levels` | Only provider-supported Low → Max steps, explicit provider-default halo, increasing colour motion, reduced-motion fallback |
-| `.error`, `.pending`, `.auth-panel` | Alert, honest non-streaming waiting status, signed-out state |
+| `page.html .gate` | First-owner setup / password login / legacy proof / password upgrade; labelled fields, 16-word count, clear claim/recovery warning, error and disabled submit. |
+| Dashboard `.drawer`, `.set-card` | Existing Settings glass; active connection and account first; advanced saved-only preferences collapsed. |
+| `.info-button`, `.info-copy` | Circle (i), accessible name, expanded state and controlled explanation; tap/keyboard, not hover-only. |
+| Chat `.topbar`, `.tabs`, `.sidebar` | Active tab, desktop history, mobile history dialog, New, connection management and Lock. |
+| `.welcome`, `.welcome-mark`, `.start-prompts` | Calm new-chat greeting and optional prompt starters that fill the composer but never send. |
+| `.notice`, `#connectionDialog` | Missing/connected/fixture states; password-type write-only URL input, save/disconnect/status. |
+| `.composer`, `.attachments`, `.voice`, `.send` | Reference rounded neutral card, plus/model/mic/round white arrow. Mic honestly disabled. Pending/stop, empty/disabled/send, attachment remove. |
+| `#modelDialog`, `.preset-card`, `.custom-card`, `.model-row` | Native modal/bottom sheet, inactive Not configured preset, selected Custom model, searchable actual handler catalog. |
+| `.energy`, `.stop-dots`, `.levels` | Exact four/five levels; purple fill and rounded dark thumb; documented Recommended label only. Recommended gets distinctive premium violet shimmer, other levels increase motion, all motion off under reduced-motion. |
+| `.message`, `details`, `.pending`, `.error` | Safe plain text, attached images, completed agent-written reasoning summary, honest asynchronous waiting/error. Never fake live thoughts. |
 
-Buttons share hover, disabled and focus-visible styles. Native dialogs supply focus trapping and Escape. Every icon-only action is named. Runtime inline style writes set only the two effort animation custom properties; no layout or arbitrary colour values are written by JS. There is no Tailwind, React inline styling or external icon dependency. Unicode symbols are decorative or paired with accessible names; provider logos/repository controls are not fabricated.
+Provider-like star marks are decorative, not fabricated GitHub access. Presets/voice cannot be invoked. All icon-only actions have accessible names, focus-visible styling and native dialog focus handling. Browser password fields clear after use; tokenized links are never populated back into the page. A data flag marks local fixtures.
 
 ## Verification
 
-`test/ui-chat.cjs` walks the actual sign-in, tab, no-key state and opt-in fixture conversation with desktop and phone viewports, then checks 320/375/600/768/1024 widths. Fixture screenshots and text say they are local fixtures, not a paid model response. The shell's single dark theme and reduced-motion variant are covered. Live inference, native phone OS picker integration and assistive-technology testing still require the owner's environment.
+`test/ui-chat.cjs` captures desktop and phone through actual controls, including first sign-in, Settings explanations and connection save/disconnect. It also covers async send/reload/poll/callback/history/delete/lock and 320/375/600/768/1024 widths. Main-before/new-after and reference-vs-built captures are carried on the pull request. Fixture captures are explicitly not live agent proof.
+
+Runtime inline styles set only effort animation variables and existing dashboard meter animations. Raw HTML controls are the deliberate native component primitives; styling stays in the page kit. One dark theme; reduced motion covered. Real mobile OS picker integration, screen-reader audit, live callback/model availability and deployed Workers Free load/CPU limits need owner-environment verification.

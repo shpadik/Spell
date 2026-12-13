@@ -196,7 +196,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 .skeleton i:nth-child(2) { width: 82%; } .skeleton i:nth-child(3) { width: 58%; }
 @keyframes shimmer { to { background-position: -220% 0; } }
 
-/* PIN gate */
+/* Owner password gate */
 .gate { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: rgba(4, 5, 10, 0.55); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .gate[hidden] { display: none; }
 .gate form { width: 100%; max-width: 360px; padding: 26px 22px 22px; text-align: center; }
@@ -300,6 +300,11 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   .aurora i, .skeleton i, .dot { animation: none !important; }
   .meter i { transition: none; }
 }
+
+/* Owner setup and explainers use the existing Settings glass kit. */
+.gate{display:flex;overflow:auto}.gate form{margin:auto;flex-shrink:0;max-width:460px;text-align:left;padding:30px 28px}.gate h1{font-size:29px;letter-spacing:-.04em;margin-top:10px}.gate .gate-mark{color:#c3a0ff;font-size:30px;display:block;margin:10px 0 20px}.gate p{font-size:13px;line-height:1.75}.gate label{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}.gate input{text-align:left;letter-spacing:0;font-size:16px;line-height:1.6;padding:13px 14px}.gate .password-count{font-size:11px;margin:0 0 12px}.gate .password-hint{font-size:11px;line-height:1.7;color:var(--muted)}.gate .btn{margin-top:4px}.gate .err:empty{display:none}
+.set-card{position:relative}.set-card h3{padding-right:32px}.info-button{border:1px solid #a99bc055;background:#ffffff05;color:#c9bfdc;border-radius:50%;height:24px;width:24px;font:600 13px Georgia,serif;cursor:pointer;position:absolute;right:14px;top:14px;padding:0}.info-button:before{content:"";position:absolute;inset:-10px}.info-button:hover,.info-button[aria-expanded=true]{background:#8f7bff33;border-color:#aa92ff}.info-copy{padding:12px;margin-top:14px!important;border-radius:12px;background:#8f7bff13;color:#c5c1d5!important;font-size:12px!important;line-height:1.8!important}.advanced-settings>summary{cursor:pointer;padding:15px 4px;font-size:14px;color:#d2ccdf}.advanced-settings>summary span{display:block;font-size:11px;color:var(--faint);padding:5px 0 0 17px}.advanced-settings .set-card{margin-top:14px}#chatWebhookForm .btn{margin-top:12px}
+@media(max-width:600px){.gate{padding:16px}.gate form{padding:26px 22px}.gate h1{font-size:27px}}
 </style>
 </head>
 <body data-chat-enabled="__CHAT_ENABLED__">
@@ -377,11 +382,43 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
       <button class="linkbtn" id="closeSettings" type="button">Close</button>
     </header>
     <div class="drawer-scroll" id="settingsScroll">
-      <p class="notice" id="settingsNotice">Chat is paused. These settings are saved now and take effect when chat returns. No jobs are sent.</p>
+      <p class="notice" id="settingsNotice">Chat connection and account controls work now. Advanced routing preferences are saved only; they do not change your Chat tab.</p>
 
+      <section class="set-card" aria-labelledby="chatConnectionTitle">
+        <h3 id="chatConnectionTitle">Your Viktor connection</h3><button class="info-button" type="button" aria-label="About Your Viktor connection" aria-expanded="false" aria-controls="settingHelp0">i</button><p class="info-copy" id="settingHelp0" hidden>This one link sends every Chat message to your own Viktor workspace. Replacing it changes future messages only. No Cloudflare Secret is needed.</p>
+        <p>One private workspace for the Chat tab.</p>
+        <p class="field-help" id="chatWebhookState">Checking connection…</p>
+        <form class="field" id="chatWebhookForm" autocomplete="off">
+          <label class="field-label" for="chatWebhookUrl">Chat webhook link</label>
+          <input class="set-input" id="chatWebhookUrl" type="password" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="Paste your private Viktor webhook link" required>
+          <button class="btn wide" id="saveChatWebhook" type="submit">Save connection</button>
+        </form>
+        <button class="btn danger" id="removeChatWebhook" type="button" hidden>Disconnect chat</button>
+        <p id="chatWebhookMessage" class="set-message" role="status"></p>
+        <p class="field-help">Saved on the server, never shown back. Anyone signed in can use your Viktor credits; the site adds no usage caps.</p>
+      </section>
+      <section class="set-card" aria-labelledby="securityTitle">
+        <h3 id="securityTitle">Account &amp; Security</h3><button class="info-button" type="button" aria-label="About Account &amp; Security" aria-expanded="false" aria-controls="settingHelp1">i</button><p class="info-copy" id="settingHelp1" hidden>Only one device can be signed in at a time. Tabs on the same browser share a session. Clearing cookies or signing in elsewhere means entering your password again.</p>
+        <p>Applied immediately.</p>
+        <p class="field-help">Your 16-word password is stored as a salted hash, never readable from the site. Keep it in a password manager. There is no email reset.</p>
+        <div class="field">
+          <div class="field-label">Active session</div>
+          <dl class="session-facts" id="sessionInfo">
+            <dt>This device</dt><dd id="sessionDevice">Signed in</dd>
+
+            <dt>Remembered until</dt><dd id="sessionExpires">—</dd>
+            <dt>Active sessions</dt><dd id="sessionCount">—</dd>
+            <dt>Failed sign-in attempts</dt><dd id="sessionAttempts">—</dd>
+          </dl>
+          <button class="btn danger" id="revokeAll" type="button">Revoke All Sessions</button>
+          <p class="field-help">Signs out every device, including this one. Sign in again with your password.</p>
+          <p class="set-message" id="sessionMessage" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+      <details class="advanced-settings"><summary>Advanced routing <span>Saved only · not active</span></summary>
       <section class="set-card" aria-labelledby="execTitle">
-        <h3 id="execTitle">Execution &amp; Speed</h3>
-        <p>How a prompt is routed and merged.</p>
+        <h3 id="execTitle">Execution &amp; Speed</h3><button class="info-button" type="button" aria-label="About Execution &amp; Speed" aria-expanded="false" aria-controls="settingHelp2">i</button><p class="info-copy" id="settingHelp2" hidden>These are future routing preferences, not Chat settings. Auto would choose Fast or Deep by prompt length. Deep splits work into several jobs; merge chooses how to combine drafts. No extra routing jobs are run today.</p>
+        <p>Saved for the paused pipeline. Not used by Chat.</p>
         <fieldset class="field">
           <legend class="field-label">Default mode</legend>
           <div class="modes">
@@ -410,13 +447,13 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
             <label><input type="radio" name="job_timeout_s" value="30" data-setting><span>30s</span></label>
             <label><input type="radio" name="job_timeout_s" value="60" data-setting><span>60s</span></label>
           </div>
-          <p class="field-help">A pending stage is marked timed out after this long.</p>
+          <p class="field-help">Saved preference for the paused pipeline only. It does not limit how long Chat can think.</p>
         </fieldset>
       </section>
 
       <section class="set-card" aria-labelledby="memoryTitle">
-        <h3 id="memoryTitle">Elastic Shared Memory</h3>
-        <p>What each run remembers from earlier runs.</p>
+        <h3 id="memoryTitle">Elastic Shared Memory</h3><button class="info-button" type="button" aria-label="About Elastic Shared Memory" aria-expanded="false" aria-controls="settingHelp3">i</button><p class="info-copy" id="settingHelp3" hidden>Not active in Chat. A memory tier would control retained text, and a pinned goal would stay at its top. Auto-summarize is saved but never runs. Chat currently re-reads its full thread.</p>
+        <p>Saved for the paused pipeline. Chat sends its whole thread instead.</p>
         <fieldset class="field">
           <legend class="field-label">Memory tier</legend>
           <div class="options">
@@ -440,8 +477,8 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
       </section>
 
       <section class="set-card" aria-labelledby="reliabilityTitle">
-        <h3 id="reliabilityTitle">Reliability &amp; Failover</h3>
-        <p>What happens when a stage fails.</p>
+        <h3 id="reliabilityTitle">Reliability &amp; Failover</h3><button class="info-button" type="button" aria-label="About Reliability &amp; Failover" aria-expanded="false" aria-controls="settingHelp4">i</button><p class="info-copy" id="settingHelp4" hidden>Not active in Chat. Retry would repeat a failed pipeline stage. Backups are your own non-Viktor endpoints and are checked only for reachability; the Chat tab never sends to them.</p>
+        <p>Saved for the paused pipeline. No automatic Chat retries or backup sends.</p>
         <div class="field">
           <label class="toggle"><span><b>Automatic stage retry</b><small>Retry a failed stage once before marking the pipeline failed.</small></span><input type="checkbox" role="switch" id="stageRetry" data-setting><span class="switch" aria-hidden="true"></span></label>
         </div>
@@ -458,33 +495,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
         </div>
       </section>
 
-      <section class="set-card" aria-labelledby="securityTitle">
-        <h3 id="securityTitle">Account &amp; Security</h3>
-        <p>Applied immediately.</p>
-        <form class="field" id="pinForm" autocomplete="off">
-          <div class="field-label">Update 6-digit PIN</div>
-          <div class="pin-grid">
-            <div><label for="currentPin">Current PIN</label><input class="set-input" id="currentPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="current-password" required></div>
-            <div><label for="newPin">New PIN</label><input class="set-input" id="newPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="new-password" required></div>
-            <div><label for="confirmNewPin">Confirm new</label><input class="set-input" id="confirmNewPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="new-password" required></div>
-          </div>
-          <button class="btn wide" id="changePin" type="submit">Update PIN</button>
-          <p class="set-message" id="pinMessage" role="status" aria-live="polite"></p>
-        </form>
-        <div class="field">
-          <div class="field-label">Active session</div>
-          <dl class="session-facts" id="sessionInfo">
-            <dt>This device</dt><dd id="sessionDevice">Signed in</dd>
-            <dt>Signed in</dt><dd id="sessionStarted">—</dd>
-            <dt>Expires</dt><dd id="sessionExpires">—</dd>
-            <dt>Active sessions</dt><dd id="sessionCount">—</dd>
-            <dt>Failed PIN attempts</dt><dd id="sessionAttempts">—</dd>
-          </dl>
-          <button class="btn danger" id="revokeAll" type="button">Revoke All Sessions</button>
-          <p class="field-help">Signs out every device, including this one. Sign in again with your PIN.</p>
-          <p class="set-message" id="sessionMessage" role="status" aria-live="polite"></p>
-        </div>
-      </section>
+      </details>
     </div>
     <footer class="drawer-foot">
       <span class="save-status" id="settingsStatus" role="status" aria-live="polite">All changes saved</span>
@@ -497,10 +508,16 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   <form class="glass" id="gateForm" autocomplete="off">
     <h1 id="gateTitle">Viktor Router</h1>
     <p id="gateHelp">Checking your lock…</p>
-    <label class="sr" for="pin">Access PIN</label>
-    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="current-password" placeholder="6-digit PIN" required>
-    <label class="sr" for="confirmPin" id="confirmLabel" hidden>Confirm PIN</label>
-    <input id="confirmPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="new-password" placeholder="Confirm your PIN" hidden disabled>
+    <span class="gate-mark" aria-hidden="true">✳</span>
+    <div id="legacyField" hidden><label for="legacyPin">Current access code · one-time upgrade</label><input id="legacyPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
+    <div id="passwordFields">
+      <label for="password">Your 16-word password</label>
+      <input id="password" type="password" minlength="64" maxlength="1024" autocomplete="new-password" placeholder="Enter 16 words, separated by spaces" aria-describedby="passwordHint passwordCount" required>
+      <label for="confirmPassword" id="confirmLabel">Confirm your password</label>
+      <input id="confirmPassword" type="password" maxlength="1024" autocomplete="new-password" placeholder="Enter the same 16 words again" required>
+      <p class="password-count" id="passwordCount" aria-live="polite">0 of 16 words</p>
+    </div>
+    <p class="password-hint" id="passwordHint">Use 16 randomly chosen words, not a sentence or a quote. Save them in your password manager.</p>
     <button class="btn" type="submit" id="unlock" disabled>Unlock</button>
     <div class="err" id="gateErr" role="alert"></div>
   </form>
@@ -522,7 +539,8 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   var POLL_MS = 1000;
   var MAX_WAIT_MS = 10 * 60 * 1000;
   var $ = function (id) { return document.getElementById(id); };
-  var app = $("app"), gate = $("gate"), gateErr = $("gateErr"), pinInput = $("pin");
+  var app = $("app"), gate = $("gate"), gateErr = $("gateErr"), passwordInput = $("password");
+  var gateMode = "setup", legacyOwner = false;
   var answer = $("answer"), body = $("body"), stateEl = $("state");
   var send = $("send"), promptEl = $("prompt");
   var authenticated = false, configured = null, checking = false, authVersion = 0;
@@ -572,25 +590,35 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     resetSettings();
     gate.hidden = false;
     gateErr.textContent = message || "";
-    pinInput.value = "";
-    $("confirmPin").value = "";
-    setTimeout(function () { pinInput.focus(); }, 30);
+    passwordInput.value = "";
+    $("confirmPassword").value = ""; $("legacyPin").value="";
+    setTimeout(function () { passwordInput.focus(); }, 30);
   }
   function unlock() { authVersion++; authenticated = true; gate.hidden = true; app.inert = false; }
-  function configureGate(isConfigured) {
-    configured = isConfigured;
-    $("gateTitle").textContent = isConfigured ? "Welcome back" : "Set your PIN";
-    $("gateHelp").textContent = isConfigured
-      ? "A PIN is already set. Sign in with your 6-digit PIN. This signs out any other device."
-      : "No PIN is set yet. The first person to set it owns this lock. Choose six digits.";
-    $("confirmPin").hidden = isConfigured;
-    $("confirmPin").disabled = isConfigured;
-    $("confirmPin").required = !isConfigured;
-    $("confirmLabel").hidden = isConfigured;
-    pinInput.autocomplete = isConfigured ? "current-password" : "new-password";
-    $("unlock").textContent = isConfigured ? "Unlock" : "Set PIN & unlock";
-    $("unlock").disabled = false;
+  function configureGate(isConfigured, legacy, signed) {
+    configured = isConfigured; legacyOwner = !!legacy;
+    gateMode = legacy ? (signed ? "migrate" : "legacy") : isConfigured ? "login" : "setup";
+    var create = gateMode === "setup" || gateMode === "migrate", old = gateMode === "legacy";
+    $("gateTitle").textContent = old ? "Secure your workspace" : create ? (gateMode === "migrate" ? "Upgrade your password" : "Make this space yours") : "Welcome back";
+    $("gateHelp").textContent = old ? "Prove you own the current lock once. Then replace it with your own 16-word password."
+      : gateMode === "migrate" ? "Choose a 16-word password to replace your old access code. Your saved data stays."
+      : create ? "Create your own 16-word password. The first person to complete setup owns this workspace. Set it before sharing the address."
+      : "Enter your password to remember this device. Signing in here signs out your other device.";
+    $("legacyField").hidden=!old; $("legacyPin").disabled=!old; $("legacyPin").required=old;
+    $("passwordFields").hidden=old; passwordInput.disabled=old; passwordInput.required=!old;
+    $("confirmPassword").hidden=!create; $("confirmPassword").disabled=!create; $("confirmPassword").required=create;
+    $("confirmLabel").hidden=!create; $("passwordCount").hidden=old;
+    $("passwordHint").textContent = old ? "Your existing code is used only for this upgrade, then retired."
+      : create ? "Use 16 random words (at least 64 characters). Save them in a password manager. We cannot recover them."
+      : "This device stays signed in for up to 400 days unless you sign out, clear cookies, or sign in elsewhere.";
+    passwordInput.autocomplete=create?"new-password":"current-password";
+    $("unlock").textContent = old ? "Continue to upgrade" : create ? "Save password & continue" : "Sign in";
+    $("unlock").disabled=false;
   }
+  passwordInput.addEventListener("input", function () {
+    var n=passwordInput.value.trim().split(/\\s+/).filter(Boolean).length;
+    $("passwordCount").textContent=n+" of 16 words";
+  });
   function checkSession() {
     if (checking) return;
     checking = true;
@@ -598,7 +626,8 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     return api("/auth/status").then(function (s) {
       if (version !== authVersion) return;
       var firstCheck = configured === null;
-      if (configured !== s.configured) configureGate(s.configured);
+      if (configured !== s.configured || legacyOwner !== !!s.legacy_pin) configureGate(s.configured, s.legacy_pin, s.authenticated);
+      if (s.authenticated && s.legacy_pin) { configureGate(true,true,true); gate.hidden=false; app.inert=true; return; }
       if (s.authenticated) {
         var wasLocked = !authenticated;
         unlock();
@@ -925,11 +954,30 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   }
   function when(ms) { return ms ? new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"; }
   function renderSession(info) {
-    $("sessionStarted").textContent = when(info.started_at);
+    $("sessionDevice").textContent = info.device_notice || "This device is remembered";
     $("sessionExpires").textContent = when(info.expires_at);
     $("sessionCount").textContent = info.active_sessions + (info.active_sessions === 1 ? " (this device)" : "");
     $("sessionAttempts").textContent = info.locked_until ? "Locked until " + when(info.locked_until) : info.failed_attempts + " of 5";
   }
+  document.querySelectorAll(".info-button").forEach(function(button){
+    button.addEventListener("click",function(){var open=button.getAttribute("aria-expanded")==="true";button.setAttribute("aria-expanded",String(!open));$(button.getAttribute("aria-controls")).hidden=open;});
+  });
+  function loadChatConnection() {
+    return api("/api/chat/connection").then(function(data){
+      $("chatWebhookState").textContent=data.configured?"Connected · your link is hidden. Paste a new one to replace it.":"Not connected. Paste the full tokenized link from your Viktor setup page.";
+      $("removeChatWebhook").hidden=!data.configured;
+    });
+  }
+  $("chatWebhookForm").addEventListener("submit",function(event){
+    event.preventDefault();var value=$("chatWebhookUrl").value;$("chatWebhookUrl").value="";$("saveChatWebhook").disabled=true;
+    api("/api/chat/connection",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:value})}).then(function(){
+      setMessage("chatWebhookMessage","Connection saved. Your link is never shown back.");return loadChatConnection();
+    }).catch(function(err){setMessage("chatWebhookMessage",err.message,true);}).finally(function(){value="";$("saveChatWebhook").disabled=false;});
+  });
+  $("removeChatWebhook").addEventListener("click",function(){
+    if(!confirm("Disconnect Chat? Existing Viktor runs may still finish and use credits."))return;
+    api("/api/chat/connection",{method:"DELETE"}).then(loadChatConnection).catch(function(err){setMessage("chatWebhookMessage",err.message,true);});
+  });
   function loadSettings() {
     var request = ++settingsRequest;
     return api("/settings").then(function (data) {
@@ -944,8 +992,8 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     settingsVersion++; settingsRequest++; settingsDirty = false;
     if (settingsDialog.open) settingsDialog.close();
     $("backupList").replaceChildren(); $("backupUrl").value = "";
-    ["currentPin", "newPin", "confirmNewPin"].forEach(function (id) { $(id).value = ""; });
-    ["backupMessage", "pinMessage", "sessionMessage"].forEach(function (id) { setMessage(id, ""); });
+    $("chatWebhookUrl").value = "";
+    ["backupMessage", "chatWebhookMessage", "sessionMessage"].forEach(function (id) { setMessage(id, ""); });
   }
   function closeSettings() {
     if (settingsDirty && !window.confirm("Discard unsaved settings changes?")) return false;
@@ -956,6 +1004,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   $("openSettings").addEventListener("click", function () {
     if (!authenticated) return;
     settingsDialog.showModal();
+    loadChatConnection().catch(function(err){$("chatWebhookState").textContent=err.message;});
     loadSettings().catch(function (err) { $("settingsStatus").textContent = err.message; $("settingsStatus").dataset.error = "true"; });
   });
   $("closeSettings").addEventListener("click", closeSettings);
@@ -998,29 +1047,11 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
       return loadSettings();
     }).catch(function () {});
   });
-  $("pinForm").addEventListener("submit", function (event) {
-    event.preventDefault();
-    var body = { action: "change_pin", current_pin: $("currentPin").value, new_pin: $("newPin").value, confirm_pin: $("confirmNewPin").value };
-    if (![body.current_pin, body.new_pin, body.confirm_pin].every(function (v) { return /^\d{6}$/.test(v); }))
-      return setMessage("pinMessage", "Enter six digits in each PIN field.", true);
-    if (body.new_pin !== body.confirm_pin) return setMessage("pinMessage", "The two new PIN entries do not match.", true);
-    $("changePin").disabled = true;
-    var version = settingsVersion;
-    settingsPost(body).then(function () {
-      if (version !== settingsVersion) return;
-      ["currentPin", "newPin", "confirmNewPin"].forEach(function (id) { $(id).value = ""; });
-      setMessage("pinMessage", "PIN updated. Use the new PIN next time you sign in.");
-    }).catch(function (err) {
-      if (version !== settingsVersion) return;
-      $("currentPin").value = "";
-      setMessage("pinMessage", err.message, true);
-    }).then(function () { $("changePin").disabled = false; body = null; return loadSettings(); }).catch(function () {});
-  });
   $("revokeAll").addEventListener("click", function () {
     if (!window.confirm("Revoke all sessions? Every device is signed out, including this one.")) return;
     $("revokeAll").disabled = true;
     settingsPost({ action: "revoke_sessions" }).then(function () {
-      lock("All sessions were revoked. Sign in again with your PIN.");
+      lock("All sessions were revoked. Sign in again with your password.");
     }).catch(function (err) { setMessage("sessionMessage", err.message, true); })
       .then(function () { $("revokeAll").disabled = false; });
   });
@@ -1029,15 +1060,14 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   $("gateForm").addEventListener("submit", function (e) {
     e.preventDefault();
     if (configured === null) return;
-    var payload = { pin: pinInput.value, confirm_pin: $("confirmPin").value };
-    if (!/^\d{6}$/.test(payload.pin)) return;
-    gateErr.textContent = "";
-    $("unlock").disabled = true;
-    api(configured ? "/auth/login" : "/auth/setup", { method: "POST",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(function () {
-      pinInput.value = ""; $("confirmPin").value = "";
-      configureGate(true); unlock(); loadDashboard().catch(function (err) { $("sessionNote").textContent = err.message; });
-      if (CHAT_ENABLED) promptEl.focus(); else $("lock").focus();
+    var mode=gateMode, payload = mode==="legacy" ? {legacy_pin:$("legacyPin").value} : {password:passwordInput.value,confirm_password:$("confirmPassword").value};
+    gateErr.textContent = ""; $("unlock").disabled = true;
+    api(mode==="legacy" || mode==="login" ? "/auth/login" : mode==="migrate" ? "/auth/migrate" : "/auth/setup", { method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify(payload) }).then(function () {
+      passwordInput.value=""; $("confirmPassword").value=""; $("legacyPin").value=""; payload=null;
+      if(mode==="legacy") { configureGate(true,true,true); return; }
+      configureGate(true,false,false); unlock(); loadDashboard().catch(function(err){$("sessionNote").textContent=err.message;});
+      $("lock").focus();
     }).catch(function (err) {
       gateErr.textContent = err.message;
       // If setup was claimed elsewhere, make that state obvious.

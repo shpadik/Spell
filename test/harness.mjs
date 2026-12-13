@@ -15,10 +15,11 @@ export async function loadWorker({ chatEnabled } = {}) {
   );
   src = src.replace('import CHAT_PAGE from "./chat.html";',
     `const CHAT_PAGE = ${JSON.stringify(readFileSync(join(root, "chat.html"), "utf8"))};`);
-  // Each worker load gets its own provider cache, like a fresh isolate.
-  const adapter = join(mkdtempSync(join(tmpdir(), "vr-chat-")), "direct-chat.mjs");
-  writeFileSync(adapter, readFileSync(join(root, "direct-chat.js"), "utf8"));
-  src = src.replace('"./direct-chat.js"', JSON.stringify(pathToFileURL(adapter).href));
+  const adapter = join(mkdtempSync(join(tmpdir(), "vr-chat-")), "webhook-chat.mjs");
+  const catalog = readFileSync(join(root, "chat-models.json"), "utf8");
+  writeFileSync(adapter, readFileSync(join(root, "webhook-chat.js"), "utf8")
+    .replace('import CATALOG from "./chat-models.json";', `const CATALOG = ${catalog};`));
+  src = src.replace('"./webhook-chat.js"', JSON.stringify(pathToFileURL(adapter).href));
   // Exercise the parked orchestrator without enabling it in the deployed build.
   if (typeof chatEnabled === "boolean") src = src.replace("const CHAT_ENABLED = false;", `const CHAT_ENABLED = ${chatEnabled};`);
   const file = join(mkdtempSync(join(tmpdir(), "vr-")), "worker.mjs");
