@@ -1,0 +1,313 @@
+// One workspace webhook, asynchronous replies, message-scoped callback capabilities.
+// The single webhook URL is write-only in D1; no reusable callback secret is sent.
+import CATALOG from "./chat-models.json";
+
+const PENDING = ["sending", "waiting"];
+const TTL = 24 * 60 * 60 * 1000; // Security expiry, not an agent generation timeout.
+const MAX_ATTACHMENTS = 100000;
+const idOK = id => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id);
+const q = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
+const reply = (value, status = 200) => new Response(JSON.stringify(value), {
+  status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+});
+const hash = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode(text))), b => b.toString(16).padStart(2, "0")).join("");
+const capability = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
+function matches(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== 64 || b.length !== 64) return false;
+  let difference = 0;
+  for (let i = 0; i < 64; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
+}
+function validatedConnection(value, env) {
+  if (typeof value !== "string" || value.length > 4096) return null;
+  try {
+    const url = new URL(value.trim());
+    const production = url.hostname === "api.viktor.com" && /^\/api\/triggers\/in\/webhook\/[a-zA-Z0-9_-]+\/?$/.test(url.pathname);
+    const fixture = env.CHAT_LOCAL_PREVIEW === "1" && url.hostname === "hooks.example.com";
+    if ((production || fixture) && url.protocol === "https:" && !url.port && !url.username && !url.password &&
+        url.searchParams.get("token") && [...url.searchParams.keys()].every(k => k === "token")) {
+      url.hash = ""; return url.href;
+    }
+  } catch { /* Never echo tokenized links. */ }
+  return null;
+}
+async function connectionSchema(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_chat_connection (
+    id INTEGER PRIMARY KEY CHECK(id = 1), url TEXT NOT NULL, updated_at INTEGER NOT NULL)`).run();
+}
+async function webhookURL(env) {
+  await connectionSchema(env);
+  const row = await env.DB.prepare("SELECT url FROM router_chat_connection WHERE id = 1").first();
+  return validatedConnection(row?.url, env);
+}
+function callbackOrigin(url, env) {
+  if (url.protocol === "https:" && /^([a-z0-9]+-)?viktor-router\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname) && !url.port)
+    return url.origin;
+  // Explicit dev-server-only fixture switch, never set in wrangler.jsonc.
+  if (env.CHAT_LOCAL_PREVIEW === "1" && url.protocol === "http:" && url.hostname === "localhost") return url.origin;
+  return null;
+}
+async function schema(env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chats (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL,
+      updated_at INTEGER NOT NULL, active_job TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chat_jobs (
+      id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL,
+      status TEXT NOT NULL, callback_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '')`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chat_messages (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+      chat_id TEXT NOT NULL, role TEXT NOT NULL, metadata TEXT NOT NULL)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chat_chunks (
+      message_id TEXT NOT NULL, part INTEGER NOT NULL, content TEXT NOT NULL,
+      PRIMARY KEY(message_id, part))`),
+  ]);
+}
+async function expire(env) {
+  const now = Date.now();
+  await env.DB.batch([
+    q(env, `UPDATE workspace_chat_jobs SET status = 'timed_out', error = 'This message callback expired after 24 hours. The Viktor run may still use credits.'
+      WHERE status IN ('sending', 'waiting') AND expires_at <= ?`, now),
+    env.DB.prepare(`UPDATE workspace_chats SET active_job = NULL WHERE active_job IN
+      (SELECT id FROM workspace_chat_jobs WHERE status NOT IN ('sending', 'waiting'))`),
+    q(env, "DELETE FROM workspace_chat_jobs WHERE expires_at < ? AND status NOT IN ('sending', 'waiting')", now - 86400000),
+  ]);
+}
+async function readJSON(request, limit) {
+  if (!request.headers.get("Content-Type")?.startsWith("application/json")) return { response: reply({ error: "Send JSON." }, 415) };
+  if (limit === undefined) {
+    try { return { data: await request.json() }; }
+    catch { return { response: reply({ error: "Invalid JSON." }, 400) }; }
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return { response: reply({ error: "Send a JSON body." }, 400) };
+  let size = 0;
+  const chunks = [];
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return { response: reply({ error: "Request is too large for this endpoint." }, 413) };
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size); let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  try { return { data: JSON.parse(new TextDecoder().decode(bytes)) }; }
+  catch { return { response: reply({ error: "Invalid JSON." }, 400) }; }
+}
+function attachmentsOf(items) {
+  if (!Array.isArray(items) || items.length > 3) return null;
+  const attachments = []; let total = 0;
+  for (const a of items) {
+    if (!a || typeof a.name !== "string" || !a.name.trim() || a.name.length > 120 ||
+        !["text/plain", "image/png", "image/jpeg", "image/webp"].includes(a.type) ||
+        typeof a.data_base64 !== "string" || a.data_base64.length > 133336 ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(a.data_base64)) return null;
+    total += a.data_base64.length / 4 * 3 - (a.data_base64.endsWith("==") ? 2 : a.data_base64.endsWith("=") ? 1 : 0);
+    if (total > MAX_ATTACHMENTS) return null;
+    attachments.push({ name: a.name, type: a.type, data_base64: a.data_base64 });
+  }
+  return attachments;
+}
+function publicJob(row) {
+  return row ? { id: row.id, status: row.status, model: row.model, effort: row.effort,
+    error: row.error, created_at: row.created_at, expires_at: row.expires_at } : null;
+}
+async function thread(env, id) {
+  const row = await q(env, "SELECT * FROM workspace_chats WHERE id = ?", id).first();
+  if (!row) return null;
+  const latest = await q(env, "SELECT * FROM workspace_chat_jobs WHERE chat_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", id).first();
+  const parts = (await q(env, `SELECT m.id, m.role, m.metadata, c.content FROM workspace_chat_messages m
+    JOIN workspace_chat_chunks c ON c.message_id = m.id WHERE m.chat_id = ? ORDER BY m.seq, c.part`, id).all()).results;
+  const messages = [], byID = new Map();
+  for (const part of parts) {
+    if (!byID.has(part.id)) {
+      const message = { role: part.role, ...JSON.parse(part.metadata), content: "" };
+      byID.set(part.id, message); messages.push(message);
+    }
+    byID.get(part.id).content += part.content;
+  }
+  return { id: row.id, title: row.title, messages, job: publicJob(latest) };
+}
+function contentStatements(env, id, content) {
+  const statements = [];
+  // Chunk storage avoids imposing D1's per-value ceiling on an entire answer.
+  for (let start = 0, part = 0; start < content.length || part === 0; part++) {
+    let end = Math.min(start + 64000, content.length);
+    const code = content.charCodeAt(end - 1);
+    if (end < content.length && code >= 0xD800 && code <= 0xDBFF) end--;
+    statements.push(q(env, `INSERT INTO workspace_chat_chunks (message_id, part, content)
+      SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?)`,
+    id, part, content.slice(start, end), id));
+    start = end;
+  }
+  return statements;
+}
+async function deliver(env, destination, payload) {
+  try {
+    const res = await fetch(destination, { method: "POST", redirect: "error",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000) });
+    if (res.body) await res.body.cancel();
+    if (!res.ok) {
+      await env.DB.batch([
+        q(env, `UPDATE workspace_chat_jobs SET status = 'error', error = ?
+          WHERE id = ? AND status IN ('sending', 'waiting')`,
+        res.status === 401 ? "The webhook refused its token. Replace the connection link in Chat or Settings." :
+          "The webhook refused delivery. No automatic retry was sent.", payload.job_id),
+        q(env, `UPDATE workspace_chats SET active_job = NULL WHERE active_job = ?
+          AND EXISTS (SELECT 1 FROM workspace_chat_jobs WHERE id = ? AND status = 'error')`, payload.job_id, payload.job_id),
+      ]);
+      return;
+    }
+    await q(env, "UPDATE workspace_chat_jobs SET status = 'waiting' WHERE id = ? AND status = 'sending'", payload.job_id).run();
+  } catch {
+    // A timeout/network error cannot prove the webhook did not start the run.
+    await q(env, `UPDATE workspace_chat_jobs SET status = 'waiting',
+      error = 'Delivery is not confirmed. Keep waiting; resending may spend credits twice.'
+      WHERE id = ? AND status = 'sending'`, payload.job_id).run();
+  }
+}
+export async function chatCallback(request, env, url) {
+  const id = url.pathname.slice("/api/chat/callback/".length), token = url.searchParams.get("token");
+  if (!idOK(id) || typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
+    return reply({ error: "Invalid callback capability." }, 401);
+  await schema(env);
+  const job = await q(env, "SELECT * FROM workspace_chat_jobs WHERE id = ?", id).first();
+  if (!job || !matches(await hash(token), job.callback_hash)) return reply({ error: "Invalid callback capability." }, 401);
+  // A spent capability acknowledges duplicates but can never change anything.
+  if (!PENDING.includes(job.status)) return reply({ ok: true, duplicate: true });
+  if (job.expires_at <= Date.now()) { await expire(env); return reply({ error: "Callback expired." }, 410); }
+  const parsed = await readJSON(request);
+  if (parsed.response) return parsed.response;
+  const data = parsed.data;
+  if (data?.job_id !== id || !["done", "error"].includes(data.status) || typeof data.answer !== "string" ||
+      !data.answer.trim() ||
+      (data.reasoning !== undefined && typeof data.reasoning !== "string"))
+    return reply({ error: "Invalid callback body." }, 400);
+  const assistant = { reasoning: data.reasoning || "",
+    model: job.model, effort: job.effort };
+  const now = Date.now(), messageID = crypto.randomUUID();
+  await env.DB.batch([
+    q(env, `UPDATE workspace_chat_jobs SET status = ?, error = ?
+      WHERE id = ? AND status IN ('sending', 'waiting') AND expires_at > ?`,
+    data.status, data.status === "error" ? "Viktor could not complete this message. See its reply below." : "", id, now),
+    q(env, `INSERT INTO workspace_chat_messages (id, chat_id, role, metadata)
+      SELECT ?, ?, 'assistant', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)
+      AND EXISTS (SELECT 1 FROM workspace_chat_jobs WHERE id = ? AND status = ?)`,
+    messageID, job.chat_id, JSON.stringify(assistant), job.chat_id, id, id, data.status),
+    ...contentStatements(env, messageID, data.answer),
+    q(env, `UPDATE workspace_chats SET active_job = NULL, updated_at = ? WHERE id = ? AND active_job = ?
+      AND EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?)`, now, job.chat_id, id, messageID),
+  ]);
+  return reply({ ok: true });
+}
+export async function webhookChat(request, env, url, ctx) {
+  const path = url.pathname.slice("/api/chat".length), method = request.method;
+  if (path === "/connection") {
+    if (method === "GET") return reply({ configured: !!await webhookURL(env) });
+    if (method === "DELETE") {
+      await connectionSchema(env);
+      await env.DB.prepare("DELETE FROM router_chat_connection WHERE id = 1").run();
+      return reply({ ok: true, configured: false });
+    }
+    if (method === "POST") {
+      const parsed = await readJSON(request, 8192);
+      if (parsed.response) return parsed.response;
+      const destination = validatedConnection(parsed.data?.url, env);
+      if (!destination) return reply({ error: "Paste your full tokenized api.viktor.com chat webhook link. It is never shown back." }, 400);
+      await connectionSchema(env);
+      await q(env, `INSERT INTO router_chat_connection (id, url, updated_at) VALUES (1, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET url = excluded.url, updated_at = excluded.updated_at`, destination, Date.now()).run();
+      return reply({ ok: true, configured: true });
+    }
+    return reply({ error: "Not found." }, 404);
+  }
+  if (path === "/status" && method === "GET") {
+    const configured = !!await webhookURL(env);
+    return reply({ configured, message: configured ?
+      (env.CHAT_LOCAL_PREVIEW === "1" ? "Local webhook fixture — no Viktor agent is contacted. " : "") +
+      "Connected to your Viktor workspace. Messages use your Viktor credits." :
+      "Paste your Viktor chat webhook link here once to connect. It stays on the server and is never shown back. No Cloudflare Secret needed.",
+    });
+  }
+  if (path === "/models" && method === "GET") return reply({ models: CATALOG.map(m => ({
+    id: m.id, name: m.label, efforts: m.efforts, default_effort: m.recommended_effort,
+  })) });
+  await schema(env); await expire(env);
+  if (path === "/threads" && method === "GET")
+    return reply({ threads: (await env.DB.prepare("SELECT id, title, updated_at, active_job FROM workspace_chats ORDER BY updated_at DESC LIMIT 50").all()).results });
+  const threadID = path.startsWith("/threads/") ? path.slice(9) : "";
+  if (idOK(threadID)) {
+    if (method === "GET") {
+      const data = await thread(env, threadID);
+      return data ? reply(data) : reply({ error: "Chat not found." }, 404);
+    }
+    if (method === "DELETE") {
+      await env.DB.batch([
+        q(env, "UPDATE workspace_chat_jobs SET status = 'cancelled', error = 'Chat deleted.' WHERE chat_id = ?", threadID),
+        q(env, "DELETE FROM workspace_chat_chunks WHERE message_id IN (SELECT id FROM workspace_chat_messages WHERE chat_id = ?)", threadID),
+        q(env, "DELETE FROM workspace_chat_messages WHERE chat_id = ?", threadID),
+        q(env, "DELETE FROM workspace_chats WHERE id = ?", threadID),
+      ]);
+      return reply({ ok: true });
+    }
+  }
+  const jobMatch = path.match(/^\/jobs\/([a-f0-9-]{36})(\/cancel)?$/);
+  if (jobMatch && ["GET", "POST"].includes(method)) {
+    const job = await q(env, "SELECT * FROM workspace_chat_jobs WHERE id = ?", jobMatch[1]).first();
+    if (!job) return reply({ error: "Message not found." }, 404);
+    if (method === "POST" && jobMatch[2]) {
+      await env.DB.batch([
+        q(env, `UPDATE workspace_chat_jobs SET status = 'cancelled', error = 'Stopped waiting. The Viktor run may still use credits; its late answer will be ignored.'
+          WHERE id = ? AND status IN ('sending', 'waiting')`, job.id),
+        q(env, "UPDATE workspace_chats SET active_job = NULL WHERE active_job = ?", job.id),
+      ]);
+      return reply({ ok: true });
+    }
+    if (method === "GET" && !jobMatch[2]) return reply({ job: publicJob(job), thread: await thread(env, job.chat_id) });
+  }
+  if (path !== "/send" || method !== "POST") return reply({ error: "Not found." }, 404);
+  const destination = await webhookURL(env), origin = callbackOrigin(url, env);
+  if (!destination) return reply({ error: "Connect your Viktor webhook in Chat or Settings first." }, 503);
+  if (!origin) return reply({ error: "Chat callbacks require this site's HTTPS workers.dev address." }, 503);
+  const parsed = await readJSON(request, 250000);
+  if (parsed.response) return parsed.response;
+  const data = parsed.data, model = CATALOG.find(m => m.id === data?.model);
+  const attachments = attachmentsOf(data?.attachments);
+  if (!idOK(data?.id) || typeof data.text !== "string" || !data.text.trim() ||
+      !model || !model.efforts.includes(data.effort) || !attachments)
+    return reply({ error: "Enter a message, a listed model/effort pair and valid attachments (100 KB total)." }, 400);
+  const now = Date.now(), id = crypto.randomUUID(), token = capability();
+  await q(env, "INSERT OR IGNORE INTO workspace_chats (id, title, updated_at) VALUES (?, ?, ?)",
+    data.id, data.text.trim().slice(0, 80), now).run();
+  const messageID = crypto.randomUUID();
+  // Claim + job + user content are one transaction: interruption cannot leave
+  // an active chat pointing at a nonexistent job or an unsaved user message.
+  const claim = await env.DB.batch([
+    q(env, "UPDATE workspace_chats SET active_job = ?, updated_at = ? WHERE id = ? AND active_job IS NULL", id, now, data.id),
+    q(env, `INSERT INTO workspace_chat_jobs (id, chat_id, model, effort, status, callback_hash, expires_at, created_at)
+      SELECT ?, ?, ?, ?, 'sending', ?, ?, ? WHERE EXISTS
+      (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)`,
+      id, data.id, model.id, data.effort, await hash(token), now + TTL, now, data.id, id),
+    q(env, `INSERT INTO workspace_chat_messages (id, chat_id, role, metadata)
+      SELECT ?, ?, 'user', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)`,
+      messageID, data.id, JSON.stringify(attachments.length ? { attachments } : {}), data.id, id),
+    ...contentStatements(env, messageID, data.text.trim()),
+  ]);
+  if (!claim[0].meta?.changes) return reply({ error: "This chat already has a message in progress. Reopen it to keep waiting." }, 409);
+  const saved = await thread(env, data.id);
+  const payload = { kind: "chat.message", job_id: id, model: model.id, effort: data.effort,
+    messages: saved.messages.map(({ role, content }) => ({ role, content })),
+    ...(attachments.length ? { attachments } : {}),
+    callback_url: `${origin}/api/chat/callback/${id}?token=${token}` };
+  // No automatic recovery resend: interruption after persistence can be
+  // indistinguishable from a successful webhook delivery and spend credits twice.
+  ctx.waitUntil(deliver(env, destination, payload));
+  return reply({ job_id: id, thread: saved }, 202);
+}

@@ -14,6 +14,6 @@ jobs:
         with:
           node-version: 22
       - name: Syntax
-        run: node --check worker.js && node --check direct-chat.js && node --check test/ui-chat.cjs
+        run: node --check worker.js && node --check webhook-chat.js && node --check test/ui-chat.cjs
       - name: Worker and chat tests
-        run: node --test test/worker.test.mjs test/chat.test.mjs
+        run: node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs
