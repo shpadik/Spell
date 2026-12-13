@@ -135,11 +135,19 @@ test("simultaneous PLAN callbacks fire A and B only once", async () => {
   assert.equal(sent.length, 3);
 });
 test("bad PLAN replies fail clearly in one pass, without follow-up questions", async () => {
-  for (const result of ["not json", "```json\n" + plan + "\n```", "null", "[]", '{"task_a":"","task_b":"x"}', '{"task_a":"a","task_b":"b","extra":"c"}']) {
+  for (const result of ["not json", "```json\nnot json\n```", "null", "[]", '{"task_a":"","task_b":"x"}', '{"task_a":"a","task_b":"b","extra":"c"}']) {
     const p = await run("two", "deep"); const before = sent.length;
     await cb(p.job_id + ":PLAN", result);
     assert.equal((await job(p)).status, "failed");
     assert.match((await job(p)).result, /PLAN must return/); assert.equal(sent.length, before);
+  }
+});
+test("a PLAN wrapped in a code fence or a sentence is still read, in the same single pass", async () => {
+  for (const wrap of [(s) => "```json\n" + s + "\n```", (s) => "Here is the plan:\n" + s + "\nDone."]) {
+    const p = await run("two", "deep"); const before = sent.length;
+    await cb(p.job_id + ":PLAN", wrap(plan));
+    assert.equal((await job(p)).stage, "executing"); assert.equal(sent.length, before + 2);
+    assert.deepEqual(sent.slice(-2).map((x) => x.job_id.split(":").pop()).sort(), ["A", "B"]);
   }
 });
 test("ERROR at any stage ends the pipeline without a retry", async () => {

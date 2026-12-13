@@ -76,7 +76,9 @@ async function advance(env, origin, p, suffix, result) {
   if (suffix === "PLAN") {
     let tasks;
     try {
-      tasks = JSON.parse(result);
+      // Agents often wrap JSON in a code fence or a sentence: read the object itself, never ask again.
+      const open = result.indexOf("{"), close = result.lastIndexOf("}");
+      tasks = JSON.parse(open >= 0 && close > open ? result.slice(open, close + 1) : result);
       if (!tasks || Array.isArray(tasks) || Object.keys(tasks).sort().join(",") !== "task_a,task_b" ||
           !["task_a", "task_b"].every((k) => typeof tasks[k] === "string" && tasks[k].trim() && tasks[k].length <= 16000)) throw Error();
     } catch { return finish(env, p, "ERROR: PLAN must return exactly two non-empty JSON strings: task_a and task_b. No retry was sent."); }

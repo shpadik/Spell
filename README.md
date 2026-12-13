@@ -6,7 +6,7 @@ A private, single-workspace prompt runner with Auto / Fast / Deep orchestration 
 
 - **Auto** (default): trimmed prompts under 120 characters use Fast; 120 or more use Deep. Short multi-part prompts still use Fast: this deliberately follows the explicit length rule, without another classifier job.
 - **Fast**: one `:FAST` job receives the prompt and session context.
-- **Deep**: `:PLAN` returns strict `{"task_a":"...","task_b":"..."}` JSON; independent `:A` and `:B` jobs launch in parallel with `Promise.all`; `:REVIEW` merges, verifies and polishes the drafts. Four webhook jobs across three stages.
+- **Deep**: `:PLAN` returns strict `{"task_a":"...","task_b":"..."}` JSON (a code fence or sentence around the object is tolerated); independent `:A` and `:B` jobs launch in parallel with `Promise.all`; `:REVIEW` merges, verifies and polishes the drafts. Four webhook jobs across three stages.
 
 `POST /run` returns 202 immediately; the page polls D1-backed progress. Malformed PLAN JSON, `ERROR:` stage results and webhook delivery failures terminate the pipeline with a clear error and no retry. Duplicate callbacks are acknowledged without overwriting results or dispatching another stage. D1 conditional updates claim each transition once, including concurrent A/B callbacks.
 
