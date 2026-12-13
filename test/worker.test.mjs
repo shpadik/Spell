@@ -133,9 +133,20 @@ test("simultaneous A/B and duplicate callbacks dispatch exactly one review", asy
   await Promise.all([cb(p.job_id + ":A", "A draft"), cb(p.job_id + ":B", "B draft"), cb(p.job_id + ":A", "bad rewrite"), cb(p.job_id + ":B", "bad rewrite")]);
   await drain();
   assert.equal(sent.filter(s => s.job_id.endsWith(":REVIEW")).length, 1);
-  assert.equal((await job(p)).result_a, "A draft"); assert.equal((await job(p)).result_b, "B draft");
+  // Authentication hashes resolve asynchronously: Promise array order does not
+  // determine which simultaneous callback reaches the conditional UPDATE first.
+  const drafts = await job(p);
+  assert.ok(["A draft", "bad rewrite"].includes(drafts.result_a));
+  assert.ok(["B draft", "bad rewrite"].includes(drafts.result_b));
+  await Promise.all([cb(p.job_id + ":A", "late A"), cb(p.job_id + ":B", "late B")]);
+  assert.equal((await job(p)).result_a, drafts.result_a);
+  assert.equal((await job(p)).result_b, drafts.result_b);
   await Promise.all([cb(p.job_id + ":REVIEW", "Final"), cb(p.job_id + ":REVIEW", "Bad")]);
-  assert.equal((await job(p)).result, "Final"); assert.equal((memory().match(/Outcome:/g) || []).length, 1);
+  const winner = (await job(p)).result;
+  assert.ok(["Final", "Bad"].includes(winner));
+  await cb(p.job_id + ":REVIEW", "late overwrite");
+  assert.equal((await job(p)).result, winner);
+  assert.equal((memory().match(/Outcome:/g) || []).length, 1);
 });
 test("simultaneous PLAN callbacks fire A and B only once", async () => {
   const p = await run("Two tasks", "deep");
