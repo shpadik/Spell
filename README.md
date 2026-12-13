@@ -44,6 +44,19 @@ The one validation request is **HEAD**, manual redirects, with an abort/deadline
 
 `addon_webhooks` auto-creates in existing D1, with ID, canonical full URL, measured latency in milliseconds and creation time. Full links never appear in API responses, application logs or page storage. A list shows only `host/…` (even the first path segment may be a token), measured latency and a Remove button. The multiline input accepts links separated by newlines, whitespace or commas and clears as soon as submitted. A link may be followed by its amount, for example `https://hooks.example.com/… 2,500`; an omitted amount is 0. Each saved link has an editable credit amount and Save button. Amounts are entered manually, never fetched from webhook targets. Existing tables are migrated with `ALTER TABLE ADD COLUMN credits INTEGER NOT NULL DEFAULT 0` only if the column is missing; old rows keep their links but start at 0 credits. Each link gets its own added/refused result with a masked host and reason. Checks run sequentially, one link and at most one HEAD subrequest per authenticated API request, staying below Workers Free’s 50-subrequest limit. No job is sent. HTTPS protects the browser-to-Worker request. Credits, total, meter and orb bubble animate together for 600 ms on each accepted add/removal; reduced-motion uses immediate updates. The existing 30-second visible-page poll refreshes both totals and saved links to pick up changes in another tab/session; no timer was added. A second-device sign-in during validation prevents the old session from saving.
 
+## Settings & Controls
+
+After PIN sign-in, **Settings** (top right, next to Lock) opens a drawer. Everything in it is stored in D1 and shown; with chat parked, the pipeline does not read these settings yet, and no job is sent anywhere. Defaults mirror today's pipeline.
+
+- **Execution & Speed:** default mode (Auto | Fast (1x) | Deep (Parallel Split), default Auto; also preselects the parked runner's mode), auto-mode threshold slider (20–1,000 characters, step 10, default 120), merge strategy (Zero-Credit Direct Merge, 0 extra jobs | AI Reviewer, +1 job; default AI Reviewer, today's `:REVIEW` stage) and job timeout (15s | 30s | 60s, default 15s).
+- **Elastic Shared Memory:** memory tier (Standard 2,000 | Boosted 32,000 | Auto-Boost on Deep mode; default Standard), a pinned Core Goal with a live `n / cap chars` meter, and an Auto-summarize switch (default off). The pinned objective is capped by the tier: 2,000 for Standard and Auto-Boost (so it stays anchored in Fast runs too), 32,000 for Boosted. The server refuses an over-cap save, including a tier downgrade that would leave the goal too long.
+- **Reliability & Failover:** automatic stage retry switch (default off) and up to five **standby backup slots** for your own external HTTPS endpoints. Backups use the add-on's URL rules (no `viktor.com` or subdomains, HTTPS only, no credentials, IP literals or local hostnames; redirects to Viktor refused) and the same single 900 ms HEAD check for latency. Recheck repeats that one HEAD. Status: **Ready** = first enabled slot whose last check answered (next in line), **Standby** = other enabled slots (or a failed last check), **Disabled** = switched off. Only masked `host/…` labels are returned. Backups are config only: no job is ever sent to them.
+- **Account & Security:** update the six-digit PIN (current PIN required; it goes through the same attempt counter and one-minute lockout as sign-in, and a wrong current PIN does not sign you out; the new PIN gets a fresh salt and the same PBKDF2 hash), active-session facts (signed in, expiry, one active session, failed attempts or lockout) and **Revoke All Sessions**, which clears the single active session hash and signs this device out too.
+
+The execution, memory and retry controls save together with **Save settings** (unsaved changes are flagged; closing asks before discarding). Backup, PIN and revoke actions apply immediately. No timer was added: the drawer loads when opened and after each action. Each request makes at most one HEAD subrequest and at most two PBKDF2 hashes (PIN change: verify + new hash, about 3 ms CPU), inside Workers Free limits.
+
+`router_settings` (one row, `id = 1`: `default_mode`, `auto_threshold`, `merge_strategy`, `job_timeout_s`, `memory_tier`, `pinned_objective`, `auto_summarize`, `stage_retry`, `updated_at`) and `router_backup_slots` (`slot` 1–5, unique canonical `url`, `enabled`, `latency_ms`, `check_ok`, `checked_at`, `created_at`) auto-create in D1. Until the first save, GET returns the defaults.
+
 ## Routes
 
 | Route | Auth | What it does |
@@ -58,6 +71,8 @@ The one validation request is **HEAD**, manual redirects, with an abort/deadline
 | `POST /webhooks` | session cookie + same-origin | `{url, credits?}` checks and stores one own-app webhook; returns masked metadata. |
 | `PATCH /webhooks/:id` | session cookie + same-origin | `{credits}` edits one link’s amount; no target request. |
 | `DELETE /webhooks/:id` | session cookie + same-origin | Removes one saved webhook and its local credit add-on. |
+| `GET /settings` | session cookie | Saved settings (or defaults), tier caps, masked backup slots with status/latency, active-session facts. No hashes, tokens or full links. |
+| `POST /settings` | session cookie + same-origin JSON | `{action, ...}`: `update` `{settings:{...}}` (partial, validated), `add_backup` `{url}` (one HEAD), `set_backup` `{slot, enabled}`, `check_backup` `{slot}` (one HEAD), `remove_backup` `{slot}`, `change_pin` `{current_pin, new_pin, confirm_pin}`, `revoke_sessions`. |
 | `POST /run` | paused | Retained `{prompt, session_id, mode?}` pipeline route. |
 | `GET /job/:pipeline_id` | paused | Retained pipeline status route. |
 | `POST /memory/clear` | paused | Retained scratchpad clearing route. |
@@ -67,7 +82,7 @@ Session IDs accept 1–100 letters, numbers, underscores and hyphens. Prompts ar
 
 ## Deployment
 
-Keep the existing D1 binding `DB`. Auth and credits tables auto-create. No Cloudflare Secret is needed with chat paused. `keep_vars: true` preserves existing dashboard variables; this change does not delete any dashboard settings.
+Keep the existing D1 binding `DB`. Auth, credits and settings tables auto-create. No Cloudflare Secret is needed with chat paused. `keep_vars: true` preserves existing dashboard variables; this change does not delete any dashboard settings.
 
 Main is auto-deployed by Cloudflare Workers Builds. Push only after tests pass. Do not deploy separately.
 

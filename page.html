@@ -209,6 +209,90 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 .gate .btn { width: 100%; }
 .gate .err { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: var(--bad); }
 
+/* Settings & Controls drawer: same glass, colours and 44px phone targets. */
+.head-actions { display: flex; align-items: center; gap: 16px; }
+.drawer { padding: 0; margin: 0 0 0 auto; border: 0; width: min(100%, 540px); max-width: 100%; height: 100%; max-height: 100%; background: transparent; color: var(--text); overflow: hidden; }
+.drawer::backdrop { background: rgba(4, 5, 10, 0.62); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.drawer-panel { height: 100%; display: flex; flex-direction: column; border-radius: var(--radius) 0 0 var(--radius); border-right: 0; background: linear-gradient(180deg, rgba(24, 26, 44, 0.94), rgba(10, 11, 20, 0.97)); }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(18px, env(safe-area-inset-top)) 20px 14px; border-bottom: 1px solid var(--edge-soft); }
+.drawer-head h2 { margin: 4px 0 0; font-size: 22px; letter-spacing: -0.02em; }
+.drawer-head .linkbtn { min-height: 44px; min-width: 52px; font-size: 14px; color: var(--muted); }
+.drawer-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--edge-soft); }
+.drawer-foot .btn { padding: 11px 22px; min-height: 44px; }
+.save-status { font-size: 13px; color: var(--muted); }
+.save-status[data-dirty="true"] { color: var(--cyan); }
+.save-status[data-error="true"] { color: var(--bad); }
+.notice { margin: 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--edge-soft); background: rgba(95, 227, 255, 0.07); font-size: 12px; line-height: 1.5; color: var(--muted); }
+.set-card { padding: 16px; border-radius: 20px; border: 1px solid var(--edge-soft); background: rgba(255, 255, 255, 0.035); }
+.set-card h3 { margin: 0 0 2px; font-size: 16px; letter-spacing: -0.01em; }
+.set-card > p { margin: 0 0 6px; font-size: 12px; color: var(--faint); line-height: 1.5; }
+.field { padding: 12px 0 2px; }
+.field + .field { border-top: 1px solid var(--edge-soft); margin-top: 10px; }
+.field-label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.field-label output, .field-label .count-note { font-weight: 600; font-size: 13px; color: var(--cyan); font-variant-numeric: tabular-nums; }
+.field-help { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+fieldset.field { border: 0; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; min-width: 0; }
+fieldset.field legend { padding: 0; width: 100%; }
+.set-card .modes { margin: 0; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.options label { position: relative; cursor: pointer; }
+.options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.options span { display: block; height: 100%; padding: 11px 12px; border-radius: 14px; border: 1px solid var(--edge-soft); background: rgba(0, 0, 0, 0.2); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.options small { display: block; margin-top: 3px; font-weight: 400; font-size: 12px; color: var(--muted); }
+.options input:checked + span { border-color: rgba(95, 227, 255, 0.65); background: rgba(95, 227, 255, 0.09); box-shadow: inset 0 0 0 1px rgba(95, 227, 255, 0.35); }
+.options input:focus-visible + span { outline: 2px solid var(--cyan); outline-offset: 2px; }
+input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); background: transparent; }
+.range-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; min-height: 44px; }
+.toggle b { display: block; font-size: 13px; }
+.toggle small { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch { position: relative; flex-shrink: 0; width: 46px; height: 28px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); border: 1px solid var(--edge); transition: background 0.2s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); transition: transform 0.2s; }
+.toggle input:checked + .switch { background: linear-gradient(100deg, var(--cyan), var(--violet)); }
+.toggle input:checked + .switch::after { transform: translateX(18px); }
+.toggle input:focus-visible + .switch { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.set-card textarea { min-height: 110px; font-size: 15px; }
+.set-card textarea[aria-invalid="true"] { border-color: var(--bad); }
+.char-meter { margin-top: 8px; }
+.char-meter .meter { margin-top: 6px; height: 4px; }
+.char-meter[data-over="true"] .count-note, .char-meter[data-over="true"] + .field-help { color: var(--bad); }
+.char-meter[data-over="true"] .meter i { background: var(--bad); }
+.set-input { width: 100%; min-width: 0; padding: 12px; min-height: 46px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(0, 0, 0, 0.28); color: var(--text); font: inherit; font-size: 16px; outline: none; }
+.inline-form { display: flex; gap: 8px; margin-top: 10px; }
+.inline-form .set-input { flex: 1; width: 0; }
+.btn.small { padding: 10px 16px; min-height: 46px; font-size: 14px; flex-shrink: 0; }
+.slots { list-style: none; margin: 0; padding: 0; }
+.slots li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--edge-soft); font-size: 13px; }
+.slots li:first-child { border-top: 0; }
+.slot-no { width: 22px; height: 22px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--edge); }
+.slot-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.slot-main small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.slots li[data-empty="true"] .slot-main { color: var(--faint); }
+.pill { flex-shrink: 0; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; border: 1px solid var(--edge); color: var(--muted); }
+.pill[data-status="ready"] { color: #7dffb5; border-color: rgba(125, 255, 181, 0.45); background: rgba(125, 255, 181, 0.08); }
+.pill[data-status="standby"] { color: var(--cyan); border-color: rgba(95, 227, 255, 0.4); background: rgba(95, 227, 255, 0.07); }
+.slot-actions { display: flex; gap: 2px; width: 100%; padding-left: 32px; }
+.slot-actions .linkbtn { min-height: 40px; padding: 4px 10px 4px 0; margin-right: 6px; color: var(--muted); font-size: 13px; }
+.slot-actions .linkbtn:disabled { opacity: 0.5; cursor: wait; }
+.pin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pin-grid label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.pin-grid .set-input { text-align: center; letter-spacing: 0.18em; padding: 12px 6px; }
+.set-card .btn.wide { width: 100%; margin-top: 10px; min-height: 46px; }
+.session-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.session-facts dt { color: var(--muted); }
+.session-facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.btn.danger { width: 100%; margin-top: 12px; color: var(--bad); background: rgba(255, 141, 141, 0.08); border: 1px solid rgba(255, 141, 141, 0.45); box-shadow: none; }
+.set-message { min-height: 18px; margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--cyan); overflow-wrap: anywhere; }
+.set-message[data-error="true"] { color: var(--bad); }
+@media (max-width: 540px) {
+  .drawer { width: 100%; }
+  .drawer-panel { border-radius: 0; border: 0; }
+  .pin-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
+
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -224,7 +308,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   <header class="glass credits">
     <div class="row">
       <span class="label">Workspace Credits</span>
-      <button class="linkbtn" id="lock" type="button">Lock</button>
+      <span class="head-actions"><button class="linkbtn" id="openSettings" type="button" aria-haspopup="dialog">Settings</button><button class="linkbtn" id="lock" type="button">Lock</button></span>
     </div>
     <div class="count" aria-live="polite">
       <b id="remaining">0</b><span id="total">/ 0</span>
@@ -284,6 +368,129 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     <p class="body" id="body">Your answer will appear here.</p>
   </section>
 </main>
+
+<dialog class="drawer" id="settingsDialog" aria-labelledby="settingsTitle">
+  <div class="glass drawer-panel">
+    <header class="drawer-head">
+      <div><span class="label">Controls</span><h2 id="settingsTitle">Settings</h2></div>
+      <button class="linkbtn" id="closeSettings" type="button">Close</button>
+    </header>
+    <div class="drawer-scroll" id="settingsScroll">
+      <p class="notice" id="settingsNotice">Chat is paused. These settings are saved now and take effect when chat returns. No jobs are sent.</p>
+
+      <section class="set-card" aria-labelledby="execTitle">
+        <h3 id="execTitle">Execution &amp; Speed</h3>
+        <p>How a prompt is routed and merged.</p>
+        <fieldset class="field">
+          <legend class="field-label">Default mode</legend>
+          <div class="modes">
+            <label><input type="radio" name="default_mode" value="auto" data-setting checked><span>Auto</span></label>
+            <label><input type="radio" name="default_mode" value="fast" data-setting><span>Fast (1x)</span></label>
+            <label><input type="radio" name="default_mode" value="deep" data-setting><span>Deep (Parallel Split)</span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label class="field-label" for="autoThreshold">Auto-mode threshold <output id="thresholdValue" for="autoThreshold">120 chars</output></label>
+          <input type="range" id="autoThreshold" min="20" max="1000" step="10" value="120" data-setting aria-describedby="thresholdHelp">
+          <div class="range-ends" aria-hidden="true"><span>20</span><span>1,000 chars</span></div>
+          <p class="field-help" id="thresholdHelp">Under 120 chars → Fast · 120 or more → Deep</p>
+        </div>
+        <fieldset class="field">
+          <legend class="field-label">Merge strategy</legend>
+          <div class="options">
+            <label><input type="radio" name="merge_strategy" value="direct" data-setting><span>Zero-Credit Direct Merge<small>0 extra jobs · drafts joined as-is</small></span></label>
+            <label><input type="radio" name="merge_strategy" value="reviewer" data-setting checked><span>AI Reviewer<small>+1 job · merges, verifies, polishes</small></span></label>
+          </div>
+        </fieldset>
+        <fieldset class="field">
+          <legend class="field-label">Job timeout</legend>
+          <div class="modes">
+            <label><input type="radio" name="job_timeout_s" value="15" data-setting checked><span>15s</span></label>
+            <label><input type="radio" name="job_timeout_s" value="30" data-setting><span>30s</span></label>
+            <label><input type="radio" name="job_timeout_s" value="60" data-setting><span>60s</span></label>
+          </div>
+          <p class="field-help">A pending stage is marked timed out after this long.</p>
+        </fieldset>
+      </section>
+
+      <section class="set-card" aria-labelledby="memoryTitle">
+        <h3 id="memoryTitle">Elastic Shared Memory</h3>
+        <p>What each run remembers from earlier runs.</p>
+        <fieldset class="field">
+          <legend class="field-label">Memory tier</legend>
+          <div class="options">
+            <label><input type="radio" name="memory_tier" value="standard" data-setting checked><span>Standard<small>2,000 chars</small></span></label>
+            <label><input type="radio" name="memory_tier" value="boosted" data-setting><span>Boosted<small>32,000 chars</small></span></label>
+            <label><input type="radio" name="memory_tier" value="auto_boost" data-setting><span>Auto-Boost<small>32,000 on Deep mode</small></span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label class="field-label" for="pinnedObjective">Pinned objective · Core Goal</label>
+          <textarea id="pinnedObjective" rows="4" data-setting spellcheck="true" placeholder="The goal every run should keep in view…" aria-describedby="objectiveCount objectiveHint"></textarea>
+          <div class="char-meter" id="objectiveMeter" data-over="false">
+            <div class="field-label"><span class="hint">Anchored at the top of session memory</span><span class="count-note" id="objectiveCount" aria-live="polite">0 / 2,000 chars</span></div>
+            <div class="meter" aria-hidden="true"><i id="objectiveFill"></i></div>
+          </div>
+          <p class="field-help" id="objectiveHint">Stays at the top of shared memory across runs.</p>
+        </div>
+        <div class="field">
+          <label class="toggle"><span><b>Auto-summarize</b><small>Roll older memory into a compressed summary as it nears the cap.</small></span><input type="checkbox" role="switch" id="autoSummarize" data-setting><span class="switch" aria-hidden="true"></span></label>
+        </div>
+      </section>
+
+      <section class="set-card" aria-labelledby="reliabilityTitle">
+        <h3 id="reliabilityTitle">Reliability &amp; Failover</h3>
+        <p>What happens when a stage fails.</p>
+        <div class="field">
+          <label class="toggle"><span><b>Automatic stage retry</b><small>Retry a failed stage once before marking the pipeline failed.</small></span><input type="checkbox" role="switch" id="stageRetry" data-setting><span class="switch" aria-hidden="true"></span></label>
+        </div>
+        <div class="field">
+          <div class="field-label"><span>Standby backups</span><span class="count-note" id="backupCount">0 of 5 slots used</span></div>
+          <p class="field-help" id="backupHelp">Your own HTTPS endpoints only · Viktor links are blocked · one quick reachability check, no jobs sent. Ready = next in line · Standby = waiting · Disabled = off.</p>
+          <ul class="slots" id="backupList" aria-label="Backup slots"></ul>
+          <form class="inline-form" id="backupForm" autocomplete="off">
+            <label class="sr" for="backupUrl">Backup endpoint URL</label>
+            <input class="set-input" id="backupUrl" type="url" inputmode="url" placeholder="https://backup.example.com/…" spellcheck="false" required aria-describedby="backupHelp">
+            <button class="btn small" id="addBackup" type="submit">Check &amp; add</button>
+          </form>
+          <p class="set-message" id="backupMessage" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="set-card" aria-labelledby="securityTitle">
+        <h3 id="securityTitle">Account &amp; Security</h3>
+        <p>Applied immediately.</p>
+        <form class="field" id="pinForm" autocomplete="off">
+          <div class="field-label">Update 6-digit PIN</div>
+          <div class="pin-grid">
+            <div><label for="currentPin">Current PIN</label><input class="set-input" id="currentPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="current-password" required></div>
+            <div><label for="newPin">New PIN</label><input class="set-input" id="newPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="new-password" required></div>
+            <div><label for="confirmNewPin">Confirm new</label><input class="set-input" id="confirmNewPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="new-password" required></div>
+          </div>
+          <button class="btn wide" id="changePin" type="submit">Update PIN</button>
+          <p class="set-message" id="pinMessage" role="status" aria-live="polite"></p>
+        </form>
+        <div class="field">
+          <div class="field-label">Active session</div>
+          <dl class="session-facts" id="sessionInfo">
+            <dt>This device</dt><dd id="sessionDevice">Signed in</dd>
+            <dt>Signed in</dt><dd id="sessionStarted">—</dd>
+            <dt>Expires</dt><dd id="sessionExpires">—</dd>
+            <dt>Active sessions</dt><dd id="sessionCount">—</dd>
+            <dt>Failed PIN attempts</dt><dd id="sessionAttempts">—</dd>
+          </dl>
+          <button class="btn danger" id="revokeAll" type="button">Revoke All Sessions</button>
+          <p class="field-help">Signs out every device, including this one. Sign in again with your PIN.</p>
+          <p class="set-message" id="sessionMessage" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </div>
+    <footer class="drawer-foot">
+      <span class="save-status" id="settingsStatus" role="status" aria-live="polite">All changes saved</span>
+      <button class="btn" id="saveSettings" type="button" disabled>Save settings</button>
+    </footer>
+  </div>
+</dialog>
 
 <div class="gate" id="gate">
   <form class="glass" id="gateForm" autocomplete="off">
@@ -361,6 +568,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     $("meterFill").style.transform = "scaleX(0)";
     $("addonRate").textContent = "";
     webhookMessage("");
+    resetSettings();
     gate.hidden = false;
     gateErr.textContent = message || "";
     pinInput.value = "";
@@ -618,6 +826,204 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   promptEl.addEventListener("keydown", function (e) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("runner").requestSubmit(); }
   });
+
+  // ---- Settings & Controls ---------------------------------------------
+  // Stored in D1 and shown here; the parked pipeline does not read them yet.
+  var settingsCaps = { standard: 2000, boosted: 32000, auto_boost: 2000 };
+  var settingsDirty = false, settingsRequest = 0, settingsVersion = 0;
+  var settingsDialog = $("settingsDialog");
+  function settingRadios(name) { return document.querySelectorAll('#settingsDialog input[name="' + name + '"]'); }
+  function radioValue(name) {
+    var found = null;
+    settingRadios(name).forEach(function (el) { if (el.checked) found = el.value; });
+    return found;
+  }
+  function setRadio(name, value) { settingRadios(name).forEach(function (el) { el.checked = el.value === String(value); }); }
+  function setMessage(id, text, error) { $(id).textContent = text; $(id).dataset.error = String(!!error); }
+  function thresholdLabel() {
+    var v = fmt(Number($("autoThreshold").value));
+    $("thresholdValue").textContent = v + " chars";
+    $("thresholdHelp").textContent = "Under " + v + " chars → Fast · " + v + " or more → Deep";
+  }
+  function objectiveMeter() {
+    var tier = radioValue("memory_tier"), cap = settingsCaps[tier] || 2000, n = $("pinnedObjective").value.length, over = n > cap;
+    $("objectiveCount").textContent = fmt(n) + " / " + fmt(cap) + " chars";
+    $("objectiveFill").style.transform = "scaleX(" + Math.min(1, n / cap) + ")";
+    $("objectiveMeter").dataset.over = String(over);
+    $("pinnedObjective").setAttribute("aria-invalid", String(over));
+    $("objectiveHint").textContent = over
+      ? "Over this tier’s " + fmt(cap) + "-character cap. Shorten it or choose Boosted."
+      : tier === "auto_boost" ? "Auto-Boost keeps the goal within 2,000 chars so it stays anchored in Fast runs too."
+      : "Stays at the top of shared memory across runs.";
+    return !over;
+  }
+  function markDirty(dirty) {
+    settingsDirty = dirty;
+    var fits = objectiveMeter();
+    $("settingsStatus").textContent = !fits ? "Pinned objective is too long" : dirty ? "Unsaved changes" : "All changes saved";
+    $("settingsStatus").dataset.dirty = String(dirty);
+    $("settingsStatus").dataset.error = String(!fits);
+    $("saveSettings").disabled = !dirty || !fits;
+  }
+  function collectSettings() {
+    return { default_mode: radioValue("default_mode"), auto_threshold: Number($("autoThreshold").value),
+      merge_strategy: radioValue("merge_strategy"), job_timeout_s: Number(radioValue("job_timeout_s")),
+      memory_tier: radioValue("memory_tier"), pinned_objective: $("pinnedObjective").value,
+      auto_summarize: $("autoSummarize").checked, stage_retry: $("stageRetry").checked };
+  }
+  function applySettings(s) {
+    ["default_mode", "merge_strategy", "job_timeout_s", "memory_tier"].forEach(function (key) { setRadio(key, s[key]); });
+    $("autoThreshold").value = String(s.auto_threshold);
+    $("pinnedObjective").value = s.pinned_objective;
+    $("autoSummarize").checked = s.auto_summarize;
+    $("stageRetry").checked = s.stage_retry;
+    thresholdLabel(); markDirty(false);
+    // The runner (hidden while chat is paused) starts on the saved default mode.
+    if (!busy) document.querySelectorAll('#runner input[name="mode"]').forEach(function (el) { el.checked = el.value === s.default_mode; });
+  }
+  function settingsPost(body) {
+    return api("/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+  function slotAction(button, body, done) {
+    button.disabled = true;
+    var version = settingsVersion;
+    return settingsPost(body).then(function () { if (version === settingsVersion) setMessage("backupMessage", done); })
+      .catch(function (err) { if (version === settingsVersion) setMessage("backupMessage", err.message, true); })
+      .then(function () { button.disabled = false; return loadSettings(); });
+  }
+  var STATUS = { ready: "Ready", standby: "Standby", disabled: "Disabled" };
+  function renderBackups(list, limit) {
+    $("backupList").replaceChildren();
+    var bySlot = {};
+    list.forEach(function (hook) { bySlot[hook.slot] = hook; });
+    for (var slot = 1; slot <= limit; slot++) (function (slot, hook) {
+      var li = document.createElement("li"), no = document.createElement("span"), main = document.createElement("span");
+      no.className = "slot-no"; no.textContent = String(slot); main.className = "slot-main";
+      li.dataset.empty = String(!hook);
+      if (!hook) { main.textContent = "Empty slot"; li.append(no, main); $("backupList").appendChild(li); return; }
+      var detail = document.createElement("small"), pill = document.createElement("span"), actions = document.createElement("span");
+      main.textContent = hook.label; // Masked host only; never a full link.
+      detail.textContent = hook.last_check === "failed" ? "Last check failed" : hook.latency_ms + " ms latency";
+      main.appendChild(detail);
+      pill.className = "pill"; pill.dataset.status = hook.status; pill.textContent = STATUS[hook.status] || hook.status;
+      actions.className = "slot-actions";
+      [[hook.enabled ? "Disable" : "Enable", { action: "set_backup", slot: slot, enabled: !hook.enabled }, hook.enabled ? "Slot " + slot + " disabled." : "Slot " + slot + " enabled."],
+       ["Recheck", { action: "check_backup", slot: slot }, "Slot " + slot + " answered. Latency updated."],
+       ["Remove", { action: "remove_backup", slot: slot }, "Slot " + slot + " removed."]].forEach(function (item) {
+        var button = document.createElement("button");
+        button.type = "button"; button.className = "linkbtn"; button.textContent = item[0];
+        button.setAttribute("aria-label", item[0] + " backup slot " + slot + " (" + hook.label + ")");
+        button.addEventListener("click", function () { slotAction(button, item[1], item[2]); });
+        actions.appendChild(button);
+      });
+      li.append(no, main, pill, actions); $("backupList").appendChild(li);
+    })(slot, bySlot[slot]);
+    $("backupCount").textContent = list.length + " of " + limit + " slots used";
+    $("addBackup").disabled = $("backupUrl").disabled = list.length >= limit;
+    $("backupUrl").placeholder = list.length >= limit ? "All " + limit + " slots in use" : "https://backup.example.com/…";
+  }
+  function when(ms) { return ms ? new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"; }
+  function renderSession(info) {
+    $("sessionStarted").textContent = when(info.started_at);
+    $("sessionExpires").textContent = when(info.expires_at);
+    $("sessionCount").textContent = info.active_sessions + (info.active_sessions === 1 ? " (this device)" : "");
+    $("sessionAttempts").textContent = info.locked_until ? "Locked until " + when(info.locked_until) : info.failed_attempts + " of 5";
+  }
+  function loadSettings() {
+    var request = ++settingsRequest;
+    return api("/settings").then(function (data) {
+      if (!authenticated || request !== settingsRequest) return;
+      settingsCaps = data.pinned_caps;
+      if (!settingsDirty) applySettings(data.settings); else objectiveMeter();
+      renderBackups(data.backups, data.backup_limit);
+      renderSession(data.session);
+    });
+  }
+  function resetSettings() {
+    settingsVersion++; settingsRequest++; settingsDirty = false;
+    if (settingsDialog.open) settingsDialog.close();
+    $("backupList").replaceChildren(); $("backupUrl").value = "";
+    ["currentPin", "newPin", "confirmNewPin"].forEach(function (id) { $(id).value = ""; });
+    ["backupMessage", "pinMessage", "sessionMessage"].forEach(function (id) { setMessage(id, ""); });
+  }
+  function closeSettings() {
+    if (settingsDirty && !window.confirm("Discard unsaved settings changes?")) return false;
+    if (settingsDirty) markDirty(false);
+    settingsDialog.close(); $("openSettings").focus();
+    return true;
+  }
+  $("openSettings").addEventListener("click", function () {
+    if (!authenticated) return;
+    settingsDialog.showModal();
+    loadSettings().catch(function (err) { $("settingsStatus").textContent = err.message; $("settingsStatus").dataset.error = "true"; });
+  });
+  $("closeSettings").addEventListener("click", closeSettings);
+  settingsDialog.addEventListener("cancel", function (event) { event.preventDefault(); closeSettings(); });
+  settingsDialog.addEventListener("input", function (event) {
+    if (!event.target.hasAttribute("data-setting")) return;
+    if (event.target.id === "autoThreshold") thresholdLabel();
+    markDirty(true);
+  });
+  settingsDialog.addEventListener("change", function (event) { if (event.target.hasAttribute("data-setting")) markDirty(true); });
+  $("saveSettings").addEventListener("click", function () {
+    if (!settingsDirty || !objectiveMeter()) return;
+    $("saveSettings").disabled = true;
+    $("settingsStatus").textContent = "Saving…";
+    var version = settingsVersion;
+    settingsPost({ action: "update", settings: collectSettings() }).then(function (data) {
+      if (version !== settingsVersion) return;
+      applySettings(data.settings);
+      $("settingsStatus").textContent = "Saved";
+    }).catch(function (err) {
+      if (version !== settingsVersion) return;
+      $("settingsStatus").textContent = err.message; $("settingsStatus").dataset.error = "true";
+      $("saveSettings").disabled = false;
+    });
+  });
+  $("backupForm").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var url = $("backupUrl").value.trim();
+    if (!url || $("addBackup").disabled) return;
+    $("backupUrl").value = ""; // The full link is not kept in the page.
+    $("addBackup").disabled = true; $("addBackup").textContent = "Checking…";
+    var version = settingsVersion;
+    settingsPost({ action: "add_backup", url: url }).then(function (hook) {
+      if (version === settingsVersion) setMessage("backupMessage", "Added to slot " + hook.slot + " · " + hook.label + " · " + hook.latency_ms + " ms");
+    }).catch(function (err) {
+      if (version === settingsVersion) setMessage("backupMessage", "Refused: " + err.message, true);
+    }).then(function () {
+      url = "";
+      $("addBackup").disabled = false; $("addBackup").textContent = "Check & add";
+      return loadSettings();
+    }).catch(function () {});
+  });
+  $("pinForm").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var body = { action: "change_pin", current_pin: $("currentPin").value, new_pin: $("newPin").value, confirm_pin: $("confirmNewPin").value };
+    if (![body.current_pin, body.new_pin, body.confirm_pin].every(function (v) { return /^\d{6}$/.test(v); }))
+      return setMessage("pinMessage", "Enter six digits in each PIN field.", true);
+    if (body.new_pin !== body.confirm_pin) return setMessage("pinMessage", "The two new PIN entries do not match.", true);
+    $("changePin").disabled = true;
+    var version = settingsVersion;
+    settingsPost(body).then(function () {
+      if (version !== settingsVersion) return;
+      ["currentPin", "newPin", "confirmNewPin"].forEach(function (id) { $(id).value = ""; });
+      setMessage("pinMessage", "PIN updated. Use the new PIN next time you sign in.");
+    }).catch(function (err) {
+      if (version !== settingsVersion) return;
+      $("currentPin").value = "";
+      setMessage("pinMessage", err.message, true);
+    }).then(function () { $("changePin").disabled = false; body = null; return loadSettings(); }).catch(function () {});
+  });
+  $("revokeAll").addEventListener("click", function () {
+    if (!window.confirm("Revoke all sessions? Every device is signed out, including this one.")) return;
+    $("revokeAll").disabled = true;
+    settingsPost({ action: "revoke_sessions" }).then(function () {
+      lock("All sessions were revoked. Sign in again with your PIN.");
+    }).catch(function (err) { setMessage("sessionMessage", err.message, true); })
+      .then(function () { $("revokeAll").disabled = false; });
+  });
+  // ---- end Settings & Controls ------------------------------------------
 
   $("gateForm").addEventListener("submit", function (e) {
     e.preventDefault();

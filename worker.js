@@ -34,6 +34,21 @@ async function authSchema(env) {
     failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0)`).run();
 }
 const authRow = (env) => env.DB.prepare("SELECT * FROM router_auth WHERE id = 1").first();
+// Every PIN check (login or PIN change) shares one attempt counter and the one-minute lockout.
+// Returns "ok", "wrong", or a 429 response while locked.
+async function checkPin(env, row, pin) {
+  const now = Date.now();
+  // Reserve an attempt before hashing, atomically, so parallel guesses cannot bypass the limit.
+  const attempt = await stmt(env, `UPDATE router_auth SET
+    failed_attempts = CASE WHEN locked_until > 0 THEN 1 ELSE failed_attempts + 1 END,
+    locked_until = CASE WHEN locked_until = 0 AND failed_attempts >= 4 THEN ? ELSE 0 END
+    WHERE id = 1 AND locked_until <= ?`, now + 60000, now).run();
+  if (!attempt.meta?.changes) {
+    const response = json({ error: "Too many attempts. Wait one minute, then try again." }, 429);
+    response.headers.set("Retry-After", "60"); return response;
+  }
+  return await safeEqual(await pinHash(pin, row.salt), row.pin_hash) ? "ok" : "wrong";
+}
 async function signedIn(request, row) {
   const token = sessionToken(request);
   return !!(row?.session_hash && row.expires_at > Date.now() && /^[a-f0-9]{64}$/.test(token) &&
@@ -77,18 +92,9 @@ async function auth(request, env, url) {
     if (!result.meta?.changes) return json({ error: "A PIN was just set. Sign in with the existing PIN.", configured: true }, 409);
   } else {
     if (!row) return json({ error: "No PIN is set yet. Set your PIN first.", configured: false }, 409);
-    const now = Date.now();
-    // Reserve an attempt before hashing, atomically, so parallel guesses cannot bypass the limit.
-    const attempt = await stmt(env, `UPDATE router_auth SET
-      failed_attempts = CASE WHEN locked_until > 0 THEN 1 ELSE failed_attempts + 1 END,
-      locked_until = CASE WHEN locked_until = 0 AND failed_attempts >= 4 THEN ? ELSE 0 END
-      WHERE id = 1 AND locked_until <= ?`, now + 60000, now).run();
-    if (!attempt.meta?.changes) {
-      const response = json({ error: "Too many attempts. Wait one minute, then try again." }, 429);
-      response.headers.set("Retry-After", "60"); return response;
-    }
-    if (!await safeEqual(await pinHash(data.pin, row.salt), row.pin_hash))
-      return json({ error: "That PIN was not accepted." }, 401);
+    const check = await checkPin(env, row, data.pin);
+    if (check instanceof Response) return check;
+    if (check !== "ok") return json({ error: "That PIN was not accepted." }, 401);
     // The single session hash is replaced on every successful login.
     await stmt(env, `UPDATE router_auth SET session_hash = ?, expires_at = ?,
       failed_attempts = 0, locked_until = 0 WHERE id = 1`, sessionHash, expires).run();
@@ -222,6 +228,175 @@ async function webhooks(request, env, url) {
   if (!result.meta?.changes) return json({ error: "That webhook is already saved." }, 409);
   return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency, credits: amount }, 201);
 }
+// Settings & Controls: stored and shown only. The parked pipeline does not read them yet.
+const SETTINGS_DEFAULTS = Object.freeze({
+  default_mode: "auto", auto_threshold: 120, merge_strategy: "reviewer", job_timeout_s: 15,
+  memory_tier: "standard", pinned_objective: "", auto_summarize: false, stage_retry: false,
+});
+// The pinned Core Goal must fit every run of its tier: Auto-Boost keeps it at the 2,000-char Fast size.
+const PINNED_CAPS = Object.freeze({ standard: 2000, boosted: 32000, auto_boost: 2000 });
+const THRESHOLD = Object.freeze({ min: 20, max: 1000 });
+const BACKUP_SLOTS = 5;
+const SETTING_RULES = {
+  default_mode: v => ["auto", "fast", "deep"].includes(v) || "Default mode must be auto, fast or deep.",
+  auto_threshold: v => Number.isInteger(v) && v >= THRESHOLD.min && v <= THRESHOLD.max ||
+    `The auto-mode threshold must be a whole number from ${THRESHOLD.min} to ${THRESHOLD.max}.`,
+  merge_strategy: v => ["direct", "reviewer"].includes(v) || "Merge strategy must be direct or reviewer.",
+  job_timeout_s: v => [15, 30, 60].includes(v) || "Job timeout must be 15, 30 or 60 seconds.",
+  memory_tier: v => Object.hasOwn(PINNED_CAPS, v) || "Memory tier must be standard, boosted or auto_boost.",
+  pinned_objective: v => typeof v === "string" || "The pinned objective must be text.",
+  auto_summarize: v => typeof v === "boolean" || "Auto-summarize must be on or off.",
+  stage_retry: v => typeof v === "boolean" || "Stage retry must be on or off.",
+};
+async function settingsSchema(env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_settings (
+      id INTEGER PRIMARY KEY CHECK(id = 1), default_mode TEXT NOT NULL DEFAULT 'auto',
+      auto_threshold INTEGER NOT NULL DEFAULT 120, merge_strategy TEXT NOT NULL DEFAULT 'reviewer',
+      job_timeout_s INTEGER NOT NULL DEFAULT 15, memory_tier TEXT NOT NULL DEFAULT 'standard',
+      pinned_objective TEXT NOT NULL DEFAULT '', auto_summarize INTEGER NOT NULL DEFAULT 0,
+      stage_retry INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)`),
+    // Standby backups are config only: no job is ever sent to them.
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_backup_slots (
+      slot INTEGER PRIMARY KEY CHECK(slot BETWEEN 1 AND 5), url TEXT NOT NULL UNIQUE,
+      enabled INTEGER NOT NULL DEFAULT 1, latency_ms INTEGER, check_ok INTEGER NOT NULL DEFAULT 1,
+      checked_at INTEGER NOT NULL, created_at INTEGER NOT NULL)`),
+  ]);
+}
+async function currentSettings(env) {
+  const row = await env.DB.prepare("SELECT * FROM router_settings WHERE id = 1").first();
+  if (!row) return { ...SETTINGS_DEFAULTS, updated_at: 0 };
+  const out = { updated_at: row.updated_at };
+  for (const key of Object.keys(SETTINGS_DEFAULTS))
+    out[key] = typeof SETTINGS_DEFAULTS[key] === "boolean" ? !!row[key] : row[key];
+  return out;
+}
+async function backupList(env) {
+  const rows = (await env.DB.prepare("SELECT slot, url, enabled, latency_ms, check_ok, checked_at FROM router_backup_slots ORDER BY slot").all()).results;
+  let readyTaken = false;
+  // Ready = first enabled, reachable slot (next in line); Standby = other enabled slots; Disabled = off.
+  return rows.map(row => {
+    const status = !row.enabled ? "disabled" : (!readyTaken && row.check_ok ? "ready" : "standby");
+    if (status === "ready") readyTaken = true;
+    return { slot: row.slot, label: maskedWebhook(row.url), enabled: !!row.enabled, status,
+      latency_ms: row.latency_ms, last_check: row.check_ok ? "ok" : "failed", checked_at: row.checked_at };
+  });
+}
+const backupSlot = (value) => Number.isInteger(value) && value >= 1 && value <= BACKUP_SLOTS;
+async function settings(request, env, url) {
+  await settingsSchema(env);
+  const row = await authRow(env);
+  if (request.method === "GET") {
+    return json({
+      settings: await currentSettings(env), defaults: SETTINGS_DEFAULTS, pinned_caps: PINNED_CAPS,
+      threshold: THRESHOLD, backups: await backupList(env), backup_limit: BACKUP_SLOTS, chat_enabled: CHAT_ENABLED,
+      session: { this_device: true, active_sessions: row?.session_hash ? 1 : 0,
+        started_at: row.expires_at - SESSION_SECONDS * 1000, expires_at: row.expires_at,
+        failed_attempts: row.failed_attempts, locked_until: row.locked_until > Date.now() ? row.locked_until : 0 },
+    });
+  }
+  if (!request.headers.get("Content-Type")?.startsWith("application/json"))
+    return json({ error: "Send settings as JSON." }, 400);
+  // A 32,000-char objective fits easily; bound the body before parsing.
+  const raw = await request.text();
+  if (raw.length > 200000) return json({ error: "That request is too large." }, 413);
+  let data;
+  try { data = JSON.parse(raw); } catch { return json({ error: "Body must be JSON" }, 400); }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "Body must be a JSON object" }, 400);
+  const action = data.action ?? "update";
+  if (action === "update") {
+    const changes = data.settings;
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) return json({ error: "Send a settings object." }, 400);
+    const next = await currentSettings(env);
+    for (const [key, value] of Object.entries(changes)) {
+      if (!Object.hasOwn(SETTING_RULES, key)) return json({ error: `Unknown setting: ${String(key).slice(0, 40)}` }, 400);
+      const valid = SETTING_RULES[key](value);
+      if (valid !== true) return json({ error: valid }, 400);
+      next[key] = value;
+    }
+    const cap = PINNED_CAPS[next.memory_tier];
+    if (next.pinned_objective.length > cap)
+      return json({ error: `The pinned objective is ${next.pinned_objective.length.toLocaleString("en-US")} characters; this memory tier allows ${cap.toLocaleString("en-US")}.` }, 400);
+    next.updated_at = Date.now();
+    await stmt(env, `INSERT INTO router_settings (id, default_mode, auto_threshold, merge_strategy, job_timeout_s,
+      memory_tier, pinned_objective, auto_summarize, stage_retry, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET default_mode = excluded.default_mode, auto_threshold = excluded.auto_threshold,
+      merge_strategy = excluded.merge_strategy, job_timeout_s = excluded.job_timeout_s, memory_tier = excluded.memory_tier,
+      pinned_objective = excluded.pinned_objective, auto_summarize = excluded.auto_summarize,
+      stage_retry = excluded.stage_retry, updated_at = excluded.updated_at`,
+      next.default_mode, next.auto_threshold, next.merge_strategy, next.job_timeout_s, next.memory_tier,
+      next.pinned_objective, next.auto_summarize ? 1 : 0, next.stage_retry ? 1 : 0, next.updated_at).run();
+    return json({ ok: true, settings: next });
+  }
+  if (action === "add_backup") {
+    let target;
+    try { target = webhookURL(data.url); } catch (error) { return json({ error: error.message }, 400); }
+    if (await stmt(env, "SELECT slot FROM router_backup_slots WHERE url = ?", target.href).first())
+      return json({ error: "That endpoint is already a backup slot." }, 409);
+    const used = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM router_backup_slots").first()).n);
+    if (used >= BACKUP_SLOTS) return json({ error: `All ${BACKUP_SLOTS} backup slots are in use. Remove one first.` }, 409);
+    let latency;
+    try { latency = await checkWebhook(target); } catch (error) { return json({ error: error.message }, 422); }
+    // A second device may have signed in during the check.
+    if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again." }, 401);
+    const now = Date.now();
+    // Take the lowest free slot in one statement, so simultaneous adds cannot share or exceed slots.
+    const result = await stmt(env, `INSERT OR IGNORE INTO router_backup_slots (slot, url, enabled, latency_ms, check_ok, checked_at, created_at)
+      SELECT s, ?, 1, ?, 1, ?, ? FROM (SELECT 1 AS s UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)
+      WHERE s NOT IN (SELECT slot FROM router_backup_slots) ORDER BY s LIMIT 1`, target.href, latency, now, now).run();
+    if (!result.meta?.changes) {
+      const duplicate = await stmt(env, "SELECT slot FROM router_backup_slots WHERE url = ?", target.href).first();
+      return json({ error: duplicate ? "That endpoint is already a backup slot." : `All ${BACKUP_SLOTS} backup slots are in use. Remove one first.` }, 409);
+    }
+    const saved = await stmt(env, "SELECT slot FROM router_backup_slots WHERE url = ?", target.href).first();
+    return json({ ok: true, slot: saved.slot, label: maskedWebhook(target.href), latency_ms: latency }, 201);
+  }
+  if (["set_backup", "check_backup", "remove_backup"].includes(action)) {
+    if (!backupSlot(data.slot)) return json({ error: `Choose a backup slot from 1 to ${BACKUP_SLOTS}.` }, 400);
+    const slot = await stmt(env, "SELECT * FROM router_backup_slots WHERE slot = ?", data.slot).first();
+    if (!slot) return json({ error: "That backup slot is empty." }, 404);
+    if (action === "remove_backup") {
+      await stmt(env, "DELETE FROM router_backup_slots WHERE slot = ? AND url = ?", data.slot, slot.url).run();
+      return json({ ok: true });
+    }
+    if (action === "set_backup") {
+      if (typeof data.enabled !== "boolean") return json({ error: "Send enabled as true or false." }, 400);
+      await stmt(env, "UPDATE router_backup_slots SET enabled = ? WHERE slot = ?", data.enabled ? 1 : 0, data.slot).run();
+      return json({ ok: true, enabled: data.enabled });
+    }
+    // Recheck: the same single HEAD reachability check as adding, never a job.
+    let latency = null, failure = null;
+    try { latency = await checkWebhook(new URL(slot.url)); } catch (error) { failure = error.message; }
+    if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again." }, 401);
+    await stmt(env, "UPDATE router_backup_slots SET latency_ms = ?, check_ok = ?, checked_at = ? WHERE slot = ? AND url = ?",
+      latency, failure ? 0 : 1, Date.now(), data.slot, slot.url).run();
+    return failure ? json({ error: failure }, 422) : json({ ok: true, latency_ms: latency });
+  }
+  if (action === "change_pin") {
+    const { current_pin: current, new_pin: pin, confirm_pin: confirm } = data;
+    if (![current, pin].every(v => typeof v === "string" && /^\d{6}$/.test(v)))
+      return json({ error: "Enter exactly six digits for the current and new PIN." }, 400);
+    if (confirm !== pin) return json({ error: "The two new PIN entries do not match." }, 400);
+    if (pin === current) return json({ error: "Choose a new PIN that differs from the current one." }, 400);
+    // Same attempt counter and lockout as sign-in. A wrong PIN here is 422, not 401, so the page stays signed in.
+    const check = await checkPin(env, row, current);
+    if (check instanceof Response) return check;
+    if (check !== "ok") return json({ error: "The current PIN was not accepted." }, 422);
+    const salt = randomToken(), hashed = await pinHash(pin, salt);
+    const changed = await stmt(env, `UPDATE router_auth SET salt = ?, pin_hash = ?, failed_attempts = 0, locked_until = 0
+      WHERE id = 1 AND session_hash = ?`, salt, hashed, row.session_hash).run();
+    if (!changed.meta?.changes) return json({ error: "Your session ended. Sign in again." }, 401);
+    return json({ ok: true });
+  }
+  if (action === "revoke_sessions") {
+    // One-session model: clearing the active hash signs out every device, this one included.
+    await env.DB.prepare("UPDATE router_auth SET session_hash = NULL, expires_at = 0 WHERE id = 1").run();
+    const response = json({ ok: true, revoked: true });
+    response.headers.set("Set-Cookie", cookieHeader(url, "", 0));
+    return response;
+  }
+  return json({ error: "Unknown settings action." }, 400);
+}
 async function schema(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS jobs (job_id TEXT PRIMARY KEY, status TEXT, result TEXT)"),
@@ -350,13 +525,15 @@ export default {
     }
     const webhookRoute = (path === "/webhooks" && ["GET", "POST"].includes(method)) ||
       (["DELETE", "PATCH"].includes(method) && /^\/webhooks\/[a-f0-9-]{36}$/.test(path));
-    const api = webhookRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
+    const settingsRoute = path === "/settings" && ["GET", "POST"].includes(method);
+    const api = webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
     if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     if (webhookRoute) return webhooks(request, env, url);
+    if (settingsRoute) return settings(request, env, url);
     await schema(env);
     if (path === "/credits") {
       const completed = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'done'").first()).n);

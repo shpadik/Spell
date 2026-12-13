@@ -700,3 +700,232 @@ test("paste accepts per-link amounts with thousands commas; omitted amounts are 
   assert.equal(ui.context.pastedWebhooks("https://hooks.example.com/a -1")[0].credits, null);
   assert.equal(ui.context.pastedWebhooks("https://hooks.example.com/a 1.5")[0].credits, null);
 });
+
+// Settings & Controls: stored and shown only; chat stays parked.
+const getSettings = async (options = {}) => call("/settings", options, dashboard);
+const postSettings = (body, options = {}) => call("/settings", { method: "POST", body, ...options }, dashboard);
+const update = (settings) => postSettings({ action: "update", settings });
+test("settings routes need the session cookie; writes need same-origin JSON", async () => {
+  headStub();
+  for (const cookie of ["", "vr_session=nope", "vr_session=" + "a".repeat(64)]) {
+    assert.equal((await getSettings({ cookie })).status, 401);
+    assert.equal((await postSettings({ action: "update", settings: {} }, { cookie })).status, 401);
+  }
+  for (const headers of [{ Origin: "https://other.example" }, { "Sec-Fetch-Site": "cross-site" }])
+    assert.equal((await postSettings({ action: "revoke_sessions" }, { headers })).status, 403);
+  assert.equal((await postSettings({}, { headers: { "Content-Type": "text/plain" } })).status, 400);
+  assert.equal((await call("/settings", { method: "POST", raw: "{" }, dashboard)).status, 400);
+  for (const method of ["PUT", "DELETE", "PATCH"]) assert.equal((await call("/settings", { method, body: {} }, dashboard)).status, 404);
+  assert.equal((await call("/auth/status", {}, dashboard)).status, 200);
+  assert.equal(sent.length, 0);
+});
+test("GET /settings returns defaults that mirror today's pipeline and creates router_settings", async () => {
+  const data = await (await getSettings()).json();
+  assert.deepEqual(data.settings, { default_mode: "auto", auto_threshold: 120, merge_strategy: "reviewer", job_timeout_s: 15,
+    memory_tier: "standard", pinned_objective: "", auto_summarize: false, stage_retry: false, updated_at: 0 });
+  assert.deepEqual(data.pinned_caps, { standard: 2000, boosted: 32000, auto_boost: 2000 });
+  assert.equal(data.backup_limit, 5); assert.deepEqual(data.backups, []); assert.equal(data.chat_enabled, false);
+  assert.equal(data.session.active_sessions, 1); assert.equal(data.session.this_device, true);
+  assert.ok(data.session.expires_at > Date.now() && data.session.started_at <= Date.now());
+  assert.equal(data.session.failed_attempts, 0);
+  const tables = env.DB.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(r => r.name);
+  for (const table of ["router_settings", "router_backup_slots"]) assert.ok(tables.includes(table), table);
+  const exposed = JSON.stringify(data);
+  for (const hidden of ["pin_hash", "salt", "session_hash", sessionCookie.split("=")[1]]) assert.ok(!exposed.includes(hidden), hidden);
+});
+test("POST /settings validates every control, merges partial updates and persists in D1", async () => {
+  const saved = await (await update({ default_mode: "deep", auto_threshold: 250, merge_strategy: "direct", job_timeout_s: 60,
+    auto_summarize: true, stage_retry: true })).json();
+  assert.equal(saved.ok, true); assert.equal(saved.settings.default_mode, "deep");
+  assert.ok(saved.settings.updated_at > 0);
+  const partial = await (await update({ job_timeout_s: 30 })).json();
+  assert.equal(partial.settings.default_mode, "deep"); assert.equal(partial.settings.job_timeout_s, 30);
+  const row = env.DB.db.prepare("SELECT * FROM router_settings").get();
+  assert.equal(row.id, 1); assert.equal(row.auto_threshold, 250); assert.equal(row.merge_strategy, "direct");
+  assert.equal(row.auto_summarize, 1); assert.equal(row.stage_retry, 1); assert.equal(row.job_timeout_s, 30);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM router_settings").get().n, 1);
+  const listed = (await (await getSettings()).json()).settings;
+  assert.equal(listed.auto_summarize, true); assert.equal(listed.stage_retry, true); assert.equal(listed.auto_threshold, 250);
+  for (const bad of [{ default_mode: "turbo" }, { auto_threshold: 19 }, { auto_threshold: 1001 }, { auto_threshold: 120.5 },
+    { auto_threshold: "120" }, { merge_strategy: "ai" }, { job_timeout_s: 45 }, { job_timeout_s: "15" }, { memory_tier: "huge" },
+    { pinned_objective: 7 }, { auto_summarize: "yes" }, { stage_retry: 1 }, { unknown_key: true }])
+    assert.equal((await update(bad)).status, 400, JSON.stringify(bad));
+  for (const body of [{ action: "update" }, { action: "update", settings: [] }, { action: "nope" }, []])
+    assert.equal((await postSettings(body)).status, 400, JSON.stringify(body));
+  assert.equal((await (await getSettings()).json()).settings.job_timeout_s, 30, "refused updates change nothing");
+  assert.equal(sent.length, 0);
+});
+test("pinned objective is capped by the memory tier: 2,000 standard/auto-boost, 32,000 boosted", async () => {
+  assert.equal((await update({ pinned_objective: "x".repeat(2000) })).status, 200);
+  assert.equal((await update({ pinned_objective: "x".repeat(2001) })).status, 400);
+  assert.equal((await update({ memory_tier: "boosted", pinned_objective: "y".repeat(32000) })).status, 200);
+  assert.equal((await update({ pinned_objective: "y".repeat(32001) })).status, 400);
+  const downgrade = await update({ memory_tier: "standard" });
+  assert.equal(downgrade.status, 400); assert.match((await downgrade.json()).error, /32,000 characters; this memory tier allows 2,000/);
+  assert.equal((await update({ memory_tier: "auto_boost" })).status, 400);
+  assert.equal((await update({ memory_tier: "auto_boost", pinned_objective: "Core goal\nwith lines" })).status, 200);
+  const row = env.DB.db.prepare("SELECT memory_tier, pinned_objective FROM router_settings").get();
+  assert.deepEqual({ ...row }, { memory_tier: "auto_boost", pinned_objective: "Core goal\nwith lines" });
+  assert.equal((await call("/settings", { method: "POST", raw: JSON.stringify({ settings: { pinned_objective: "z".repeat(200001) } }) }, dashboard)).status, 413);
+});
+test("backup slots reuse the webhook rules, HEAD-only check, up to five, masked, with Ready/Standby/Disabled", async () => {
+  headStub(405);
+  for (const url of ["https://viktor.com/hook", "https://API.Viktor.COM./x", "http://backup.example.com/x", "https://user:pw@backup.example.com/x",
+    "https://10.0.0.1/x", "https://localhost/x", "not a url", 42])
+    assert.equal((await postSettings({ action: "add_backup", url })).status, 400, String(url));
+  assert.equal(sent.length, 0, "refused before any request");
+  const first = await postSettings({ action: "add_backup", url: "https://backup.example.com/secret-token?key=private" });
+  assert.equal(first.status, 201);
+  const added = await first.json();
+  assert.equal(added.slot, 1); assert.equal(added.label, "backup.example.com/…");
+  assert.equal(sent.length, 1); assert.equal(sent[0].init.method, "HEAD"); assert.equal(sent[0].init.redirect, "manual");
+  assert.equal((await postSettings({ action: "add_backup", url: "https://backup.example.com/secret-token?key=private#x" })).status, 409);
+  for (let i = 2; i <= 5; i++) assert.equal((await postSettings({ action: "add_backup", url: "https://backup.example.com/n" + i })).status, 201);
+  const calls = sent.length;
+  const full = await postSettings({ action: "add_backup", url: "https://backup.example.com/sixth" });
+  assert.equal(full.status, 409); assert.match((await full.json()).error, /All 5 backup slots/);
+  assert.equal(sent.length, calls, "a full list sends no check");
+  let data = await (await getSettings()).json();
+  assert.deepEqual(data.backups.map(b => b.status), ["ready", "standby", "standby", "standby", "standby"]);
+  assert.ok(data.backups.every(b => b.label === "backup.example.com/…" && Number.isInteger(b.latency_ms) && b.last_check === "ok"));
+  for (const hidden of ["secret-token", "private", "/n2", '"url"']) assert.ok(!JSON.stringify(data).includes(hidden), hidden);
+  assert.equal((await postSettings({ action: "set_backup", slot: 1, enabled: false })).status, 200);
+  data = await (await getSettings()).json();
+  assert.deepEqual(data.backups.map(b => b.status), ["disabled", "ready", "standby", "standby", "standby"]);
+  globalThis.fetch = async (url, init) => { sent.push({ url, init }); throw new TypeError("network"); };
+  const recheck = await postSettings({ action: "check_backup", slot: 2 });
+  assert.equal(recheck.status, 422); assert.match((await recheck.json()).error, /Could not reach/);
+  data = await (await getSettings()).json();
+  assert.deepEqual(data.backups.map(b => b.status), ["disabled", "standby", "ready", "standby", "standby"]);
+  assert.equal(data.backups[1].last_check, "failed"); assert.equal(data.backups[1].latency_ms, null);
+  headStub(204);
+  assert.equal((await postSettings({ action: "check_backup", slot: 2 })).status, 200);
+  assert.equal((await postSettings({ action: "remove_backup", slot: 3 })).status, 200);
+  assert.equal((await postSettings({ action: "remove_backup", slot: 3 })).status, 404);
+  for (const body of [{ action: "set_backup", slot: 0, enabled: true }, { action: "set_backup", slot: 6, enabled: true },
+    { action: "set_backup", slot: "2", enabled: true }, { action: "set_backup", slot: 2, enabled: "no" }])
+    assert.equal((await postSettings(body)).status, 400, JSON.stringify(body));
+  const refill = await (await postSettings({ action: "add_backup", url: "https://backup.example.com/refill" })).json();
+  assert.equal(refill.slot, 3, "the lowest free slot is reused");
+  assert.ok(sent.every(s => s.init.method === "HEAD" && s.init.body === undefined), "no job is ever sent to a backup");
+  assert.equal((await call("/run", { method: "POST", body: {} }, dashboard)).status, 503);
+});
+test("simultaneous backup adds never exceed five slots or share one", async () => {
+  headStub();
+  const results = await Promise.all(Array.from({ length: 8 }, (_, i) => postSettings({ action: "add_backup", url: "https://backup.example.com/c" + i })));
+  assert.equal(results.filter(r => r.status === 201).length, 5);
+  assert.equal(results.filter(r => r.status === 409).length, 3);
+  assert.deepEqual(env.DB.db.prepare("SELECT slot FROM router_backup_slots ORDER BY slot").all().map(r => r.slot), [1, 2, 3, 4, 5]);
+});
+test("a backup redirecting to Viktor is refused, and a session replaced during the check cannot save it", async () => {
+  headStub(302, { Location: "https://hooks.viktor.com/in" });
+  assert.equal((await postSettings({ action: "add_backup", url: "https://backup.example.com/r" })).status, 422);
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, init });
+    await call("/auth/login", { method: "POST", cookie: "", body: { pin: PIN } }, dashboard);
+    return new Response(null, { status: 204 });
+  };
+  assert.equal((await postSettings({ action: "add_backup", url: "https://backup.example.com/late" })).status, 401);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM router_backup_slots").get().n, 0);
+});
+test("PIN change verifies the current PIN through the shared attempt limit and keeps PBKDF2", async () => {
+  const NEW = "112358", before = env.DB.db.prepare("SELECT salt, pin_hash FROM router_auth").get();
+  for (const body of [{ current_pin: PIN, new_pin: "12345", confirm_pin: "12345" }, { current_pin: 246810, new_pin: NEW, confirm_pin: NEW },
+    { current_pin: PIN, new_pin: NEW, confirm_pin: "999999" }, { current_pin: PIN, new_pin: PIN, confirm_pin: PIN }])
+    assert.equal((await postSettings({ action: "change_pin", ...body })).status, 400, JSON.stringify(body));
+  assert.equal(env.DB.db.prepare("SELECT failed_attempts FROM router_auth").get().failed_attempts, 0, "format errors use no attempt");
+  const wrong = await postSettings({ action: "change_pin", current_pin: "000000", new_pin: NEW, confirm_pin: NEW });
+  assert.equal(wrong.status, 422, "a wrong current PIN is not a 401, so the page stays signed in");
+  assert.equal((await getSettings()).status, 200);
+  assert.equal(env.DB.db.prepare("SELECT failed_attempts FROM router_auth").get().failed_attempts, 1);
+  const ok = await postSettings({ action: "change_pin", current_pin: PIN, new_pin: NEW, confirm_pin: NEW });
+  assert.equal(ok.status, 200);
+  const after = env.DB.db.prepare("SELECT salt, pin_hash, failed_attempts FROM router_auth").get();
+  assert.notEqual(after.salt, before.salt); assert.notEqual(after.pin_hash, before.pin_hash);
+  assert.match(after.pin_hash, /^[a-f0-9]{64}$/); assert.equal(after.failed_attempts, 0);
+  assert.equal((await getSettings()).status, 200, "this device stays signed in");
+  assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { pin: PIN } }, dashboard)).status, 401);
+  assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { pin: NEW } }, dashboard)).status, 200);
+});
+test("wrong current PINs in the change form trigger the same one-minute lockout as sign-in", async () => {
+  const NEW = "112358";
+  const tries = [];
+  for (let i = 0; i < 6; i++) tries.push((await postSettings({ action: "change_pin", current_pin: "00000" + i, new_pin: NEW, confirm_pin: NEW })).status);
+  assert.deepEqual(tries, [422, 422, 422, 422, 422, 429]);
+  assert.equal((await postSettings({ action: "change_pin", current_pin: PIN, new_pin: NEW, confirm_pin: NEW })).status, 429, "correct PIN waits too");
+  assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { pin: PIN } }, dashboard)).status, 429, "sign-in shares the lockout");
+  assert.equal((await getSettings()).status, 200, "guesses never sign out the active device");
+  assert.ok((await (await getSettings()).json()).session.locked_until > Date.now());
+});
+test("Revoke All Sessions clears the active session hash and signs this device out too", async () => {
+  const response = await postSettings({ action: "revoke_sessions" });
+  assert.equal(response.status, 200); assert.match(response.headers.get("Set-Cookie"), /Max-Age=0/);
+  assert.equal(env.DB.db.prepare("SELECT session_hash FROM router_auth").get().session_hash, null);
+  assert.equal((await getSettings()).status, 401);
+  assert.equal((await call("/credits", {}, dashboard)).status, 401);
+  const status = await (await call("/auth/status", {}, dashboard)).json();
+  assert.equal(status.authenticated, false); assert.equal(status.configured, true);
+  assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { pin: PIN } }, dashboard)).status, 200, "the PIN still works");
+});
+test("settings drawer has every control, adds no timer and keeps parked chat UI intact", async () => {
+  const html = await (await call("/", {}, dashboard)).text();
+  for (const text of ['id="openSettings"', '<dialog class="drawer" id="settingsDialog"', "Execution &amp; Speed", 'name="default_mode" value="auto"',
+    "Fast (1x)", "Deep (Parallel Split)", 'id="autoThreshold" min="20" max="1000" step="10" value="120"', "Zero-Credit Direct Merge", "0 extra jobs",
+    "AI Reviewer", "+1 job", 'name="job_timeout_s" value="15"', 'value="30"', 'value="60"', "Elastic Shared Memory", "Standard<small>2,000 chars",
+    "Boosted<small>32,000 chars", "Auto-Boost", 'id="pinnedObjective"', "0 / 2,000 chars", 'id="autoSummarize"', 'id="stageRetry"',
+    "Standby backups", 'id="backupList"', "Viktor links are blocked", "Update 6-digit PIN", 'id="currentPin"', "Revoke All Sessions",
+    'action: "change_pin"', 'action: "revoke_sessions"', "main.textContent = hook.label", "resetSettings();"])
+    assert.ok(html.includes(text), text);
+  assert.equal((html.match(/setInterval\(/g) || []).length, 2);
+  assert.ok(!html.includes(".innerHTML"));
+});
+
+// Run the real settings functions with a tiny DOM, as the dashboard UI tests do.
+async function settingsUI(request) {
+  const { readFileSync } = await import("node:fs");
+  const { runInNewContext } = await import("node:vm");
+  const html = readFileSync(new URL("../page.html", import.meta.url), "utf8");
+  const nodes = new Map(), radios = {};
+  function node(extra = {}) {
+    return { textContent: "", value: "", disabled: false, checked: false, style: {}, dataset: {}, children: [], attrs: {},
+      replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); },
+      append(...children) { this.children.push(...children); }, setAttribute(key, value) { this.attrs[key] = value; },
+      hasAttribute(key) { return key in this.attrs; }, addEventListener(type, listener) { this[type] = listener; }, ...extra };
+  }
+  const $ = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+  for (const [name, values, checked] of [["default_mode", ["auto", "fast", "deep"], "auto"], ["merge_strategy", ["direct", "reviewer"], "reviewer"],
+    ["job_timeout_s", ["15", "30", "60"], "15"], ["memory_tier", ["standard", "boosted", "auto_boost"], "standard"]])
+    radios[name] = values.map(value => node({ value, checked: value === checked }));
+  const context = {
+    $, fmt: n => Math.round(n).toLocaleString("en-US"), authenticated: true, busy: false, Date, Number, String, Math, window: {},
+    lock() {}, api: request,
+    document: { createElement: () => node(), querySelectorAll: sel => radios[/name="([^"]+)"/.exec(sel)?.[1]] || [] },
+  };
+  runInNewContext(html.slice(html.indexOf("  // ---- Settings & Controls"), html.indexOf("  // ---- end Settings & Controls")), context);
+  return { $, context, radios };
+}
+test("settings UI meter follows the tier cap, blocks an over-cap save, and renders backups as masked text", async () => {
+  const data = (await (await getSettings()).json());
+  data.backups = [{ slot: 1, label: "a.example.com/…", enabled: true, status: "ready", latency_ms: 42, last_check: "ok" },
+    { slot: 3, label: "<img src=x onerror=alert(1)>/…", enabled: false, status: "disabled", latency_ms: null, last_check: "failed" }];
+  const ui = await settingsUI(async () => data);
+  await ui.context.loadSettings();
+  assert.equal(ui.$("objectiveCount").textContent, "0 / 2,000 chars");
+  ui.$("pinnedObjective").value = "x".repeat(2500);
+  ui.context.markDirty(true);
+  assert.equal(ui.$("objectiveCount").textContent, "2,500 / 2,000 chars");
+  assert.equal(ui.$("objectiveMeter").dataset.over, "true"); assert.equal(ui.$("saveSettings").disabled, true);
+  ui.radios.memory_tier.forEach(r => { r.checked = r.value === "boosted"; });
+  ui.context.markDirty(true);
+  assert.equal(ui.$("objectiveCount").textContent, "2,500 / 32,000 chars"); assert.equal(ui.$("saveSettings").disabled, false);
+  assert.equal(ui.context.collectSettings().memory_tier, "boosted"); assert.equal(ui.context.collectSettings().job_timeout_s, 15);
+  const rows = ui.$("backupList").children;
+  assert.equal(rows.length, 5);
+  assert.deepEqual(rows.map(r => r.dataset.empty), ["false", "true", "false", "true", "true"]);
+  assert.equal(rows[0].children[1].textContent, "a.example.com/…"); assert.equal(rows[0].children[2].textContent, "Ready");
+  assert.equal(rows[2].children[1].textContent, "<img src=x onerror=alert(1)>/…", "labels are text, never markup");
+  assert.equal(rows[2].children[2].textContent, "Disabled"); assert.equal(rows[2].children[1].children[0].textContent, "Last check failed");
+  assert.equal(rows[2].children[3].children[0].textContent, "Enable");
+  assert.equal(ui.$("backupCount").textContent, "2 of 5 slots used"); assert.equal(ui.$("addBackup").disabled, false);
+  assert.equal(ui.$("sessionCount").textContent, "1 (this device)");
+});
