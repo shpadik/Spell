@@ -124,6 +124,10 @@ async function login(page,url,capture) {
       assert.equal(await page.locator(".model-option").count(),14);
       assert.deepEqual(await page.locator(".provider-heading").allTextContents(),["Anthropic","OpenAI","Google","xAI"]);
       assert.equal(await page.locator(".model-option .provider-logo").evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0)),true);
+      for(const [id,title] of [["claude-fable-5-2","Claude"],["gpt-6-astra","OpenAI"],["gemini-4-hydrogen","Gemini"],["grok-4.7","Grok"]]) {
+        const src=await page.locator(`[data-model="${id}"] img`).getAttribute("src");
+        assert.ok(Buffer.from(src.split(",")[1],"base64").toString().includes("<title>"+title+"</title>"),"model-family logo, not a company mark: "+id);
+      }
       assert.equal(await page.locator(".model-option .fast-mark").count(),8);
       await page.screenshot({path:path.join(out,`model-list-${name}-fixture.png`)});
       await page.locator("#modelSearch").fill("no-match-for-this");
@@ -141,6 +145,13 @@ async function login(page,url,capture) {
       await page.locator("#effort").focus(); await page.keyboard.press("End");
       assert.equal(await page.locator("#effort").inputValue(),"3");
       await page.locator("#presetMode").click();
+      assert.equal(await page.locator("#presetRange").getAttribute("max"),"2");
+      await page.locator("#presetRange").focus(); await page.keyboard.press("End");
+      assert.equal(await page.locator("#presetRange").getAttribute("aria-valuetext"),"Ultra");
+      await page.keyboard.press("ArrowLeft");
+      assert.equal(await page.locator("#presetRange").getAttribute("aria-valuetext"),"Smart");
+      const presetBoxes=await page.evaluate(()=>["presetDescription","presetModel","presetEnergy","presetRange"].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,y:r.y};}));
+      assert.ok(presetBoxes[0].y<presetBoxes[1].y && presetBoxes[1].y<presetBoxes[2].y,"description and model/price precede the three-stop rail");
       await page.screenshot({path:path.join(out,`preset-smart-${name}-fixture.png`)});
       await page.locator("#customMode").click();
       assert.equal(await page.locator("#selectedModelName").innerText(),"Gemini 4 Hydrogen");
