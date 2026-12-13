@@ -221,7 +221,8 @@ test("script uses safe text rendering, scoped polling and no external provider p
   const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8");
   assert.ok(!html.includes("innerHTML")); assert.match(html,/body.textContent = m.content/);
   assert.match(html,/setInterval\(heartbeat,3000\)/);
-  assert.match(html,/No recommended effort is documented/);
+  assert.ok(!html.includes("Viktor agent handler"));
+  assert.ok(!html.includes("Only configured model/effort pairs are shown"));
   assert.ok(!html.includes("openrouter.ai"));
 });
 
