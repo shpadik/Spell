@@ -17,6 +17,8 @@ dialog{color:var(--text);padding:24px;border-radius:24px;width:min(480px,calc(10
 .energy.recommended{border-color:#d6f7ff;box-shadow:0 0 24px #5fe3ff66,0 0 45px #8f7bff55,inset 0 0 22px #bcefff40}
 .energy.recommended:before{opacity:1;filter:blur(5px);background:linear-gradient(110deg,#5fe3ff,#8f7bff,#ff7ad1,#b9f8ff,#e8cbff,#5fe3ff);background-size:400% 100%;animation:flow 2s linear infinite}
 .energy.recommended:after{content:"";position:absolute;inset:-3px;border-radius:22px;padding:2px;pointer-events:none;background:linear-gradient(110deg,#eaffff,#5fe3ff,#c7a3ff,#ffb0e9,#eaffff);background-size:300% 100%;-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:flow 2.5s linear infinite;filter:drop-shadow(0 0 5px #bcefff)}
+.energy.recommended .levels{color:#151a35;font-weight:650}
+.energy.recommended input{accent-color:#252c52}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
 </head>
