@@ -162,11 +162,33 @@ function contentStatements(env, id, content, kind = "answer") {
   return statements;
 }
 async function deliver(env, destination, payload) {
+  const started = Date.now();
+  let stage = "fetch", httpStatus = 0;
+  // Fixed-schema metadata only. Never pass destination, payload, or caught errors
+  // to the logging sink: URLs and exceptions can contain reusable capabilities.
+  const diagnostic = (eventStage, outcome) => {
+    try {
+      console.info(JSON.stringify({ event: "chat_delivery", job_id: payload.job_id,
+        stage: eventStage, outcome, http_status: httpStatus,
+        elapsed_ms: Math.max(0, Date.now() - started) }));
+    } catch { /* Diagnostics must not change delivery or persistence behaviour. */ }
+  };
   try {
     const res = await fetch(destination, { method: "POST", redirect: "error",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15000) });
-    if (res.body) await res.body.cancel();
+    httpStatus = res.status;
+    diagnostic("fetch", "response");
+    // Headers already tell us whether delivery was accepted or refused.
+    // Cleanup is best effort: a broken body must not erase that HTTP outcome.
+    if (res.body) {
+      try { await res.body.cancel(); diagnostic("cleanup", "completed"); }
+      catch { diagnostic("cleanup", "failed"); }
+    } else {
+      diagnostic("cleanup", "skipped");
+    }
+    diagnostic("http", res.ok ? "accepted" : "refused");
+    stage = "persistence";
     if (!res.ok) {
       await env.DB.batch([
         q(env, `UPDATE workspace_chat_jobs SET status = 'error', error = ?
@@ -176,14 +198,24 @@ async function deliver(env, destination, payload) {
         q(env, `UPDATE workspace_chats SET active_job = NULL WHERE active_job = ?
           AND EXISTS (SELECT 1 FROM workspace_chat_jobs WHERE id = ? AND status = 'error')`, payload.job_id, payload.job_id),
       ]);
+      diagnostic("persistence", "completed");
       return;
     }
     await q(env, "UPDATE workspace_chat_jobs SET status = 'waiting' WHERE id = ? AND status = 'sending'", payload.job_id).run();
+    diagnostic("persistence", "completed");
   } catch {
+    diagnostic(stage, "failed");
     // A timeout/network error cannot prove the webhook did not start the run.
-    await q(env, `UPDATE workspace_chat_jobs SET status = 'waiting',
-      error = 'Delivery is not confirmed. Keep waiting; resending may spend credits twice.'
-      WHERE id = ? AND status = 'sending'`, payload.job_id).run();
+    try {
+      await q(env, `UPDATE workspace_chat_jobs SET status = 'waiting',
+        error = 'Delivery is not confirmed. Keep waiting; resending may spend credits twice.'
+        WHERE id = ? AND status = 'sending'`, payload.job_id).run();
+      diagnostic("uncertain_persistence", "completed");
+    } catch {
+      diagnostic("uncertain_persistence", "failed");
+      // Preserve rejection without leaking a D1 error through runtime logging.
+      throw new Error("Chat delivery state persistence failed.");
+    }
   }
 }
 export async function chatCallback(request, env, url) {
