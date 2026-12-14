@@ -91,7 +91,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
 .message-plan pre{color:#d2cddb}.answer-title{font-size:12px;font-weight:600;color:#c8c3d3;margin:16px 0 8px}
 @media(max-width:375px){.chat-modes button{padding:7px 10px}.chat-options{gap:6px}}
 /* Phone side menu: native modal focus/escape semantics, dashboard glass surface. */
-.history-dialog{position:fixed;inset:0 auto 0 0;margin:0;width:min(340px,calc(100vw - 38px));max-width:none;height:100dvh;max-height:100dvh;padding:24px 18px max(18px,env(safe-area-inset-bottom));border:0;border-right:1px solid #ffffff18;border-radius:0 24px 24px 0;background:linear-gradient(155deg,#24212bee,#121217fa 48%);box-shadow:18px 0 70px #0008;overflow:hidden}
+.history-dialog{position:fixed;inset:0 auto 0 0;margin:0;width:min(340px,calc(100vw - 38px));max-width:none;height:100dvh;max-height:100dvh;padding:24px 18px max(18px,env(safe-area-inset-bottom));border:0;border-right:1px solid #ffffff18;border-radius:0 24px 24px 0;background:linear-gradient(155deg,#24212b,#121217 48%);box-shadow:18px 0 70px #0008;overflow:hidden}
 .history-dialog[open]{display:flex;flex-direction:column;animation:menuIn .34s cubic-bezier(.16,1,.3,1)}
 .history-dialog.closing{animation:menuOut .26s ease-in forwards}
 .history-dialog::backdrop{background:#0009;backdrop-filter:blur(5px);animation:menuShade .28s ease-out}
@@ -234,7 +234,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     <button id="menuConnection" type="button"><span aria-hidden="true">◇</span> Viktor connection</button>
   </nav>
   <div class="history-head"><h3 class="eyebrow">Past chats</h3></div>
-  <div id="mobileHistory" class="history" tabindex="0" aria-label="Past chats"></div>
+  <div id="mobileHistory" class="history" aria-label="Past chats"></div>
   <div class="menu-foot"><span class="small muted">Private to your workspace</span><button id="menuLock" type="button">Lock</button></div>
 </dialog>
 <script>
