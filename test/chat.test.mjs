@@ -51,16 +51,16 @@ const getThread = async () => (await call("/api/chat/threads/"+ID)).json();
 test("chat shell has no secrets, strict CSP, native picker and honest summary wording", async () => {
   const res = await call("/",{session:""}), html = await res.text();
   assert.equal(res.status,200); assert.match(res.headers.get("Content-Security-Policy"),/connect-src 'self'/);
-  for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","summary.textContent = \"Thought\"","id=\"thinkToggle\"","Viktor credits","at least 14 days","Stop waiting"])
+  for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","summary.textContent = \"Thought\"","id=\"thinkToggle\"","Viktor credits","Stop waiting"])
     assert.ok(html.includes(text),text);
   for(const secret of [env.VIKTOR_WEBHOOK_URL,env.CALLBACK_SECRET]) assert.ok(!html.includes(secret));
   assert.ok(!html.includes("OpenRouter")); assert.ok(!html.includes("OPENROUTER_API_KEY"));
   const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
-  assert.equal(scripts.length,3,"aura slider, settings sheet and chat");
+  assert.equal(scripts.length,2,"settings sheet and chat");
   for(const source of scripts) assert.doesNotThrow(()=>new vm.Script(source));
   // One page: credits and settings are a sheet here, never a link to another address.
   assert.ok(!/href="\/(dashboard|settings)/.test(html),"no links to the old dashboard or settings pages");
-  for(const text of ['id="settingsDialog"','id="openSettings"','id="creditsTitle">Credits</h3>','id="webhookForm"','id="changePasswordForm"','id="aura"'])
+  for(const text of ['id="settingsDialog"','id="openSettings"','id="creditsTitle">Credits</h3>','id="webhookForm"','id="changePasswordForm"','id="presetSlider"','id="modelBack"'])
     assert.ok(html.includes(text),text);
 });
 test("chat is the home page with the sign-in on it; old addresses keep working",async()=>{

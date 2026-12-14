@@ -46,7 +46,7 @@ async function sendOnce(page,sends){
       assert.equal(await page.locator("[data-chat-mode], #planning, #chatModeHelp").count(),0,"no Answer style controls");
       assert.doesNotMatch(await page.locator("#modelDialog").innerText(),/Answer style|Plan first|Basic AI/);
       await shot(page,"model-sheet-"+device);
-      await page.locator('[data-preset="balanced"]').click();await page.locator("#closeModel").click();
+      await page.locator("#presetMode").click();await page.locator('[data-preset="balanced"]').click();await page.locator("#closeModel").click();
       const payload=await sendOnce(page,()=>sends);
       assert.equal(payload.model,"gpt-6.1-sol");assert.equal(payload.effort,"medium");
       await page.reload();await page.locator(".message.assistant").waitFor();

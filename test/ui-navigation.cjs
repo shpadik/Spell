@@ -73,11 +73,11 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    assert.equal(await range.getAttribute("aria-valuetext"),"max");
    assert.equal(await page.locator("#energy").evaluate(el=>el.style.getPropertyValue("--progress")),"1");
    await shot(page,"flowing-custom-"+width);
-   // Presets: the aura slider takes arrow keys; the stops are buttons.
-   await page.locator('[data-preset="balanced"]').click();
-   assert.match(await page.locator("#aura").getAttribute("aria-valuetext"),/^Balanced/);
-   await page.locator("#aura").focus();await page.keyboard.press("ArrowRight");await page.keyboard.press("ArrowRight");
-   assert.match(await page.locator("#aura").getAttribute("aria-valuetext"),/^Ultra/);
+   // Presets: the 3-stop range takes arrow keys; the stops are buttons.
+   await page.locator("#presetMode").click();await page.locator('[data-preset="balanced"]').click();
+   assert.match(await page.locator("#presetSlider").getAttribute("aria-valuetext"),/^Balanced/);
+   await page.locator("#presetSlider").focus();await page.keyboard.press("ArrowRight");await page.keyboard.press("ArrowRight");
+   assert.match(await page.locator("#presetSlider").getAttribute("aria-valuetext"),/^Ultra/);
    assert.equal(await page.locator('[data-preset="ultra"]').getAttribute("aria-pressed"),"true");
    await page.emulateMedia({reducedMotion:"reduce"});
    assert.equal(await page.locator("#energy .energy-liquid").evaluate(el=>getComputedStyle(el).transitionDuration),"0s");
@@ -87,7 +87,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    assert.deepEqual(errors,[]);
-   console.log(width+": PASS drawer geometry/focus/close/navigation/history, connection and Settings sheets, pearl effort bar, aura presets, reduced motion");
+   console.log(width+": PASS drawer geometry/focus/close/navigation/history, connection and Settings sheets, pearl effort bar, preset range, reduced motion");
    if(width===600){
     await page.locator("#openHistory").click();await page.locator("#menuLock").click();await page.locator("#locked #unlock:not([disabled])").waitFor();
     assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);

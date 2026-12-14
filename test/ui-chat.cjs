@@ -157,14 +157,25 @@ async function login(page,url,capture) {
       // Native range keyboard semantics, and preserve a custom model/effort across presets.
       await page.locator("#effort").focus(); await page.keyboard.press("End");
       assert.equal(await page.locator("#effort").inputValue(),"3");
-      // Presets: the preview's aura slider (role=slider, arrow keys) and its three labelled stops.
+      // Model row slides to "Choose a model"; Back returns to the sheet.
+      await page.locator("#modelRow").click();
+      assert.equal(await page.locator("#modelMain").isVisible(),false);
+      assert.equal(await page.locator("#pickerTitle").innerText(),"Choose a model");
+      await page.locator("#modelBack").click();
+      assert.equal(await page.locator("#modelMain").isVisible(),true);
+      assert.equal(await page.locator("#modelOptions").isVisible(),false);
+      // Two radio cards, one open at a time. Preset: 3-stop native range and its labelled stops.
+      assert.equal(await page.locator("#presetContent").isVisible(),false);
+      await page.locator("#presetMode").click();
+      assert.equal(await page.locator("#presetMode").getAttribute("aria-checked"),"true");
+      assert.equal(await page.locator("#customContent").isVisible(),false);
       await page.locator('[data-preset="ultra"]').click();
-      assert.equal(await page.locator("#aura").getAttribute("aria-valuemax"),"2");
-      assert.match(await page.locator("#aura").getAttribute("aria-valuetext"),/^Ultra/);
-      await page.locator("#aura").focus(); await page.keyboard.press("ArrowLeft");
-      assert.match(await page.locator("#aura").getAttribute("aria-valuetext"),/^Smart/);
+      assert.equal(await page.locator("#presetSlider").getAttribute("max"),"2");
+      assert.match(await page.locator("#presetSlider").getAttribute("aria-valuetext"),/^Ultra/);
+      await page.locator("#presetSlider").focus(); await page.keyboard.press("ArrowLeft");
+      assert.match(await page.locator("#presetSlider").getAttribute("aria-valuetext"),/^Smart/);
       assert.equal(await page.locator("#chipName").innerText(),"Smart");
-      const presetBoxes=await page.evaluate(()=>["presetDescription","presetModel","aura","stops"].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,y:r.y};}));
+      const presetBoxes=await page.evaluate(()=>["presetDescription","presetModel","presetBar","stops"].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,y:r.y};}));
       assert.ok(presetBoxes[0].y<presetBoxes[1].y && presetBoxes[1].y<presetBoxes[2].y,"description and model/price precede the three-stop rail");
       await page.screenshot({path:path.join(out,`preset-smart-${name}-fixture.png`)});
       await page.locator("#customMode").click();
@@ -222,7 +233,7 @@ async function login(page,url,capture) {
       await page.locator("#openHistory").click();await page.locator("#menuNew").click();await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
       // Every preset is a real exact pair sent through the existing asynchronous path.
       for(const [key,model,effort] of [["balanced","gpt-6.1-sol","medium"],["smart","claude-opus-5-5","medium"],["ultra","claude-opus-5-5","high"]]) {
-        await page.locator("#openModel").click();
+        await page.locator("#openModel").click(); await page.locator("#presetMode").click();
         await page.locator(`[data-preset="${key}"]`).click();
         assert.equal(await page.locator(`[data-preset="${key}"]`).getAttribute("aria-pressed"),"true");
         assert.equal(await page.locator("#customContent").isVisible(),false);
