@@ -730,7 +730,9 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     if(!activeJob) return;
     const version=generation, id=activeJob.id, data=await api("/api/chat/jobs/"+id);
     if(!authenticated || version!==generation || activeJob?.id!==id) return;
-    if(data.thread) applyThread(data.thread,true);
+    // A successful poll resolves transient connection errors. applyThread still
+    // restores any actual job error returned by the server.
+    if(data.thread) { error(""); applyThread(data.thread,true); }
     if(!busy) { await history(); $("prompt").focus(); }
   }
   async function heartbeat() {
