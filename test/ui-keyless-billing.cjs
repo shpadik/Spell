@@ -3,6 +3,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn}=require("node:child_process"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LABEL || "after",
  out=process.env.OUT || fs.mkdtempSync(path.join(require("node:os").tmpdir(),"router-keyless-ui-"));
+// Signed in and usable: chat hides #app until then, the dashboard keeps it inert.
+const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
+// Chat is the home page; the dashboard and its Settings are one link away from it.
+async function openDashboard(page){
+ const tab=page.locator('.tabs a[href="/dashboard"]');
+ if(await tab.isVisible())await tab.click();else{await page.locator("#openHistory").click();await page.locator('#historyDialog a[href="/dashboard"]').click();}
+ await page.waitForURL("**/dashboard");await appReady(page);
+}
 (async()=>{
  fs.mkdirSync(out,{recursive:true});
  const server=spawn(process.execPath,["test/dev-server.mjs"],{cwd:root,env:{...process.env,PORT:"8818",PREVIEW_WEBHOOKS:"1",PREVIEW_WORKSPACE:"1"},stdio:["ignore","pipe","pipe"]});
@@ -15,7 +23,7 @@ const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LA
   await page.goto("http://localhost:8818");await page.locator("#unlock:not([disabled])").waitFor();
   const password=require("node:crypto").randomBytes(18).toString("base64url");
   await page.locator("#password").fill(password);await page.locator("#confirmPassword").fill(password);await page.locator("#unlock").click();
-  await page.waitForFunction(()=>!document.querySelector("#app").inert);
+  await appReady(page);await openDashboard(page);
   async function shots(state){
    for(const width of [1440,768,390,320]){
     await page.setViewportSize({width,height:1100});await page.evaluate(()=>scrollTo(0,0));

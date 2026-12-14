@@ -17,7 +17,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(String(e)));
    await page.goto("http://localhost:8804");await page.locator("#password").fill(password);
    if(await page.locator("#confirmPassword").isVisible())await page.locator("#confirmPassword").fill(password);
-   await page.locator("#unlock").click();await page.getByRole("link",{name:"Chat ↗"}).click();
+   await page.locator("#unlock").click(); // Sign-in is on the chat home page.
    await page.locator("#openModel").filter({hasText:"Claude Fable 5.2"}).waitFor();
    if(width<=600){
     await page.locator("#openHistory").click();
@@ -25,7 +25,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
     assert.equal(await page.locator("#openHistory").getAttribute("aria-expanded"),"true");
     let box=await page.locator("#historyDialog").boundingBox();
     assert.ok(Math.abs(box.x)<1&&Math.abs(box.y)<1&&box.height===844&&box.width<width);
-    assert.match(await page.locator('#historyDialog a[href="/#settings"]').innerText(),/⚙\s+Settings/);
+    assert.match(await page.locator('#historyDialog a[href="/dashboard#settings"]').innerText(),/⚙\s+Settings/);
     assert.match(await page.locator("#mobileHistory").innerText(),/fresh start|Navigation fixture/);
     for(let i=0;i<12;i++){
      await page.keyboard.press("Tab");
@@ -40,7 +40,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
     await page.locator("#openHistory").click();await page.locator("#menuConnection").click();
     await page.locator("#connectionDialog[open]").waitFor();
     assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);
-    assert.equal(await page.locator(".connection-settings-link").getAttribute("href"),"/#settings");
+    assert.equal(await page.locator(".connection-settings-link").getAttribute("href"),"/dashboard#settings");
     assert.equal((await page.locator("#connectionDialog").innerText()).includes("\\n"),false,"no literal escape text in the sheet");
     await shot(page,"connection-settings-"+width);
     await page.locator("#closeConnection").click();
@@ -51,7 +51,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
     const title=await page.locator(".message.user .message-body").innerText();
     await page.locator("#openHistory").click();await page.locator("#menuNew").click();
     await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
-    assert.equal(await page.locator(".message").count(),0);
+    assert.equal(await page.locator("#messages .message").count(),0);
     assert.equal(await page.locator("#prompt").evaluate(el=>el===document.activeElement),true);
     await page.locator("#openHistory").click();await page.locator("#mobileHistory button").filter({hasText:title}).click();
     await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
@@ -90,7 +90,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    assert.deepEqual(errors,[]);
    console.log(width+": PASS drawer geometry/focus/close/navigation/history, connection sheet, smooth custom/preset bars, reduced motion");
    if(width===600){
-    await page.locator("#openHistory").click();await page.locator("#menuLock").click();await page.locator("#locked").waitFor();
+    await page.locator("#openHistory").click();await page.locator("#menuLock").click();await page.locator("#locked #unlock:not([disabled])").waitFor();
     assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);
    }
    await context.close();

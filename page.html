@@ -153,9 +153,10 @@ main {
 .progress li.current { border-color: var(--cyan); color: var(--text); font-weight: 700; }
 .progress li.complete { border-color: var(--violet); }
 .progress[hidden] { display: none; }
+/* Nothing shows until the session is confirmed; sign-in is on the chat home page. */
+main[hidden] { display: none; }
 [data-chat-enabled="false"] #runner, [data-chat-enabled="false"] #answer { display: none; }
 .session-note { text-align: center; font-size: 12px; color: var(--muted); margin: 0; }
-.gate [hidden] { display: none; }
 @media (max-width: 380px) { .hint { max-width: 160px; } .state { font-size: 11px; } }
 /* Prompt runner */
 .runner { padding: 14px; }
@@ -203,19 +204,6 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 .skeleton i:nth-child(2) { width: 82%; } .skeleton i:nth-child(3) { width: 58%; }
 @keyframes shimmer { to { background-position: -220% 0; } }
 
-/* Owner password gate */
-.gate { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: rgba(4, 5, 10, 0.55); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
-.gate[hidden] { display: none; }
-.gate form { width: 100%; max-width: 360px; padding: 26px 22px 22px; text-align: center; }
-.gate h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.02em; }
-.gate p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.45; }
-.gate input {
-  width: 100%; padding: 14px 16px; border-radius: 16px; text-align: center;
-  background: rgba(0, 0, 0, 0.3); color: var(--text); border: 1px solid var(--edge-soft);
-  font: inherit; font-size: 18px; letter-spacing: 0.2em; outline: none; margin-bottom: 12px;
-}
-.gate .btn { width: 100%; }
-.gate .err { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: var(--bad); }
 
 /* Settings & Controls drawer: same glass, colours and 44px phone targets. */
 .head-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
@@ -310,9 +298,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
 }
 
 /* Owner setup and explainers use the existing Settings glass kit. */
-.gate{display:flex;overflow:auto}.gate form{margin:auto;flex-shrink:0;max-width:460px;text-align:left;padding:30px 28px}.gate h1{font-size:29px;letter-spacing:-.04em;margin-top:10px}.gate .gate-mark{color:#c3a0ff;font-size:30px;display:block;margin:10px 0 20px}.gate p{font-size:13px;line-height:1.75}.gate label{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}.gate input{text-align:left;letter-spacing:0;font-size:16px;line-height:1.6;padding:13px 14px}.gate .password-count{font-size:11px;margin:0 0 12px}.gate .password-hint{font-size:11px;line-height:1.7;color:var(--muted)}.gate .btn{margin-top:4px}.gate .err:empty{display:none}
 .set-card{position:relative}.set-card h3{padding-right:32px}.info-button{border:1px solid #a99bc055;background:#ffffff05;color:#c9bfdc;border-radius:50%;height:24px;width:24px;font:600 13px Georgia,serif;cursor:pointer;position:absolute;right:14px;top:14px;padding:0}.info-button:before{content:"";position:absolute;inset:-10px}.info-button:hover,.info-button[aria-expanded=true]{background:#8f7bff33;border-color:#aa92ff}.info-copy{padding:12px;margin-top:14px!important;border-radius:12px;background:#8f7bff13;color:#c5c1d5!important;font-size:12px!important;line-height:1.8!important}.advanced-settings>summary{cursor:pointer;padding:15px 4px;font-size:14px;color:#d2ccdf}.advanced-settings>summary span{display:block;font-size:11px;color:var(--faint);padding:5px 0 0 17px}.advanced-settings .set-card{margin-top:14px}#chatWebhookForm .btn{margin-top:12px}
-@media(max-width:600px){.gate{padding:16px}.gate form{padding:26px 22px}.gate h1{font-size:27px}}
 /* Phone Settings: fixed header/footer, one scroll region and large native controls. */
 .password-settings { margin-top: 16px; border: 1px solid var(--edge); border-radius: 14px; padding: 0 12px; }
 .password-settings summary { cursor: pointer; padding: 14px 0; min-height: 48px; font-size: 14px; font-weight: 600; }
@@ -338,11 +324,11 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
 <body data-chat-enabled="__CHAT_ENABLED__">
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
-<main id="app" inert>
+<main id="app" inert hidden>
   <header class="glass credits">
     <div class="row">
       <span class="label">Viktor workspace credits</span>
-      <span class="head-actions"><a class="linkbtn" href="/chat">Chat ↗</a><button class="linkbtn" id="openSettings" type="button" aria-haspopup="dialog">Settings</button><button class="linkbtn" id="lock" type="button">Lock</button></span>
+      <span class="head-actions"><a class="linkbtn" href="/">Chat ↗</a><button class="linkbtn" id="openSettings" type="button" aria-haspopup="dialog">Settings</button><button class="linkbtn" id="lock" type="button">Lock</button></span>
     </div>
     <div class="count" id="creditCount" aria-live="polite">
       <b id="remaining">—</b><span id="total">Unavailable</span>
@@ -560,27 +546,6 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   </div>
 </dialog>
 
-<div class="gate" id="gate">
-  <form class="glass" id="gateForm" method="post" action="/auth/setup" autocomplete="on">
-    <!-- One fixed account: gives password managers a stable identity without asking for a username. -->
-    <input type="hidden" name="username" value="owner" autocomplete="username">
-    <h1 id="gateTitle">Viktor Router</h1>
-    <p id="gateHelp">Checking your lock…</p>
-    <span class="gate-mark" aria-hidden="true">✳</span>
-    <div id="legacyField" hidden><label for="legacyPin">Current access code · one-time upgrade</label><input id="legacyPin" name="legacy_pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
-    <div id="passwordFields">
-      <label for="password">Your password</label>
-      <input id="password" name="password" type="password" minlength="8" maxlength="1024" autocomplete="new-password" placeholder="8+ characters" aria-describedby="passwordHint passwordCount" required>
-      <label for="confirmPassword" id="confirmLabel">Confirm your password</label>
-      <input id="confirmPassword" name="confirm_password" type="password" maxlength="1024" autocomplete="new-password" placeholder="Enter the same password again" required>
-      <p class="password-count" id="passwordCount" aria-live="polite">8 characters minimum</p>
-    </div>
-    <p class="password-hint" id="passwordHint">Use a unique password. Google Password Manager can suggest, save and fill it.</p>
-    <button class="btn" type="submit" id="unlock" disabled>Unlock</button>
-    <div class="err" id="gateErr" role="alert"></div>
-  </form>
-</div>
-
 <script>
 (function () {
   "use strict";
@@ -597,11 +562,10 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   var POLL_MS = 1000;
   var MAX_WAIT_MS = 10 * 60 * 1000;
   var $ = function (id) { return document.getElementById(id); };
-  var app = $("app"), gate = $("gate"), gateErr = $("gateErr"), passwordInput = $("password");
-  var gateMode = "setup", legacyOwner = false;
+  var app = $("app");
   var answer = $("answer"), body = $("body"), stateEl = $("state");
   var send = $("send"), promptEl = $("prompt");
-  var authenticated = false, configured = null, checking = false, authVersion = 0;
+  var authenticated = false, checking = false, authVersion = 0;
   var credits = {};
   var creditFrame = 0;
   var creditRequest = 0, webhookRequest = 0, batchVersion = 0;
@@ -619,7 +583,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     return fetch(path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (res.status === 401 && path.indexOf("/auth/") !== 0) {
-          lock("Your session ended. It may have expired or been revoked. Open this address in the same Chrome browser.");
+          lock();
           throw new Error("Sign in again");
         }
         if (!res.ok) throw new Error(data.error || ("Request failed (" + res.status + ")"));
@@ -628,6 +592,9 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     });
   }
 
+  // Not signed in (any more): clear what is on screen and hand over to the
+  // sign-in on the chat home page, which also says why a session ended.
+  // A message is passed along in this tab's session storage, never in the address.
   function lock(message) {
     authVersion++;
     authenticated = false;
@@ -654,58 +621,26 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     $("addonRate").textContent = "";
     webhookMessage("");
     resetSettings();
-    gate.hidden = false;
-    gateErr.textContent = message || "";
-    passwordInput.value = "";
-    $("confirmPassword").value = ""; $("legacyPin").value="";
-    setTimeout(function () { passwordInput.focus(); }, 30);
+    app.hidden = true;
+    try { if (message) sessionStorage.setItem("viktor_router_signin_note", message); } catch (e) {}
+    window.location.replace("/" + (location.hash === "#settings" ? "#settings" : ""));
   }
-  function unlock() { authVersion++; authenticated = true; gate.hidden = true; app.inert = false; }
-  function configureGate(isConfigured, legacy, signed) {
-    configured = isConfigured; legacyOwner = !!legacy;
-    gateMode = legacy ? (signed ? "migrate" : "legacy") : isConfigured ? "login" : "setup";
-    var create = gateMode === "setup" || gateMode === "migrate", old = gateMode === "legacy";
-    $("gateTitle").textContent = old ? "Secure your workspace" : create ? (gateMode === "migrate" ? "Upgrade your password" : "Make this space yours") : "Welcome back";
-    $("gateHelp").textContent = old ? "Prove you own the current lock once. Then replace it with your own password."
-      : gateMode === "migrate" ? "Choose a password to replace your old access code. Your saved data stays."
-      : create ? "Create your own password. The first person to complete setup owns this workspace. Set it before sharing the address."
-      : "Enter your password to remember this device. Up to five browsers can stay signed in.";
-    $("legacyField").hidden=!old; $("legacyPin").disabled=!old; $("legacyPin").required=old;
-    $("passwordFields").hidden=old; passwordInput.disabled=old; passwordInput.required=!old;
-    $("confirmPassword").hidden=!create; $("confirmPassword").disabled=!create; $("confirmPassword").required=create;
-    $("confirmLabel").hidden=!create; $("passwordCount").hidden=!create;
-    $("gateForm").action = old || !create ? "/auth/login" : gateMode === "migrate" ? "/auth/migrate" : "/auth/setup";
-    $("passwordHint").textContent = old ? "Your existing code is used only for this upgrade, then retired."
-      : create ? "Use 8 or more characters. Save it in your password manager. There is no email reset."
-      : "This device stays signed in for up to 400 days unless you sign out, clear cookies, change password, or exceed five browsers.";
-    passwordInput.autocomplete=create?"new-password":"current-password";
-    $("unlock").textContent = old ? "Continue to upgrade" : create ? "Save password & continue" : "Sign in";
-    $("unlock").disabled=false;
-  }
-  passwordInput.addEventListener("input", function () {
-    var n=[...passwordInput.value.normalize("NFC").trim().replace(/\s+/gu," ")].length;
-    $("passwordCount").textContent=n+" characters · 8 minimum";
-  });
+  function unlock() { authVersion++; authenticated = true; app.hidden = false; app.inert = false; }
   function checkSession() {
     if (checking) return;
     checking = true;
     var version = authVersion;
     return api("/auth/status").then(function (s) {
       if (version !== authVersion) return;
-      var firstCheck = configured === null;
-      if (configured !== s.configured || legacyOwner !== !!s.legacy_pin) configureGate(s.configured, s.legacy_pin, s.authenticated);
-      if (s.authenticated && s.legacy_pin) { configureGate(true,true,true); gate.hidden=false; app.inert=true; return; }
-      if (s.authenticated) {
-        var wasLocked = !authenticated;
-        unlock();
-        if (wasLocked) { openSettingsFromHash(); }
-        if (wasLocked) loadDashboard().catch(function (err) { $("sessionNote").textContent = err.message; });
-      } else if (authenticated || firstCheck && s.reason) {
-        var message = s.reason === "session_ended" ? "This device was signed out. It may have expired or been revoked. Open this address in the same Chrome browser." : "";
-        lock(message);
-      }
-    }).catch(function (err) {
-      if (!authenticated) { gateErr.textContent = err.message; }
+      // Signed out, or an old access code that still needs its one-time upgrade:
+      // both are handled by the sign-in on the chat home page.
+      if (!s.authenticated || s.legacy_pin) { lock(); return; }
+      var wasLocked = !authenticated;
+      unlock();
+      if (wasLocked) { openSettingsFromHash(); }
+      if (wasLocked) loadDashboard().catch(function (err) { $("sessionNote").textContent = err.message; });
+    }).catch(function () {
+      if (!authenticated) lock();
     }).finally(function () { checking = false; });
   }
 
@@ -1199,43 +1134,22 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
       .then(function () {
         payload = null;
         // Successful navigation lets password managers recognize an updated password.
-        window.location.replace("/?password=changed#settings");
+        window.location.replace("/dashboard?password=changed#settings");
       }).catch(function (err) {
         if (version === settingsVersion) setMessage("passwordMessage", err.message, true);
       }).finally(function () { payload = null; $("changePassword").disabled = false; });
   });
-  if (new URLSearchParams(location.search).has("signed-in")) {
-    history.replaceState(null, "", "/" + location.hash);
-  }
   if (new URLSearchParams(location.search).get("password") === "changed") {
     setMessage("passwordMessage", "Password changed. This browser stayed signed in; other browsers were signed out.");
     $("passwordSettings").open = true;
-    history.replaceState(null, "", "/#settings");
+    history.replaceState(null, "", "/dashboard#settings");
   }
   // ---- end Settings & Controls ------------------------------------------
 
-  $("gateForm").addEventListener("submit", function (e) {
-    e.preventDefault();
-    if (configured === null) return;
-    var mode=gateMode, payload = mode==="legacy" ? {legacy_pin:$("legacyPin").value} : {password:passwordInput.value,confirm_password:$("confirmPassword").value};
-    gateErr.textContent = ""; $("unlock").disabled = true;
-    api(mode==="legacy" || mode==="login" ? "/auth/login" : mode==="migrate" ? "/auth/migrate" : "/auth/setup", { method:"POST",
-      headers:{"Content-Type":"application/json"},body:JSON.stringify(payload) }).then(function () {
-      payload=null;
-      if(mode==="legacy") { $("legacyPin").value=""; configureGate(true,true,true); return; }
-      // Keep the submitted fields intact until navigation so password managers can
-      // detect a successful sign-in/save. No credential is put in a URL or storage.
-      window.location.replace("/?signed-in=1" + (location.hash === "#settings" ? "#settings" : ""));
-    }).catch(function (err) {
-      gateErr.textContent = err.message;
-      // If setup was claimed elsewhere, make that state obvious.
-      checkSession();
-    }).then(function () { $("unlock").disabled = false; });
-  });
   $("lock").addEventListener("click", function () {
     authVersion++;
     api("/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
-      .then(function () { lock(""); }).catch(function (err) { $("sessionNote").textContent = err.message; });
+      .then(function () { lock(); }).catch(function (err) { $("sessionNote").textContent = err.message; });
   });
 
   checkSession();

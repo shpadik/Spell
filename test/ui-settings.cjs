@@ -1,10 +1,13 @@
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn} = require("node:child_process"), fs=require("node:fs"), path=require("node:path"), assert=require("node:assert/strict");
-const [head,base,out] = process.argv.slice(2), children=[];
+// node test/ui-settings.cjs <head-root> <output-dir>, or <head-root> <old-base-root> <output-dir> to also drive the pre-fix base.
+const args=process.argv.slice(2), [head,base,out]=args.length>2?args:[args[0],null,args[1]], children=[];
 // Generated local fixture values, never real owner credentials.
 const generated=()=>require("node:crypto").randomBytes(11).toString("base64url");
 const PASSWORD=generated(), NEXT=generated();
 fs.mkdirSync(out,{recursive:true});
+// Signed in and usable: chat hides #app until then, the dashboard keeps it inert.
+const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
 async function serve(root,port) {
  const child=spawn(process.execPath,["test/dev-server.mjs"],{cwd:root,env:{...process.env,PORT:String(port)},stdio:["ignore","pipe","inherit"]});children.push(child);
  await new Promise((resolve,reject)=>{child.stdout.on("data",b=>{if(String(b).includes("http://"))resolve()});child.on("error",reject)});
@@ -12,17 +15,19 @@ async function serve(root,port) {
 (async()=>{
  let browser;
  try{
- await Promise.all([serve(head,8804),serve(base,8805)]);
+ await Promise.all([serve(head,8804),...(base?[serve(base,8805)]:[])]);
  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
  const results={};
- for(const [label,port] of [["before",8805],["after",8804]]){
+ for(const [label,port] of [...(base?[["before",8805]]:[]),["after",8804]]){
   const url=`http://localhost:${port}`, context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,reducedMotion:"reduce"});
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>{errors.push(String(e));console.log(label,"PAGE ERROR",String(e))});
   page.on("response",async r=>{if(r.status()>=400)console.log(label,"HTTP",r.status(),r.url(),await r.text())});
   await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
   await page.locator("#password").fill(PASSWORD);await page.locator("#confirmPassword").fill(PASSWORD);
   await page.locator("#unlock").click();
-  await page.waitForFunction(()=>!document.querySelector("#app").inert).catch(async e=>{await page.screenshot({path:path.join(out,`error-${label}.png`)});console.log(await page.locator("#gate").textContent());throw e});
+  // Sign-in is on the chat home page; a Settings link survives it and lands in Settings on the dashboard.
+  if(label==="after")await page.waitForURL(url+"/dashboard#settings");
+  await appReady(page).catch(async e=>{await page.screenshot({path:path.join(out,`error-${label}.png`)});console.log(await page.locator("body").innerText());throw e});
   await page.waitForTimeout(150);
   results[label]={deepLinkOpened:await page.locator("#settingsDialog").evaluate(el=>el.open)};
   await page.screenshot({path:path.join(out,`link-${label}-phone.png`)});
@@ -46,7 +51,7 @@ async function serve(root,port) {
   const other=await browser.newContext(),op=await other.newPage();
   await op.goto(url);await op.locator("#unlock:not([disabled])").waitFor();
   await op.locator("#password").fill(PASSWORD);await op.locator("#unlock").click();
-  await op.waitForFunction(()=>!document.querySelector("#app").inert);
+  await appReady(op);
   results[label].firstStillSignedIn=(await (await context.request.get(url+"/auth/status")).json()).authenticated;
   if(label==="after"){
    assert.equal(results[label].deepLinkOpened,true);assert.equal(results[label].firstStillSignedIn,true);
@@ -79,10 +84,11 @@ async function serve(root,port) {
     await page.locator("#closeSettings").click();
    }
    // Signed-out #settings survives the successful login navigation.
-   await page.locator("#lock").click();await page.locator("#gate").waitFor({state:"visible"});
+   await page.locator("#lock").click();await page.locator("#locked").waitFor({state:"visible"});
    await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
    await page.locator("#password").fill(NEXT);await page.locator("#unlock").click();
    await page.locator("#settingsDialog[open]").waitFor();
+   assert.equal(new URL(page.url()).pathname,"/dashboard");
    await page.locator("#closeSettings").click();await page.locator("#openSettings").click();
   } else {
    assert.equal(results[label].deepLinkOpened,false);assert.equal(results[label].firstStillSignedIn,false);

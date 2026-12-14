@@ -10,7 +10,7 @@ async function login(page){
   await page.goto("http://localhost:8799");
   await page.locator("#password").fill(password);
   if(await page.locator("#confirmPassword").isVisible())await page.locator("#confirmPassword").fill(password);
-  await page.locator("#unlock").click();await page.getByRole("link",{name:"Chat ↗"}).click();
+  await page.locator("#unlock").click(); // Sign-in is on the chat home page.
   await page.locator("#openModel").filter({hasText:"Claude Fable 5.2"}).waitFor();
 }
 async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,name+".png")});}}
@@ -102,7 +102,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
       await context.close();
     }
     const context=await browser.newContext();
-    await context.addInitScript(()=>{if(location.pathname==="/chat")Object.defineProperty(window,"localStorage",{get(){throw Error("storage disabled fixture");}});});
+    await context.addInitScript(()=>{if(location.pathname==="/")Object.defineProperty(window,"localStorage",{get(){throw Error("storage disabled fixture");}});});
     const page=await context.newPage();await login(page);
     await page.locator('[data-chat-mode="viktor"]').click();await page.locator("#planning").check();
     assert.equal(await page.locator('[data-chat-mode="viktor"]').getAttribute("aria-pressed"),"true");

@@ -36,7 +36,7 @@ async function fixture() {
       await page.goto("http://localhost:8796");
       await page.locator("#password").fill(password);
       if(await page.locator("#confirmPassword").isVisible())await page.locator("#confirmPassword").fill(password);
-      await page.locator("#unlock").click(); await page.getByRole("link",{name:"Chat ↗"}).click();
+      await page.locator("#unlock").click(); // Sign-in is on the chat home page.
       await page.locator("#voice:not([disabled])").waitFor();
       assert.match(await page.locator("#voiceStatus").innerText(),/audio may be sent/);
       await page.locator("#prompt").fill("Keep this draft. ");
@@ -53,7 +53,7 @@ async function fixture() {
       await page.locator("#voice").click();
       assert.equal(await page.locator("#voice").getAttribute("aria-pressed"),"false");
       assert.equal(await page.locator("#send").isEnabled(),true);
-      assert.equal(await page.locator(".message").count(),0,"dictation never auto-sends");
+      assert.equal(await page.locator("#messages .message").count(),0,"dictation never auto-sends");
       if(out) await page.screenshot({path:path.join(out,`mic-draft-${name}-fixture.png`)});
       // Browser errors recover without discarding typed text.
       for(const error of ["not-allowed","network","no-speech","audio-capture","service-not-allowed","language-not-supported","aborted"]) {
@@ -87,7 +87,7 @@ async function fixture() {
     await context.addInitScript(()=>{window.SpeechRecognition=undefined;window.webkitSpeechRecognition=undefined;});
     const page=await context.newPage();
     await page.goto("http://localhost:8796");await page.locator("#password").fill(password);await page.locator("#unlock").click();
-    await page.getByRole("link",{name:"Chat ↗"}).click();await page.locator("#app:not([hidden])").waitFor();
+    await page.locator("#app:not([hidden])").waitFor();
     assert.equal(await page.locator("#voice").isDisabled(),true);
     assert.match(await page.locator("#voiceStatus").innerText(),/unavailable/);
     console.log("PASS unsupported-browser explanation; no service/microphone contacted by these tests");

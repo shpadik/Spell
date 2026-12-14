@@ -41,8 +41,8 @@ let browser;
     await page.locator("#password").fill("synthetic-honest-wait");
     if (await page.locator("#confirmPassword").isVisible()) await page.locator("#confirmPassword").fill("synthetic-honest-wait");
     await page.locator("#unlock").click();
-    await page.waitForFunction(() => !document.querySelector("#app").inert);
-    await page.getByRole("link", { name: "Chat ↗" }).click();
+    // Sign-in is on the chat home page: no dashboard hop.
+    await page.locator("#app:not([hidden])").waitFor();
     await page.locator("#prompt").fill("Synthetic delayed reply check.");
     const receipt = event("receipt");
     await page.locator("#send").click(); await receipt;

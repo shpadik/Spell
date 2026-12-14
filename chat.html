@@ -28,7 +28,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
 .stop-dots{position:absolute;inset:0 20px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:2}.stop-dots i{height:4px;width:4px;border-radius:50%;background:#8e8b9b}.stop-dots i.filled{background:#fff}
 .energy.recommended{box-shadow:0 0 18px #8f7bff30,inset 0 2px 8px #0006;border-color:#b7b0df66}
 
-.levels{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;align-items:start;margin:11px -8px 0;font-size:12px;color:#92929c;min-height:36px}.levels>span{text-align:center;line-height:1.4;position:relative;white-space:nowrap}.levels .active{font-weight:650;color:#fff}.recommended-label{display:block;font-size:9px;font-weight:400;color:#a8a8b2;margin-top:3px;white-space:nowrap}.sheet-footnote{font-size:12px;line-height:1.7;color:#9797a2;margin:20px 4px 0}.effort-help{font-size:10px;line-height:1.65;color:#858590;margin:10px 4px 0}.dialog-done{display:none}.auth-panel{max-width:440px;margin:20vh auto;padding:24px;text-align:center}.auth-panel h1{font-size:26px}.auth-panel p{line-height:1.9;color:var(--muted)}.history-dialog .history{max-height:58dvh}.history-dialog .dialog-head{margin-bottom:12px}@keyframes flow{to{background-position:150% 0}}@keyframes shimmer{to{opacity:.18;transform:translateY(1px)}}
+.levels{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;align-items:start;margin:11px -8px 0;font-size:12px;color:#92929c;min-height:36px}.levels>span{text-align:center;line-height:1.4;position:relative;white-space:nowrap}.levels .active{font-weight:650;color:#fff}.recommended-label{display:block;font-size:9px;font-weight:400;color:#a8a8b2;margin-top:3px;white-space:nowrap}.sheet-footnote{font-size:12px;line-height:1.7;color:#9797a2;margin:20px 4px 0}.effort-help{font-size:10px;line-height:1.65;color:#858590;margin:10px 4px 0}.dialog-done{display:none}.auth-panel{max-width:440px;margin:20vh auto;padding:24px;text-align:center}.auth-panel h1{font-size:26px}.auth-panel p{line-height:1.9;color:var(--muted)}.auth-panel form{text-align:left}.auth-panel h1,#gateHelp{text-align:center}.auth-panel .error{color:#ffb4b4;margin:14px 0 0}.history-dialog .history{max-height:58dvh}.history-dialog .dialog-head{margin-bottom:12px}@keyframes flow{to{background-position:150% 0}}@keyframes shimmer{to{opacity:.18;transform:translateY(1px)}}
 @media(max-width:900px){.shell{grid-template-columns:210px minmax(0,1fr)}.content,.compose-area{padding-left:22px;padding-right:22px}.topbar{padding:0 22px}.connection-label{display:none}}
 @media(max-width:600px){.shell{display:flex;min-height:400px}.sidebar{display:none}.workspace{width:100%}.mobile-only{display:inline-flex}.topbar{height:64px;padding:0 13px}.tabs{gap:17px}.tabs a{font-size:12px}.top-actions{gap:0}.top-actions button{border:0;padding:8px;font-size:11px;background:transparent}.content{padding:24px 17px}.welcome{margin:15vh auto 36px}.welcome h1{font-size:29px}.welcome>p{font-size:13px}.notice{font-size:11px;padding:12px 14px}.compose-area{padding:6px 12px max(12px,env(safe-area-inset-bottom))}.composer{padding:17px 14px 12px;border-radius:30px}.composer textarea{min-height:82px;font-size:16px;padding:0 9px 12px}.tools{gap:6px}.tool-left{gap:9px}.icon-button{min-width:32px;padding:5px;font-size:28px}.model-button{max-width:191px;font-size:13px;flex:1}.voice{width:30px;min-width:30px;padding:4px}.send{width:42px;min-width:42px;height:42px;min-height:42px}.footnote{font-size:9px;max-width:340px}.message-body{font-size:14px}.message.user .message-body{padding:13px 17px}.model-sheet{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:92dvh;border-radius:28px 28px 0 0;border:0;padding:13px 18px max(27px,env(safe-area-inset-bottom));animation:sheetIn .24s ease-out}.sheet-grab{display:block;width:36px;height:4px;background:#55555e;border-radius:99px;margin:0 auto 19px}.model-sheet .dialog-head{margin-bottom:22px}.model-sheet .dialog-head h2{font-size:22px}.preset-card{padding:16px;margin-bottom:10px;border-radius:21px}.custom-card{border-radius:22px;padding:17px 9px 23px}.custom-heading{font-size:16px;margin-left:8px}.model-row{font-size:15px;padding:15px 12px}.model-value{max-width:78%;gap:7px}.model-value b{font-size:14px}.speed-labels{margin-top:20px}.levels{font-size:11px}.recommended-label{font-size:8px}.sheet-footnote{font-size:12px;margin-top:20px}.effort-help{font-size:9px}.composer[data-busy=true] .model-button{max-width:155px}}@keyframes sheetIn{from{transform:translateY(24px);opacity:.5}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
@@ -118,7 +118,25 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
 </style>
 </head>
 <body>
-<section id="locked" class="auth-panel" hidden><div class="orb" aria-hidden="true"></div><h1>Your private workspace</h1><p>Sign in with your password on the dashboard to open chat. The same one-device session protects both tabs.</p><a class="button" href="/">Go to sign in →</a></section>
+<section id="locked" class="auth-panel" hidden>
+  <form id="gateForm" method="post" action="/auth/setup" autocomplete="on">
+    <!-- One fixed account: gives password managers a stable identity without asking for a username. -->
+    <input type="hidden" name="username" value="owner" autocomplete="username">
+    <h1 id="gateTitle">Viktor Router</h1>
+    <p id="gateHelp">Checking your lock…</p>
+    <div id="legacyField" hidden><label class="field-label" for="legacyPin">Current access code · one-time upgrade</label><input class="connection-input" id="legacyPin" name="legacy_pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
+    <div id="passwordFields">
+      <label class="field-label" for="password">Your password</label>
+      <input class="connection-input" id="password" name="password" type="password" minlength="8" maxlength="1024" autocomplete="new-password" placeholder="8+ characters" aria-describedby="passwordHint passwordCount" required>
+      <label class="field-label" for="confirmPassword" id="confirmLabel">Confirm your password</label>
+      <input class="connection-input" id="confirmPassword" name="confirm_password" type="password" maxlength="1024" autocomplete="new-password" placeholder="Enter the same password again" required>
+      <p class="small muted" id="passwordCount" aria-live="polite">8 characters minimum</p>
+    </div>
+    <p class="small muted" id="passwordHint">Use a unique password. Google Password Manager can suggest, save and fill it.</p>
+    <button class="connection-save" type="submit" id="unlock" disabled>Unlock</button>
+    <p class="error" id="gateErr" role="alert"></p>
+  </form>
+</section>
 <div id="app" class="shell" hidden>
   <aside class="sidebar" aria-label="Past chats">
     <div class="brand"><span class="mark" aria-hidden="true">V</span> Viktor Router</div>
@@ -129,7 +147,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   </aside>
   <main class="workspace">
     <header class="topbar">
-      <nav class="tabs" aria-label="Workspace"><button class="icon-button mobile-only" id="openHistory" aria-label="Open side menu" aria-haspopup="dialog" aria-controls="historyDialog" aria-expanded="false">☰</button><a href="/">Dashboard</a><a href="/chat" aria-current="page">Chat</a></nav>
+      <nav class="tabs" aria-label="Workspace"><button class="icon-button mobile-only" id="openHistory" aria-label="Open side menu" aria-haspopup="dialog" aria-controls="historyDialog" aria-expanded="false">☰</button><a href="/dashboard">Dashboard</a><a href="/" aria-current="page">Chat</a></nav>
       <div class="top-actions"><span class="small muted connection-label"><i class="status-dot" id="statusDot"></i><span id="connection">Not connected</span></span><button id="mobileNew" class="mobile-only" aria-label="Start new chat">＋ New</button><button id="manageConnection" aria-label="Manage chat connection" title="Manage chat connection">⚙</button><button id="lock">Lock</button></div>
     </header>
     <div class="content" id="content">
@@ -187,7 +205,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     <input id="connectionUrl" class="connection-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your private webhook link" maxlength="4096" required>
     <button class="connection-save" id="saveConnection" type="submit">Save connection</button>
   </form>
-  <a class="connection-settings-link" href="/#settings">Open all settings →</a>
+  <a class="connection-settings-link" href="/dashboard#settings">Open all settings →</a>
   <p id="connectionMessage" class="small" role="status"></p>
   <button id="disconnectChat" type="button" class="connection-remove" hidden>Disconnect webhook</button>
   <p class="small muted">Anyone signed in can use your Viktor credits. No site usage caps are added. Only one Viktor workspace is supported.</p>
@@ -237,9 +255,9 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   <div class="dialog-head"><h2 id="historyTitle"><span class="mark" aria-hidden="true">V</span> Your workspace</h2><button id="closeHistory" class="icon-button" aria-label="Close side menu">×</button></div>
   <button id="menuNew" class="menu-new" type="button">＋ New chat</button>
   <nav class="menu-nav" aria-label="Places">
-    <a href="/"><span aria-hidden="true">▦</span> Dashboard</a>
-    <a href="/chat" aria-current="page"><span aria-hidden="true">◫</span> Chat</a>
-    <a href="/#settings"><span aria-hidden="true">⚙</span> Settings</a>
+    <a href="/dashboard"><span aria-hidden="true">▦</span> Dashboard</a>
+    <a href="/" aria-current="page"><span aria-hidden="true">◫</span> Chat</a>
+    <a href="/dashboard#settings"><span aria-hidden="true">⚙</span> Settings</a>
     <button id="menuConnection" type="button"><span aria-hidden="true">◇</span> Viktor connection</button>
   </nav>
   <div class="history-head"><h3 class="eyebrow">Past chats</h3></div>
@@ -362,14 +380,86 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   const error = text => { $("error").textContent = text; };
   async function api(path, options = {}) {
     const response = await fetch(path, options);
-    if (response.status === 401) { endSession(); throw Error("Your session ended. Sign in again on the dashboard."); }
+    // A wrong password at sign-in is a 401 too; only other routes mean the session ended.
+    if (response.status === 401 && !path.startsWith("/auth/")) { endSession(signedOutNote); throw Error("Your session ended. Sign in again."); }
     let data;
     try { data = await response.json(); } catch { throw Error("The server could not be reached. Try again when connected."); }
     if (!response.ok) throw Error(data.error || "Request failed.");
     return data;
   }
   const post = (path, body = {}) => api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  function endSession() {
+  // ---- Sign-in: the one place the owner password is entered (first setup, sign-in
+  // and the old access-code upgrade). The fixed "owner" identity, named fields and
+  // the page load after success are what let password managers save and fill.
+  const signedOutNote = "This device was signed out. It may have expired or been revoked. Open this address in the same Chrome browser.";
+  const endedNote = state => state.reason === "session_ended" ? signedOutNote : "";
+  let ownerSet = null, legacyOwner = false, gateMode = "setup";
+  // A note the dashboard left for this sign-in, such as after "Sign out everywhere".
+  function handoverNote() {
+    try { const note = sessionStorage.getItem("viktor_router_signin_note") || ""; sessionStorage.removeItem("viktor_router_signin_note"); return note; }
+    catch { return ""; }
+  }
+  function configureGate(isConfigured, legacy, signed) {
+    ownerSet = isConfigured; legacyOwner = !!legacy;
+    gateMode = legacy ? (signed ? "migrate" : "legacy") : isConfigured ? "login" : "setup";
+    const create = gateMode === "setup" || gateMode === "migrate", old = gateMode === "legacy";
+    $("gateTitle").textContent = old ? "Secure your workspace" : create ? (gateMode === "migrate" ? "Upgrade your password" : "Make this space yours") : "Welcome back";
+    $("gateHelp").textContent = old ? "Prove you own the current lock once. Then replace it with your own password."
+      : gateMode === "migrate" ? "Choose a password to replace your old access code. Your saved data stays."
+      : create ? "Create your own password. The first person to complete setup owns this workspace. Set it before sharing the address."
+      : "Enter your password to remember this device. Up to five browsers can stay signed in.";
+    $("legacyField").hidden = !old; $("legacyPin").disabled = !old; $("legacyPin").required = old;
+    $("passwordFields").hidden = old; $("password").disabled = old; $("password").required = !old;
+    $("confirmPassword").hidden = !create; $("confirmPassword").disabled = !create; $("confirmPassword").required = create;
+    $("confirmLabel").hidden = !create; $("passwordCount").hidden = !create;
+    $("gateForm").action = old || !create ? "/auth/login" : gateMode === "migrate" ? "/auth/migrate" : "/auth/setup";
+    $("passwordHint").textContent = old ? "Your existing code is used only for this upgrade, then retired."
+      : create ? "Use 8 or more characters. Save it in your password manager. There is no email reset."
+      : "This device stays signed in for up to 400 days unless you sign out, clear cookies, change password, or exceed five browsers.";
+    $("password").autocomplete = create ? "new-password" : "current-password";
+    $("unlock").textContent = old ? "Continue to upgrade" : create ? "Save password & continue" : "Sign in";
+    $("unlock").disabled = false;
+  }
+  $("password").oninput = () => {
+    const n = [...$("password").value.normalize("NFC").trim().replace(/\s+/gu," ")].length;
+    $("passwordCount").textContent = n + " characters · 8 minimum";
+  };
+  $("gateForm").onsubmit = async e => {
+    e.preventDefault(); if (ownerSet === null) return;
+    const mode = gateMode;
+    let payload = mode === "legacy" ? {legacy_pin:$("legacyPin").value} : {password:$("password").value,confirm_password:$("confirmPassword").value};
+    $("gateErr").textContent = ""; $("unlock").disabled = true;
+    try {
+      await post(mode === "legacy" || mode === "login" ? "/auth/login" : mode === "migrate" ? "/auth/migrate" : "/auth/setup", payload);
+      if (mode === "legacy") { $("legacyPin").value = ""; configureGate(true,true,true); return; }
+      // Keep the submitted fields intact until this page load so password managers can
+      // detect a successful sign-in/save. No credential is put in a URL or storage.
+      location.replace("/?signed-in=1" + location.hash);
+    } catch(err) {
+      $("gateErr").textContent = err.message; $("unlock").disabled = false;
+      // If setup was claimed elsewhere, make that state obvious.
+      recheckGate();
+    } finally { payload = null; }
+  };
+  // The sign-in screen does not poll: an open tab must not use up the Worker's daily
+  // request allowance. It looks again when you come back to the tab.
+  async function recheckGate() {
+    if (authenticated || checking || document.hidden) return; checking = true;
+    try {
+      const state = await api("/auth/status");
+      if (state.authenticated && !state.legacy_pin) { location.reload(); return; } // Signed in from another tab.
+      if (ownerSet !== state.configured || legacyOwner !== !!state.legacy_pin || (gateMode === "migrate") !== !!(state.legacy_pin && state.authenticated))
+        configureGate(state.configured, state.legacy_pin, state.authenticated);
+    } catch(e) { $("gateErr").textContent = e.message; }
+    finally { checking = false; }
+  }
+  window.addEventListener("focus",recheckGate);
+  // Old Settings links (/#settings): Settings still lives on the dashboard page.
+  const settingsLink = () => location.hash === "#settings";
+  window.addEventListener("hashchange",()=>{ if (authenticated && settingsLink()) location.replace("/dashboard#settings"); });
+  if (new URLSearchParams(location.search).has("signed-in")) window.history.replaceState(null,"","/"+location.hash);
+  // ---- end Sign-in
+  function endSession(message = "") {
     cancelSpeech();
     authenticated = false; generation++; activeJob = null; busy = false; preparing = false;
     $("attachmentStatus").textContent=""; $("attachmentStatus").hidden=true;
@@ -378,6 +468,8 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     $("prompt").value = ""; $("messages").replaceChildren(); $("history").replaceChildren(); $("mobileHistory").replaceChildren();
     $("modelSelect").replaceChildren(); $("attachments").replaceChildren();
     document.querySelectorAll("dialog[open]").forEach(d => d.close());
+    $("gateErr").textContent = message;
+    setTimeout(() => { if (!authenticated) $(gateMode === "legacy" ? "legacyPin" : "password").focus(); }, 30);
   }
 
   async function refreshConnection() {
@@ -815,19 +907,23 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   }
   async function heartbeat() {
     if(checking || !authenticated || document.hidden) return; checking=true;
-    try { const state=await api("/auth/status"); if(!state.authenticated) { endSession(); return; } if(busy) await pollJob(); }
+    try { const state=await api("/auth/status"); if(!state.authenticated) { endSession(endedNote(state)); return; } if(busy) await pollJob(); }
     catch(e) { if(authenticated) error("Connection interrupted. Your saved Viktor run is not resent; checking resumes when connected."); }
     finally { checking=false; updatePending(); }
   }
-  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) heartbeat(); });
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) { heartbeat(); recheckGate(); } });
   window.addEventListener("online",heartbeat);
   // Fast bounded snapshot polling only while a message is active.
   setInterval(()=>{ if(busy) heartbeat(); },500);
   setInterval(()=>{ if(!busy) heartbeat(); },3000);
   async function init() {
     try {
-      const state=await api("/auth/status"); if(!state.authenticated) { endSession(); return; }
-      authenticated=true; $("app").hidden=false;
+      const state=await api("/auth/status"), note=handoverNote();
+      configureGate(state.configured,state.legacy_pin,state.authenticated);
+      // Signed out, or an old access code that still needs its one-time upgrade.
+      if(!state.authenticated || state.legacy_pin) { endSession(note || endedNote(state)); return; }
+      if(settingsLink()) { location.replace("/dashboard#settings"); return; }
+      authenticated=true; $("locked").hidden=true; $("app").hidden=false;
       const version=generation, status=await api("/api/chat/status");
       if(!authenticated || version!==generation) return;
       configured=status.configured; $("noticeTitle").textContent=configured?"Your Viktor workspace":"One connection away";
@@ -844,7 +940,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
       updateControls();
     } catch(e) {
       if(authenticated) { error(e.message); $("noticeTitle").textContent="Connection needs attention"; $("noticeText").textContent="Reload to try again. The dashboard is unaffected. No message has been automatically resent."; }
-      else $("locked").hidden=false;
+      else { $("locked").hidden=false; $("gateErr").textContent=e.message; }
     }
   }
   init();
