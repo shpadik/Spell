@@ -64,8 +64,10 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    assert.equal(await page.locator('a[href^="/dashboard"], a[href^="/settings"]').count(),0,"no links to old pages");
    await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();
    assert.equal(page.url(),base+"/#settings");
-   for(const id of ["creditCount","connectCredits","webhookForm","settingsConnection","passwordSettings","lock","revokeAll","saveSettings"]){
+   for(const id of ["creditCount","connectCredits","webhookForm","settingsConnection","passwordSettings","lock","revokeAll"]){
     await page.locator("#"+id).scrollIntoViewIfNeeded();assert.equal(await page.locator("#"+id).isVisible(),true,id);}
+   assert.deepEqual(await page.locator("#settingsDialog .group-label").allInnerTexts(),["VIKTOR CONNECTION","CREDITS","WEBHOOKS","ACCOUNT & SECURITY"]);
+   assert.equal(await page.locator("#settingsDialog .advanced, #settingsDialog #saveSettings, #settingsDialog .info-button").count(),0,"no dead or saved-only controls");
    assert.equal(await page.locator("#settingsDialog #gateForm, #settingsDialog #password, #settingsDialog #unlock").count(),0,"Settings has no sign-in of its own");
    await page.locator("#closeSettings").click();assert.equal(page.url(),base+"/");await inChat(page);
    await page.locator("#openHistory").click();await page.locator("#menuSettings").click();

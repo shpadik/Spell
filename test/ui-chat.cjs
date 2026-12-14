@@ -86,8 +86,7 @@ async function login(page,url,capture) {
       await appReady(page);
       assert.equal(await page.locator("#locked").isVisible(),false,"device remembered without entering password twice");
       await openDashboard(page);
-      await page.getByRole("button",{name:"About Your Viktor connection",exact:true}).click();
-      assert.equal(await page.locator("#settingHelp0").isVisible(),true);
+      assert.equal(await page.getByText("Every Chat message goes to this one link.").isVisible(),true);
       assert.equal(await page.locator("#pinForm").count(),0);
       await page.screenshot({path:path.join(out,`settings-after-${name}.png`)});
       // The one webhook form: the connection sheet, opened on top of Settings.
