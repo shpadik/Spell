@@ -403,3 +403,18 @@ test("in-flight password login cannot revive a credential replaced in Settings",
   assert.equal((await status(cookieOf(replacement))).authenticated, true);
   assert.equal((await post("/auth/login", {password:OTHER})).status, 200);
 });
+
+
+test("new owner setup clears orphaned remembered devices after an owner-record wipe", async () => {
+  const oldCookie = cookieOf(await setup());
+  await post("/auth/login", {password:PASSWORD});
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM router_sessions").get().n, 1);
+  env.DB.db.prepare("DELETE FROM router_auth WHERE id = 1").run();
+  assert.equal((await status(oldCookie)).authenticated, false);
+  const response = await setup(OTHER);
+  assert.equal(response.status, 200);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM router_sessions").get().n, 0);
+  assert.equal((await status(oldCookie)).authenticated, false);
+  assert.equal((await call("/credits", {cookie:oldCookie})).status, 401);
+  assert.equal((await status(cookieOf(response))).authenticated, true);
+});

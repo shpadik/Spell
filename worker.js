@@ -178,10 +178,15 @@ async function auth(request, env, url) {
   if (path === "/auth/setup") {
     const salt = randomToken(), hashed = await credentialHash(password, salt, PASSWORD_ITERATIONS);
     // pin_hash is a historical column name, not a PIN: credential_version selects its algorithm.
-    const result = await stmt(env, `INSERT OR IGNORE INTO router_auth
-      (id, salt, pin_hash, session_hash, expires_at, credential_version) VALUES (1, ?, ?, ?, ?, ?)`,
-      salt, hashed, sessionHash, expires, PASSWORD_VERSION).run();
-    if (!result.meta?.changes) return json({ error: "An owner credential was just set. Sign in first.", configured: true }, 409);
+    const results = await env.DB.batch([
+      stmt(env, `INSERT OR IGNORE INTO router_auth
+        (id, salt, pin_hash, session_hash, expires_at, credential_version) VALUES (1, ?, ?, ?, ?, ?)`,
+        salt, hashed, sessionHash, expires, PASSWORD_VERSION),
+      // A new owner must never inherit orphaned cookies after an operator recovery.
+      // A losing concurrent setup cannot clear the winning owner's devices.
+      clearOtherDevices(env, sessionHash),
+    ]);
+    if (!results[0].meta?.changes) return json({ error: "An owner credential was just set. Sign in first.", configured: true }, 409);
   } else if (path === "/auth/migrate" || changing) {
     const salt = randomToken(), hashed = await credentialHash(password, salt, PASSWORD_ITERATIONS), now = Date.now();
     // Recheck both proof and credential after hashing; an in-flight revoked request cannot reset the owner.
