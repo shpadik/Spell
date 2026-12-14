@@ -15,18 +15,27 @@ async function dispatch(request) {
 globalThis.fetch = async (url, init) => {
   if (String(url) !== "https://hooks.example.com/synthetic?token=local-fixture") throw Error("Unexpected fixture egress");
   payload = JSON.parse(init.body);
-  process.send?.({ event: "receipt" });
+  process.send?.({ event: "receipt", messages: payload.messages });
   return new Promise((resolve, reject) => { accept = { resolve, reject }; });
 };
-process.on("message", async ({ command, id }) => {
+process.on("message", async ({ command, id, seq = 1, answer }) => {
   try {
     if (command === "accept") accept.resolve(new Response(null, { status: 202 }));
     if (command === "uncertain") accept.reject(Error("Synthetic uncertain delivery"));
     if (command === "refuse") accept.resolve(new Response(null, { status: 401 }));
-    if (command === "reply") {
+    if (command === "progress") {
       const response = await dispatch(new Request(payload.callback_url, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_id: payload.job_id, status: "done", answer: "Late synthetic reply.\nAll lines are preserved.", plan: "Synthetic plan." }),
+        body: JSON.stringify({ job_id: payload.job_id, status: "progress", seq, answer: answer || "Received your message." }),
+      }));
+      const ack=await response.json();
+      process.send?.({ event: "command", id, ack, status: response.status });
+      return;
+    }
+    if (command === "reply" || command === "fail") {
+      const response = await dispatch(new Request(payload.callback_url, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ job_id: payload.job_id, status: command === "fail" ? "error" : "done", answer: answer || "Late synthetic reply.\nAll lines are preserved.", plan: "Synthetic plan." }),
       }));
       if (!response.ok) throw Error("Fixture callback failed: " + response.status);
     }

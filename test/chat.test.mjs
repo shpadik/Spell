@@ -310,7 +310,7 @@ test("model presentation metadata matches reference tiers without changing handl
 test("script uses safe text rendering, scoped polling and no external provider path",()=>{
   const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8");
   assert.ok(!html.includes("innerHTML")); assert.match(html,/body.textContent = m.content/);
-  assert.match(html,/setInterval\(heartbeat,3000\)/);
+  assert.match(html,/if\(busy\) heartbeat\(\); },500/); assert.match(html,/if\(!busy\) heartbeat\(\); },3000/);
   assert.ok(!html.includes("Viktor agent handler"));
   assert.ok(!html.includes("Only configured model/effort pairs are shown"));
   assert.ok(!html.includes("openrouter.ai"));
@@ -542,4 +542,67 @@ test("delivery diagnostics cannot change dispatch or persistence if the logging 
     assert.equal((await getThread()).job.status, "waiting");
     assert.equal(sent.length, 1);
   } finally { console.info = original; }
+});
+
+
+test("authenticated public snapshots are nonterminal, monotonic and reload-safe", async () => {
+  await send();
+  const payload=sent[0].payload;
+  const progress=(seq,answer="Received your message.")=>callback(payload,{status:"progress",seq,answer,reasoning:undefined});
+  assert.equal((await progress(2)).status,409,"seq1 must establish the initial fresh ACK");
+  assert.deepEqual(await (await progress(1)).json(),{ok:true});
+  let data=await getThread();
+  assert.equal(data.job.status,"waiting");
+  assert.equal(data.messages.length,1,"snapshots are not conversation messages");
+  assert.equal(data.job.progress.seq,1);
+  assert.equal(data.job.progress.answer,"Received your message.");
+  const snapshot="Received your message.\nPublic <script>text</script> only.";
+  assert.deepEqual(await (await progress(3,snapshot)).json(),{ok:true});
+  for(const seq of [1,2,3])
+    assert.deepEqual(await (await progress(seq,"Stale overwrite")).json(),{ok:true,duplicate:true});
+  data=await getThread(); assert.equal(data.job.progress.answer,snapshot);
+  const lean=await (await call("/api/chat/jobs/"+payload.job_id+"?updates=1")).json();
+  assert.equal(lean.thread,undefined); assert.equal(lean.job.progress.seq,3);
+  await callback(payload,{answer:"Final full answer."});
+  data=await getThread(); assert.equal(data.job.progress,null);
+  assert.equal(data.messages.length,2); assert.equal(data.messages[1].content,"Final full answer.");
+  assert.deepEqual(await (await progress(4)).json(),{ok:true,duplicate:true});
+  const terminal=await (await call("/api/chat/jobs/"+payload.job_id+"?updates=1")).json();
+  assert.equal(terminal.thread.messages[1].content,"Final full answer.");
+  await send({text:"Follow-up"});
+  assert.deepEqual(sent[1].payload.messages,[{role:"user",content:"Help me plan"},{role:"assistant",content:"Final full answer."},{role:"user",content:"Follow-up"}]);
+  assert.equal(sent.length,2,"polling and snapshots cannot resend");
+});
+test("public snapshots validate capability, exact public body and bounded Unicode text", async () => {
+  await send(); const p=sent[0].payload;
+  const snapshot={status:"progress",seq:1,answer:"Public update",reasoning:undefined};
+  for(const seq of [0,-1,1.5,1001,"1",null])
+    assert.equal((await callback(p,{...snapshot,seq})).status,400);
+  for(const answer of ["","  ","x".repeat(4001),null])
+    assert.equal((await callback(p,{...snapshot,answer})).status,400);
+  for(const extra of [{reasoning:"Private text"},{plan:"Not a progress field"},{tools:[]}])
+    assert.equal((await callback(p,{...snapshot,...extra})).status,400);
+  const wrong=new URL(p.callback_url); wrong.searchParams.set("token","f".repeat(64));
+  assert.equal((await callback(p,snapshot,{url:wrong.href})).status,401);
+  assert.deepEqual(await (await callback(p,{...snapshot,answer:"🚀".repeat(4000)})).json(),{ok:true});
+  env.DB.db.prepare("UPDATE workspace_chat_jobs SET expires_at=? WHERE id=?").run(Date.now()-1,p.job_id);
+  assert.equal((await callback(p,{...snapshot,seq:2})).status,410);
+});
+test("concurrent snapshots cannot regress or recreate progress after terminal callbacks",async()=>{
+  await send(); const p=sent[0].payload;
+  const progress=(seq,answer)=>callback(p,{status:"progress",seq,answer,reasoning:undefined});
+  await progress(1,"Received.");
+  await Promise.all([progress(5,"Latest."),progress(3,"Older."),progress(4,"Middle.")]);
+  assert.equal((await getThread()).job.progress.seq,5);
+  await Promise.all([progress(6,"Still working."),callback(p,{status:"error",answer:"Explicit synthetic failure."})]);
+  const data=await getThread();
+  assert.equal(data.job.status,"error"); assert.equal(data.job.progress,null);
+  assert.equal(data.messages.length,2); assert.equal(data.messages[1].content,"Explicit synthetic failure.");
+  assert.deepEqual(await (await progress(7,"Late.")).json(),{ok:true,duplicate:true});
+});
+test("cancelled progress is never a fresh launch acknowledgement",async()=>{
+  await send(); const p=sent[0].payload;
+  await call("/api/chat/jobs/"+p.job_id+"/cancel",{method:"POST"});
+  assert.deepEqual(await (await callback(p,{status:"progress",seq:1,answer:"Received.",reasoning:undefined})).json(),{ok:true,duplicate:true});
+  assert.equal((await getThread()).job.status,"cancelled");
 });

@@ -166,3 +166,40 @@ the 60-second display-only notice (including reload), read-only reply checks,
 failed polls and late callbacks. The notice does not retry, cancel or expire a run.
 Explicit **Stop waiting** remains available with confirmation that late replies
 will not be saved in that chat.
+
+### Public progress callbacks and fast display
+
+The same message-scoped callback capability accepts a nonterminal public snapshot:
+
+```json
+{"job_id":"<current job id>","status":"progress","seq":1,"answer":"Received your message."}
+```
+
+- `seq` is an integer from 1 to 1000. The first snapshot must be 1; later snapshots
+  replace the previous one only if their sequence is larger. Each `answer` is a
+  cumulative public snapshot, not a delta, capped at 4000 Unicode characters.
+- Only the four shown fields are accepted on a progress callback. Do not include
+  private reasoning, raw tools, credentials or hidden system instructions.
+- Fresh durable progress returns `{"ok":true}`. A duplicate/stale/spent callback
+  returns `{"ok":true,"duplicate":true}`; expired callbacks return 410, malformed
+  bodies 400, and invalid capabilities 401. A handler must get a **fresh seq1 ACK**
+  before starting generation, and must never launch on a duplicate/ignored ACK.
+- Final `done` / `error` callbacks keep the existing full-answer contract, with no
+  `seq`. Progress does not become conversation history or get replayed to the
+  next turn. Final replies remain chunked, not truncated to the progress limit.
+- Pending browser polls use `?updates=1` and transfer only the bounded snapshot;
+  terminal polls return the complete saved thread. The browser checks every
+  500 ms while active, with no overlapping heartbeat and no automatic resend.
+  Background tabs pause checking and resume on visibility/online events.
+- Public updates are displayed only when actually received. This is snapshot
+  polling, **not token streaming**, live private reasoning or invented activity.
+  Saved progress and the full final answer survive reload.
+
+Run the browser proof with the isolated Playwright install documented above:
+
+```sh
+PLAYWRIGHT_MODULE=/tmp/router-browser/node_modules/playwright node test/ui-live-chat.cjs
+```
+
+The synthetic fixture measures local click-to-echo, mock receipt, progress-to-DOM
+and final-callback-to-DOM timing. These are not production latency guarantees.
