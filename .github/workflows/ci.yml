@@ -7,7 +7,8 @@ permissions:
   contents: read
 jobs:
   worker:
-    runs-on: ubuntu-latest
+    # Pin an OS supported by the pinned Playwright browser dependencies.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,3 +22,11 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/router-workerd" miniflare@5.20261208.1 esbuild@0.28.2
       - name: Actual workerd dispatch, callback and redirect regression
         run: WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-chat.cjs
+      - name: Install isolated browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/router-browser" playwright@1.58.2
+          "$RUNNER_TEMP/router-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Honest pending state and delayed-reply browser regression
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-honest-wait.cjs
+      - name: Live public updates and optimistic echo browser regression
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-live-chat.cjs

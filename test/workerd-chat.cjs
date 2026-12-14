@@ -90,6 +90,18 @@ async function run() {
     assert.equal(payload.mode, "viktor");
     assert.equal(payload.planning, true);
     assert.equal(payload.messages[0].content, "Synthetic first turn");
+    const progress = async (seq, answer) => call(payload.callback_url, { cookie: "", body: {
+      job_id: job, status: "progress", seq, answer,
+    } });
+    assert.equal((await progress(2, "Out of order first acknowledgement.")).status, 409);
+    assert.deepEqual(await (await progress(1, "Received the synthetic message.")).json(), { ok: true });
+    await Promise.all([progress(5, "Newest public snapshot."), progress(3, "Older snapshot.")]);
+    const live = await (await call("/api/chat/jobs/" + job + "?updates=1")).json();
+    assert.equal(live.thread, undefined);
+    assert.equal(live.job.progress.seq, 5);
+    assert.equal(live.job.progress.answer, "Newest public snapshot.");
+    assert.deepEqual(await (await progress(1, "Duplicate launch.")).json(), { ok: true, duplicate: true });
+    console.log("PASS workerd: fresh seq1 ACK, monotonic nonterminal public progress, bounded polling, no resend");
     const answer = "# Synthetic answer\n\n" + "Unicode 🚀 — full answer.\n".repeat(7000) + "\nFINAL-SENTINEL";
     const complete = async (p, text) => {
       const response = await call(p.callback_url, { cookie: "", body: {

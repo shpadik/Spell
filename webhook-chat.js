@@ -57,6 +57,8 @@ async function schema(env) {
       id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL,
       status TEXT NOT NULL, callback_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
       created_at INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '')`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chat_progress (
+      job_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, answer TEXT NOT NULL, updated_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chat_messages (
       seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
       chat_id TEXT NOT NULL, role TEXT NOT NULL, metadata TEXT NOT NULL)`),
@@ -75,6 +77,8 @@ async function expire(env) {
       WHERE status IN ('sending', 'waiting') AND expires_at <= ?`, now),
     env.DB.prepare(`UPDATE workspace_chats SET active_job = NULL WHERE active_job IN
       (SELECT id FROM workspace_chat_jobs WHERE status NOT IN ('sending', 'waiting'))`),
+    env.DB.prepare(`DELETE FROM workspace_chat_progress WHERE job_id NOT IN
+      (SELECT id FROM workspace_chat_jobs WHERE status IN ('sending', 'waiting'))`),
     q(env, "DELETE FROM workspace_chat_jobs WHERE expires_at < ? AND status NOT IN ('sending', 'waiting')", now - 86400000),
   ]);
 }
@@ -117,9 +121,11 @@ function attachmentsOf(items) {
   }
   return attachments;
 }
-function publicJob(row) {
+async function publicJob(env, row) {
+  const progress = row && PENDING.includes(row.status)
+    ? await q(env, "SELECT seq, answer, updated_at FROM workspace_chat_progress WHERE job_id = ?", row.id).first() : null;
   return row ? { id: row.id, status: row.status, model: row.model, effort: row.effort,
-    error: row.error, created_at: row.created_at, expires_at: row.expires_at } : null;
+    error: row.error, created_at: row.created_at, expires_at: row.expires_at, progress } : null;
 }
 async function thread(env, id) {
   const row = await q(env, "SELECT * FROM workspace_chats WHERE id = ?", id).first();
@@ -141,7 +147,7 @@ async function thread(env, id) {
     const message = byID.get(part.id);
     if (message) message.plan = (message.plan || "") + part.content;
   }
-  return { id: row.id, title: row.title, messages, job: publicJob(latest) };
+  return { id: row.id, title: row.title, messages, job: await publicJob(env, latest) };
 }
 function contentStatements(env, id, content, kind = "answer") {
   // Fixed SQL for each kind: callback input is never used as a SQL identifier.
@@ -233,6 +239,24 @@ export async function chatCallback(request, env, url) {
   const parsed = await readJSON(request);
   if (parsed.response) return parsed.response;
   const data = parsed.data;
+  if (data?.status === "progress") {
+    if (data.job_id !== id || !Number.isInteger(data.seq) || data.seq < 1 || data.seq > 1000 ||
+        typeof data.answer !== "string" || !data.answer.trim() || [...data.answer].length > 4000 ||
+        Object.keys(data).some(key => !["job_id","status","seq","answer"].includes(key)))
+      return reply({ error: "Invalid public progress snapshot." }, 400);
+    const previous = await q(env, "SELECT seq FROM workspace_chat_progress WHERE job_id = ?", id).first();
+    if (!previous && data.seq !== 1) return reply({ error: "Initial progress acknowledgement required." }, 409);
+    // Atomic monotonic snapshot: concurrent stale callbacks cannot regress it.
+    // Recheck the active capability inside the write, not just before parsing.
+    const result = await q(env, `INSERT INTO workspace_chat_progress (job_id, seq, answer, updated_at)
+      SELECT ?, ?, ?, ? WHERE EXISTS (
+        SELECT 1 FROM workspace_chat_jobs j JOIN workspace_chats c ON c.id = j.chat_id
+        WHERE j.id = ? AND j.status IN ('sending','waiting') AND j.expires_at > ? AND c.active_job = j.id)
+      ON CONFLICT(job_id) DO UPDATE SET seq = excluded.seq, answer = excluded.answer, updated_at = excluded.updated_at
+      WHERE excluded.seq > workspace_chat_progress.seq`,
+      id, data.seq, data.answer, Date.now(), id, Date.now()).run();
+    return reply(result.meta?.changes ? { ok: true } : { ok: true, duplicate: true });
+  }
   if (data?.job_id !== id || !["done", "error"].includes(data.status) || typeof data.answer !== "string" ||
       !data.answer.trim() ||
       (data.reasoning !== undefined && typeof data.reasoning !== "string") ||
@@ -253,6 +277,7 @@ export async function chatCallback(request, env, url) {
       SELECT ?, ?, 'assistant', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)
       AND EXISTS (SELECT 1 FROM workspace_chat_jobs WHERE id = ? AND status = ?)`,
     messageID, job.chat_id, JSON.stringify(assistant), job.chat_id, id, id, data.status),
+    q(env, "DELETE FROM workspace_chat_progress WHERE job_id = ?", id),
     ...contentStatements(env, messageID, data.answer),
     ...(data.plan ? contentStatements(env, messageID, data.plan, "plan") : []),
     q(env, `UPDATE workspace_chats SET active_job = NULL, updated_at = ? WHERE id = ? AND active_job = ?
@@ -325,7 +350,13 @@ export async function webhookChat(request, env, url, ctx) {
       ]);
       return reply({ ok: true });
     }
-    if (method === "GET" && !jobMatch[2]) return reply({ job: publicJob(job), thread: await thread(env, job.chat_id) });
+    if (method === "GET" && !jobMatch[2]) {
+      const saved = await publicJob(env, job);
+      // Pending polls transfer only the latest bounded snapshot, not the entire
+      // conversation every second. Terminal polls return the full saved reply.
+      return reply({ job: saved, ...(url.searchParams.get("updates") === "1" && PENDING.includes(job.status)
+        ? {} : { thread: await thread(env, job.chat_id) }) });
+    }
   }
   if (path !== "/send" || method !== "POST") return reply({ error: "Not found." }, 404);
   const destination = await webhookURL(env), origin = callbackOrigin(url, env);
