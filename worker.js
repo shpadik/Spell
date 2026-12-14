@@ -28,9 +28,9 @@ function normalizePassword(value) {
   if (typeof value !== "string" || value.length > 4096) return null;
   const normalized = value.normalize("NFC").trim().replace(/\s+/gu, " ");
   const length = [...normalized].length;
-  return length >= 15 && length <= 1024 ? normalized : null;
+  return length >= 8 && length <= 1024 ? normalized : null;
 }
-const passwordError = () => json({ error: "Use 15 to 1,024 characters after normalization; 16 or more recommended." }, 400);
+const passwordError = () => json({ error: "Use 8 to 1,024 characters after normalization." }, 400);
 const rememberedDevice = {
   remembered_device: true, remember_device_days: 400,
   device_notice: "This browser is remembered for up to 400 days unless you sign out, clear cookies, change password, or exceed five remembered devices. Open links in the same Chrome browser; in-app browsers do not share cookies.",

@@ -4,7 +4,7 @@ A private credits dashboard and a separate **Chat** tab backed by one webhook in
 
 ## First visit: claim your workspace
 
-Create and confirm your own **password of 16 or more characters** (not words). The minimum is **15 characters** so Chrome/Google Password Manager’s default suggested password is accepted; letters, numbers, symbols and longer passphrases work. Use a unique randomly generated password and save it in your password manager. No default password is supplied or committed. **The first visitor can claim an unconfigured public address. Complete setup yourself immediately, before sharing it.** There is no public reset or email recovery. An explicitly approved operator recovery wipe must clear both `router_auth` and `router_sessions`; successful setup also atomically discards any orphaned remembered-device hashes.
+Create and confirm your own **password of at least 8 characters**; letters, numbers, symbols and longer passphrases work. Use a unique randomly generated password and save it in your password manager. No default password is supplied or committed. **The first visitor can claim an unconfigured public address. Complete setup yourself immediately, before sharing it.** There is no public reset or email recovery. An explicitly approved operator recovery wipe must clear both `router_auth` and `router_sessions`; successful setup also atomically discards any orphaned remembered-device hashes.
 
 Passwords are NFC/whitespace-normalized, salted and hashed with PBKDF2-SHA-256 (10,000 iterations); plaintext is never stored, returned or logged. D1's existing `router_auth.pin_hash` column is retained for migration but holds the password hash for credential version 1. The existing 10,000-round cost is retained for Workers Free CPU headroom (100,000 rounds previously exceeded its 10 ms request budget). The shorter character-based rule makes a unique random, manager-generated password especially important; do not use a predictable sentence. This unchanged work factor is low by modern password-hashing standards. Actual deployed CPU still needs verification. Raising the cost requires a versioned migration and checking the hosting plan.
 
@@ -132,7 +132,7 @@ PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-modes.cjs
 npx --yes wrangler deploy --dry-run --outdir /tmp/router-build
 ```
 
-Local data resets on server restart. Use a made-up password of at least 15 characters. `PREVIEW_WEBHOOKS=1` stubs add-on HEAD checks; `PREVIEW_CHAT=1` separately exercises the paused legacy runner. Production has no simulated answer fallback.
+Local data resets on server restart. Use a made-up password of at least 8 characters. `PREVIEW_WEBHOOKS=1` stubs add-on HEAD checks; `PREVIEW_CHAT=1` separately exercises the paused legacy runner. Production has no simulated answer fallback.
 
 Browser tests walk real controls for password setup/login, remembered device, Settings explainers, write-only connection save/disconnect, missing-connection state, exact model/effort picks, attachment, queued send, reload before callback, answer/summary, history, delete and lock on desktop and phone. Fixtures are explicitly labelled; they are not evidence of paid model inference. A describe-only Fable 5.2 Low handler test succeeded in Viktor, but site-to-Viktor-to-site callback delivery, attachments and the other models still require live verification.
 

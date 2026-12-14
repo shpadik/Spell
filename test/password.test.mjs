@@ -54,7 +54,7 @@ function beforeWrite(pattern, effect) {
 
 test("new installs reject PIN-only setup and require a valid confirmed character-based password", async () => {
   assert.equal((await post("/auth/setup", { pin: LEGACY_PIN, confirm_pin: LEGACY_PIN })).status, 400);
-  for (const password of [null, 17, "x".repeat(14), " ".repeat(64), "x".repeat(1025) + " " + Array(15).fill("word").join(" ")]) {
+  for (const password of [null, 17, "x".repeat(7), " ".repeat(64), "x".repeat(1025) + " " + Array(15).fill("word").join(" ")]) {
     assert.equal((await setup(password)).status, 400);
   }
   assert.equal((await setup(PASSWORD, OTHER)).status, 400);
@@ -78,10 +78,10 @@ test("setup normalizes NFC and whitespace, stores only salted versioned PBKDF2-S
   assert.equal((await post("/auth/login", { password: decomposed })).status, 200);
 });
 
-test("exact normalized character bounds: 15 and 1024 accepted, 14 and 1025 rejected", async () => {
+test("exact normalized character bounds: 8 and 1024 accepted, 7 and 1025 rejected", async () => {
   const atLength = n => "x".repeat(n);
-  assert.equal((await setup(atLength(14))).status, 400);
-  assert.equal((await setup(atLength(15))).status, 200);
+  assert.equal((await setup(atLength(7))).status, 400);
+  assert.equal((await setup(atLength(8))).status, 200);
   env = { DB: fakeDB() };
   assert.equal((await setup(atLength(1025))).status, 400);
   assert.equal((await setup(atLength(1024))).status, 200);
