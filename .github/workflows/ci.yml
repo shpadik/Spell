@@ -7,7 +7,8 @@ permissions:
   contents: read
 jobs:
   worker:
-    runs-on: ubuntu-latest
+    # Pin an OS supported by the pinned Playwright browser dependencies.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

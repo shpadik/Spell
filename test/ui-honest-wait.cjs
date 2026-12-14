@@ -4,7 +4,8 @@ const { fork } = require("node:child_process");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const out = process.env.PROOF_DIR || "/tmp/honest-wait-proof";
+const os = require("node:os");
+const out = process.env.PROOF_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "router-honest-wait-"));
 fs.mkdirSync(out, { recursive: true });
 const fixture = fork(path.join(__dirname, "honest-wait-fixture.mjs"), [], { stdio: ["ignore", "inherit", "inherit", "ipc"] });
 let serial = 0;
@@ -90,6 +91,10 @@ let browser;
     await page.clock.fastForward(61000);
     assert.match(await page.locator("#pending").textContent(), /No reply yet/);
     assert.match(await page.locator("#pending").textContent(), /Delivery is not confirmed/);
+    // Freeze background polling so the next injected failure belongs to the
+    // manual check, not a heartbeat racing the click.
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 100)));
+    await page.locator("#checkReply:not([disabled])").waitFor();
     // A failed read-only check must keep the saved run and recover, never retry it.
     await page.route("**/api/chat/jobs/*", r => r.abort(), { times: 1 });
     await page.locator("#checkReply").click();

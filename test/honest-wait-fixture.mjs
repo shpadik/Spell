@@ -37,9 +37,11 @@ process.on("message", async ({ command, id }) => {
 http.createServer(async (req, res) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
-  const response = await dispatch(new Request("http://localhost:8797" + req.url, {
+  // This constructs an in-process Worker Request, not an outbound fetch.
+  // dispatch calls worker.fetch directly; global fetch above fails closed.
+  const response = await dispatch(new Request("http://localhost:8797" + req.url, { // NOSONAR — internal test routing, no network sink.
     method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
   }));
   res.writeHead(response.status, Object.fromEntries(response.headers));
   res.end(Buffer.from(await response.arrayBuffer()));
-}).listen(8797, () => process.send?.({ event: "ready" }));
+}).listen(8797, "127.0.0.1", () => process.send?.({ event: "ready" }));
