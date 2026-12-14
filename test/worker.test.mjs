@@ -49,7 +49,7 @@ async function deep() {
 }
 
 test("page preserves lock, glass orb, safe text rendering, mode and memory controls", async () => {
-  const res = await call("/"), html = await res.text();
+  const res = await call("/dashboard"), html = await res.text();
   assert.equal(res.status, 200);
   for (const text of ["Viktor workspace credits", 'id="orb"', "localStorage", 'value="auto" checked', "Deep (3-Stage)", "Clear Session Memory", "Executing A &amp; B", "body.textContent"]) assert.ok(html.includes(text), text);
   for (const secret of [PASSWORD, env.CALLBACK_SECRET, env.VIKTOR_WEBHOOK_URL]) assert.ok(!html.includes(secret));
@@ -66,7 +66,7 @@ test("dashboard needs no secrets; restored chat still fails closed without its t
     const value = env[name]; delete env[name];
     assert.equal((await call("/credits")).status, 200);
     assert.equal((await call("/callback", { method: "POST", body: {} })).status, 503);
-    assert.equal((await call("/")).status, 200); env[name] = value;
+    assert.equal((await call("/dashboard")).status, 200); env[name] = value;
   }
 });
 test("auto-creates exact pipeline/memory columns without touching legacy tables", async () => {
@@ -266,7 +266,7 @@ test("delivery refusal at each Deep dispatch point ends without retries", async 
 
 test("deployed default is a no-secret dashboard and all chat entry points are paused", async () => {
   env = { DB: fakeDB() }; await setup(dashboard);
-  const page = await (await call("/", {}, dashboard)).text();
+  const page = await (await call("/dashboard", {}, dashboard)).text();
   assert.match(page, /data-chat-enabled="false"/);
   assert.match(page, /linear-gradient\(120deg/);
   assert.match(page, /r = size \* 0\.43/);
@@ -293,7 +293,7 @@ test("first-visit status, password setup and remembered cookie work with DB only
   assert.match(db.pin_hash, /^[a-f0-9]{64}$/); assert.match(db.salt, /^[a-f0-9]{64}$/);
   assert.notEqual(db.pin_hash, PASSWORD); assert.ok(!JSON.stringify(db).includes(PASSWORD));
   assert.notEqual(db.session_hash, sessionCookie.split("=")[1]);
-  const html = await (await call("/", {}, dashboard)).text();
+  const html = await (await call("/dashboard", {}, dashboard)).text();
   assert.ok(!html.includes(PASSWORD)); assert.ok(!html.includes(db.pin_hash)); assert.ok(!html.includes(db.salt));
   assert.ok(!html.includes("localStorage.setItem(KEY, pin)"));
 });
@@ -506,7 +506,7 @@ test("a session replaced during the check cannot save a webhook", async () => {
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM addon_webhooks").get().n, 0);
 });
 test("phone add-on uses safe text, dynamic total/meter and existing polling only", async () => {
-  const html = await (await call("/", {}, dashboard)).text();
+  const html = await (await call("/dashboard", {}, dashboard)).text();
   for (const text of ['id="webhookForm"', 'id="webhookUrl"', 'id="webhookList"', 'id="total"', '$("meter").hidden = true',
     'name.textContent = hook.label', 'loadDashboard()', 'Credit access is a separate connection.'])
     assert.ok(html.includes(text), text);
@@ -518,7 +518,7 @@ test("phone add-on uses safe text, dynamic total/meter and existing polling only
 test("zero webhooks starts unavailable, including the initial shell", async () => {
   const c = await credits();
   assert.equal(c.total, null); assert.equal(c.remaining, null); assert.equal(c.used, null);
-  const html = await (await call("/", {}, dashboard)).text();
+  const html = await (await call("/dashboard", {}, dashboard)).text();
   assert.match(html, /id="remaining">—</);
   assert.match(html, /id="total">Unavailable</);
   assert.match(html, /id="badge">—</);
@@ -688,7 +688,7 @@ test("paste accepts only link fields, not credit assignments", async () => {
   const result = ui.context.pastedWebhooks("https://hooks.example.com/a, https://hooks.example.com/b");
   assert.equal(JSON.stringify(result), JSON.stringify([
     {url: "https://hooks.example.com/a"}, {url: "https://hooks.example.com/b"}]));
-  assert.ok(!/webhook-edit|parseCreditAmount/.test(await (await call("/", {}, dashboard)).text()));
+  assert.ok(!/webhook-edit|parseCreditAmount/.test(await (await call("/dashboard", {}, dashboard)).text()));
 });
 test("provider detection is parsed, exact, pure and does not reveal secrets", async () => {
   const {webhookProvider, webhookMetadata} = await import("../webhook-metadata.mjs");
@@ -865,7 +865,7 @@ test("Revoke All Sessions clears the active session hash and signs this device o
   assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { password: PASSWORD } }, dashboard)).status, 200, "the password still works");
 });
 test("settings drawer has every control, adds no timer and keeps parked chat UI intact", async () => {
-  const html = await (await call("/", {}, dashboard)).text();
+  const html = await (await call("/dashboard", {}, dashboard)).text();
   for (const text of ['id="openSettings"', '<dialog class="drawer" id="settingsDialog"', "Execution &amp; Speed", 'name="default_mode" value="auto"',
     "Fast (1x)", "Deep (Parallel Split)", 'id="autoThreshold" min="20" max="1000" step="10" value="120"', "Zero-Credit Direct Merge", "0 extra jobs",
     "AI Reviewer", "+1 job", 'name="job_timeout_s" value="15"', 'value="30"', 'value="60"', "Elastic Shared Memory", "Standard<small>2,000 chars",

@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 22
       - name: Syntax
-        run: node --check worker.js && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check keyless-billing.mjs && node --check test/workerd-billing.cjs && node --check test/ui-keyless-billing.cjs && node --check test/ui-credit-pools.cjs && node --check test/ui-chat.cjs
+        run: node --check worker.js && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check keyless-billing.mjs && node --check test/workerd-billing.cjs && node --check test/ui-keyless-billing.cjs && node --check test/ui-credit-pools.cjs && node --check test/ui-chat.cjs && node --check test/ui-home.cjs
       - name: Worker and chat tests
         run: node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs test/keyless-billing.test.mjs
       - name: Install isolated workerd test tooling
@@ -26,6 +26,8 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/router-browser" playwright@1.58.2
           "$RUNNER_TEMP/router-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Chat-first home, sign-in and old-address browser regression
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-home.cjs
       - name: Honest pending state and delayed-reply browser regression
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-honest-wait.cjs
       - name: Live public updates and optimistic echo browser regression

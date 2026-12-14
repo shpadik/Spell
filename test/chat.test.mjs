@@ -49,14 +49,44 @@ async function callback(payload = sent.at(-1).payload, changes = {}, options = {
 const getThread = async () => (await call("/api/chat/threads/"+ID)).json();
 
 test("chat shell has no secrets, strict CSP, native picker and honest summary wording", async () => {
-  const res = await call("/chat",{session:""}), html = await res.text();
+  const res = await call("/",{session:""}), html = await res.text();
   assert.equal(res.status,200); assert.match(res.headers.get("Content-Security-Policy"),/connect-src 'self'/);
   for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","Reasoning summary","not raw or live model thinking","Viktor credits","at least 14 days","Stop waiting"])
     assert.ok(html.includes(text),text);
   for(const secret of [env.VIKTOR_WEBHOOK_URL,env.CALLBACK_SECRET]) assert.ok(!html.includes(secret));
   assert.ok(!html.includes("OpenRouter")); assert.ok(!html.includes("OPENROUTER_API_KEY"));
   assert.doesNotThrow(()=>new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]));
-  assert.match(await (await call("/")).text(),/href="\/chat"/);
+  // Chat is the home page: the dashboard is one link away and links back.
+  assert.match(html,/href="\/dashboard"/); assert.match(html,/href="\/dashboard#settings"/);
+  assert.match(await (await call("/dashboard")).text(),/class="linkbtn" href="\/">Chat ↗/);
+});
+test("chat is the home page with the sign-in on it; old addresses keep working",async()=>{
+  for(const session of ["",cookie]) {
+    const home=await call("/",{session}), html=await home.text();
+    assert.equal(home.status,200); assert.match(html,/<title>Chat · Viktor Router<\/title>/);
+    assert.ok(!html.includes("Viktor workspace credits"),"never the credits dashboard");
+    // Named fields, a fixed identity and a page load after success: what password managers need.
+    for(const text of ['<form id="gateForm" method="post" action="/auth/setup" autocomplete="on">',
+      '<input type="hidden" name="username" value="owner" autocomplete="username">',
+      'id="password" name="password" type="password" minlength="8"','id="confirmPassword" name="confirm_password" type="password"',
+      'id="legacyPin" name="legacy_pin" type="password"','$("password").autocomplete = create ? "new-password" : "current-password"',
+      'location.replace("/?signed-in=1" + location.hash)','if(settingsLink()) { location.replace("/dashboard#settings"); return; }'])
+      assert.ok(html.includes(text),text);
+    assert.ok(!html.includes("Go to sign in"));
+    // Old /chat bookmarks land on the home page; the browser carries any #chat-id across.
+    const old=await call("/chat?from=bookmark",{session});
+    assert.equal(old.status,302); assert.equal(old.headers.get("Location"),"/?from=bookmark");
+    assert.equal(old.headers.get("Cache-Control"),"no-store"); assert.equal(await old.text(),"");
+    // The dashboard keeps everything it offers but no longer has a sign-in of its own.
+    const dashboard=await call("/dashboard",{session}), page=await dashboard.text();
+    assert.equal(dashboard.status,200); assert.match(page,/<main id="app" inert hidden>/);
+    for(const text of ["Viktor workspace credits",'id="webhookForm"','id="settingsDialog"','id="changePasswordForm"','id="lock"',
+      'window.location.replace("/" + (location.hash === "#settings" ? "#settings" : ""))','window.location.replace("/dashboard?password=changed#settings")'])
+      assert.ok(page.includes(text),text);
+    for(const text of ['id="gateForm"','id="password"','id="unlock"',"Welcome back"]) assert.ok(!page.includes(text),text);
+    assert.match(dashboard.headers.get("Content-Security-Policy"),/form-action 'none'/);
+  }
+  assert.equal((await call("/chat",{method:"POST",body:{}})).status,404);
 });
 test("browser routes require the current session and same origin, including reads",async()=>{
   for(const [path,method] of [["/status","GET"],["/models","GET"],["/threads","GET"],["/threads/"+ID,"GET"],["/threads/"+ID,"DELETE"],["/jobs/"+ID,"GET"],["/jobs/"+ID+"/cancel","POST"],["/send","POST"]]) {
@@ -331,7 +361,7 @@ test("one in-app connection is write-only, validated, replaceable, removable and
   }
   const saved=await call("/api/chat/connection",{method:"POST",body:{url:link}});
   assert.equal(saved.status,200);assert.ok(!(await saved.text()).includes("NEVER-ECHO"));
-  for(const route of ["/api/chat/status","/api/chat/connection","/settings","/","/chat"])assert.ok(!(await (await call(route)).text()).includes("NEVER-ECHO"));
+  for(const route of ["/api/chat/status","/api/chat/connection","/settings","/","/dashboard","/chat"])assert.ok(!(await (await call(route)).text()).includes("NEVER-ECHO"));
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM router_chat_connection").get().n,1);
   assert.equal(sent.length,0,"saving must not start a paid run");
   await send();assert.equal(sent[0].url,link);

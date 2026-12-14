@@ -3,6 +3,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn}=require("node:child_process"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LABEL || "after";
 const out=process.env.OUT || fs.mkdtempSync(path.join(require("node:os").tmpdir(),"router-pool-proof-"));
+// Signed in and usable: chat hides #app until then, the dashboard keeps it inert.
+const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
+// Chat is the home page; the dashboard and its Settings are one link away from it.
+async function openDashboard(page){
+ const tab=page.locator('.tabs a[href="/dashboard"]');
+ if(await tab.isVisible())await tab.click();else{await page.locator("#openHistory").click();await page.locator('#historyDialog a[href="/dashboard"]').click();}
+ await page.waitForURL("**/dashboard");await appReady(page);
+}
 (async()=>{
  fs.mkdirSync(out,{recursive:true});let browser;
  const server=spawn(process.execPath,["test/dev-server.mjs"],{cwd:root,env:{...process.env,PORT:"8818",PREVIEW_WEBHOOKS:"1",PREVIEW_WORKSPACE:"1"},stdio:["ignore","pipe","pipe"]});
@@ -14,7 +22,7 @@ const out=process.env.OUT || fs.mkdtempSync(path.join(require("node:os").tmpdir(
   const password=require("node:crypto").randomBytes(18).toString("base64url");
   await page.goto("http://localhost:8818");await page.locator("#unlock:not([disabled])").waitFor();
   await page.locator("#password").fill(password);await page.locator("#confirmPassword").fill(password);await page.locator("#unlock").click();
-  await page.waitForFunction(()=>!document.querySelector("#app").inert);
+  await appReady(page);await openDashboard(page);
   const metric=(value,status="current")=>({value,status,label:"Billing credits remaining",scope:"provider_workspace",
    source:"Local pool fixture (not live)",updated_at:"2026-12-14T12:00:00Z"});
   let fixture={balance:metric(0),pools:{reward:metric(2468),top_up:metric(0)}};
@@ -51,13 +59,13 @@ const out=process.env.OUT || fs.mkdtempSync(path.join(require("node:os").tmpdir(
    }
   }
   if(label==="after"){
-   // Lock clears retained pool nodes; signing in again must still render them.
+   // Lock leaves the dashboard for the sign-in on the chat home page; signing in again must still render the pools.
    fixture={balance:metric(0),pools:{reward:metric(2468),top_up:metric(0)},bridge:{available:true,enabled:true,status:"connected"}};
    await page.reload();await page.locator("#rewardPool").filter({hasText:"2,468"}).waitFor();
-   await page.locator("#lock").click();await page.locator("#unlock").waitFor();
-   assert.equal(await page.locator("#rewardPool").textContent(),"—");
+   await page.locator("#lock").click();await page.locator("#locked #unlock:not([disabled])").waitFor();
+   assert.equal(await page.locator("#rewardPool").count(),0,"no credit figures on the sign-in screen");
    await page.locator("#password").fill(password);await page.locator("#unlock").click();
-   await page.waitForFunction(()=>!document.querySelector("#app").inert);
+   await appReady(page);await openDashboard(page);
    await page.locator("#rewardPool").filter({hasText:"2,468"}).waitFor();
   }
   assert.deepEqual(errors,[]);await context.close();

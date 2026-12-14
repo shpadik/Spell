@@ -66,6 +66,13 @@ async function run() {
     });
     assert.equal(setup.status, 200);
     state.cookie = setup.headers.get("Set-Cookie").split(";")[0];
+    // Chat is the home page under real workerd too; the old /chat address redirects to it.
+    const old = await mf.dispatchFetch(ORIGIN + "/chat?from=bookmark", { redirect: "manual" });
+    assert.equal(old.status, 302); assert.equal(old.headers.get("Location"), "/?from=bookmark");
+    await old.arrayBuffer();
+    assert.match(await (await call("/chat")).text(), /<title>Chat · Viktor Router<\/title>/, "following the redirect lands on chat");
+    assert.match(await (await call("/", { cookie: "" })).text(), /<form id="gateForm"/);
+    assert.match(await (await call("/dashboard")).text(), /Viktor workspace credits/);
     assert.equal((await call("/api/chat/connection", { body: { url: DESTINATION } })).status, 200);
     const send = async (id, text) => {
       const response = await call("/api/chat/send", {

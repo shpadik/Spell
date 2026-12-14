@@ -4,7 +4,7 @@
 
 The supplied **Viktor mobile screenshots are the reference**, not an invitation to invent another theme. Chat uses a near-black `#09090b` canvas, neutral rounded `#1f1f22` composer, white round send control, the existing custom-model sheet layout. Inside the model sheet only, the stepped effort rail and three-stop preset rail now borrow the dashboard’s glass surfaces and liquid-glass palette (`#6fe9ff`, `#8f7bff`, `#ff7ad1`), replacing the former flat purple rail at the owner’s request. The photo box and the rest of Chat stay neutral and unchanged; the microphone now supports requested browser dictation, without changing attachment or send behavior. The dashboard/Settings retain their shipped glass system; owner setup uses those same surfaces. System/SF Pro font stack throughout; no fetched fonts or UI packages.
 
-Start flow: secure first-owner setup (8 characters minimum) → dashboard → Chat → paste one webhook inside the site → compose/model/effort/native attachment → wait honestly → completed answer/summary → past chats. Existing PIN owners get a one-time proof-of-ownership upgrade, not an anonymous reset. Up to five remembered browsers skip login until expiry, sign-out, password change or oldest-device eviction. Settings opens from `/#settings`, including after sign-in.
+Start flow: open the site in Chat → secure first-owner setup or sign-in on that same screen (8 characters minimum) → paste one webhook inside the site → compose/model/effort/native attachment → wait honestly → completed answer/summary → past chats. Existing PIN owners get a one-time proof-of-ownership upgrade, not an anonymous reset. Up to five remembered browsers skip login until expiry, sign-out, password change or oldest-device eviction. Settings opens from `/dashboard#settings` (and the older `/#settings`), including after sign-in.
 
 ## Kit
 
@@ -12,7 +12,7 @@ This dependency-free app uses its inline stylesheets as component layers and sem
 
 | Component | Role and states |
 | --- | --- |
-| `page.html .gate` | First-owner setup / password login / legacy proof / password upgrade; labelled fields, character count, clear claim/recovery warning, error and disabled submit. |
+| `chat.html #locked.auth-panel`, `#gateForm` | Sign-in on the Chat home page, built from the connection sheet's field and button styles. First-owner setup / password login / legacy proof / password upgrade; labelled fields, character count, clear claim/recovery warning, error and disabled submit. |
 | Dashboard `.drawer`, `.set-card` | Existing Settings glass; active connection and account first; advanced saved-only preferences collapsed. |
 | `.info-button`, `.info-copy` | Circle (i), accessible name, expanded state and controlled explanation; tap/keyboard, not hover-only. |
 | Chat `.topbar`, `.tabs`, `.sidebar` | Active tab, desktop history, phone slide-in side menu, New, connection management and Lock. |
@@ -48,7 +48,7 @@ Keep the shipped dashboard glass palette, system typography, native dialog and n
 
 ## Phone navigation and flowing bars
 
-The phone ☰ opens a native modal drawer from the left: New chat, Dashboard, Chat, Settings (`/#settings`), Viktor connection, saved chats and Lock. No fictitious jobs are added. Close button, backdrop and Escape exit with matching slide motion; native modal focus is contained and restored. Selecting a chat or New closes the drawer. Connection settings also link to all dashboard settings, distinguishing the webhook sheet from account/settings. The dashboard owns the settings hash target.
+The phone ☰ opens a native modal drawer from the left: New chat, Dashboard, Chat, Settings (`/dashboard#settings`), Viktor connection, saved chats and Lock. No fictitious jobs are added. Close button, backdrop and Escape exit with matching slide motion; native modal focus is contained and restored. Selecting a chat or New closes the drawer. Connection settings also link to all dashboard settings, distinguishing the webhook sheet from account/settings. The dashboard owns the settings hash target.
 
 Both thinking and preset bars keep native keyboard/touch range controls, explicit stop labels and exact model pairs. Their orb handles are intentionally invisible at the owner's request; fill ends at the selected stop and glides with an ease-out transition. The clipped helix rotates inside the fill while a reflection sweeps left to right, with higher choices increasing flow speed. All transitions/animations turn off for reduced motion; no external assets or packages.
 

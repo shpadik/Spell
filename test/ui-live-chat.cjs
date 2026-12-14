@@ -41,8 +41,8 @@ async function command(command, extra = {}) {
     await page.locator("#password").fill("synthetic-honest-wait");
     if (await page.locator("#confirmPassword").isVisible()) await page.locator("#confirmPassword").fill("synthetic-honest-wait");
     await page.locator("#unlock").click();
-    await page.waitForFunction(() => !document.querySelector("#app").inert);
-    await page.getByRole("link", { name: "Chat ↗" }).click();
+    // Sign-in is on the chat home page: no dashboard hop.
+    await page.locator("#app:not([hidden])").waitFor();
     const text = "Synthetic request: mirror public updates, then the complete reply.";
     await page.locator("#prompt").fill(text);
     // Hold the HTTP response independently of webhook delivery. A local echo

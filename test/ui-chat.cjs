@@ -17,6 +17,14 @@ function server(port, cwd, fixture=false, legacy=false) {
   return new Promise((resolve,reject) => { child.stdout.on("data", b => { if(String(b).includes("http://")) resolve(); }); child.stderr.on("data",b => process.stderr.write(b)); child.on("error",reject); child.on("exit",code => { if(code) reject(Error("Preview exited "+code)); }); });
 }
 const PASSWORD=require("node:crypto").randomBytes(11).toString("base64url"); // 15-character manager-shaped fixture; never a real credential.
+// Signed in and usable: chat hides #app until then, the dashboard keeps it inert.
+const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
+// Chat is the home page; the dashboard and its Settings are one link away from it.
+async function openDashboard(page){
+ const tab=page.locator('.tabs a[href="/dashboard"]');
+ if(await tab.isVisible())await tab.click();else{await page.locator("#openHistory").click();await page.locator('#historyDialog a[href="/dashboard"]').click();}
+ await page.waitForURL("**/dashboard");await appReady(page);
+}
 async function phonePhotoFixture(page) {
   const data=await page.evaluate(()=>{
     const canvas=document.createElement("canvas");canvas.width=3200;canvas.height=2400;
@@ -40,7 +48,7 @@ async function login(page,url,capture) {
     assert.equal(await page.locator("#gateForm").getAttribute("autocomplete"), "on");
     assert.equal(await page.locator("#gateForm [name=username]").inputValue(), "owner");
     assert.equal(await page.locator("#password").getAttribute("name"), "password");
-    assert.equal(await page.locator("#password").getAttribute("minlength"), "15");
+    assert.equal(await page.locator("#password").getAttribute("minlength"), "8");
     assert.equal(await page.locator("#password").getAttribute("autocomplete"), await page.locator("#confirmPassword").isVisible() ? "new-password" : "current-password");
     await page.locator("#password").fill(PASSWORD);
     if(await page.locator("#confirmPassword").isVisible()) await page.locator("#confirmPassword").fill(PASSWORD);
@@ -49,7 +57,7 @@ async function login(page,url,capture) {
     if(await page.locator("#confirmPin").isVisible()) await page.locator("#confirmPin").fill("135790");
   }
   await page.locator("#unlock").click();
-  await page.waitForFunction(() => !document.querySelector("#app").inert);
+  await appReady(page);
 }
 (async() => {
   let browser;
@@ -73,9 +81,12 @@ async function login(page,url,capture) {
       }
       await context.clearCookies();
       await login(page,"http://localhost:8791",`signin-after-${name}.png`);
+      assert.equal(page.url(),"http://localhost:8791/","sign-in lands in chat, on the home address");
+      assert.equal(await page.locator("#composer").isVisible(),true);
       await page.reload();
-      await page.waitForFunction(()=>!document.querySelector("#app").inert);
-      assert.equal(await page.locator("#gate").isVisible(),false,"device remembered without entering password twice");
+      await appReady(page);
+      assert.equal(await page.locator("#locked").isVisible(),false,"device remembered without entering password twice");
+      await openDashboard(page);
       await page.locator("#openSettings").click();
       await page.locator("#settingsDialog[open]").waitFor();
       await page.getByRole("button",{name:"About Your Viktor connection",exact:true}).click();
@@ -111,7 +122,6 @@ async function login(page,url,capture) {
       await page.locator("#closeConnection").click();
       // Verify asynchronous webhook delivery with a local fixture, not a live agent.
       await login(page,"http://localhost:8792");
-      await page.getByRole("link",{name:"Chat ↗"}).click();
       try { await page.locator("#openModel").filter({hasText:"Claude Fable 5.2"}).waitFor({timeout:10000}); }
       catch(e) { console.error("UI STATE",await page.locator("body").innerText()); await page.screenshot({path:path.join(out,"failure.png")}); throw e; }
       await page.locator("#openModel").click();
@@ -195,7 +205,7 @@ async function login(page,url,capture) {
       await page.screenshot({path:path.join(out,`conversation-${name}-fixture.png`)});
       const oldTitle = await page.locator(".message.user .message-body").innerText();
       await page.locator(name==="phone"?"#mobileNew":"#newChat").click();
-      assert.equal(await page.locator(".message").count(),0);
+      assert.equal(await page.locator("#messages .message").count(),0); // The public-progress row also carries .message.
       if(name==="phone") {
         await page.locator("#openHistory").click();
         await page.locator("#mobileHistory button").filter({hasText:"Help me turn"}).first().click();
@@ -207,7 +217,7 @@ async function login(page,url,capture) {
       await page.locator(".message.assistant").waitFor();
       page.once("dialog",d=>d.accept());
       await page.locator("#deleteChat").click();
-      await page.waitForFunction(()=>document.querySelectorAll(".message").length===0);
+      await page.waitForFunction(()=>document.querySelectorAll("#messages .message").length===0);
       // Every preset is a real exact pair sent through the existing asynchronous path.
       for(const [key,model,effort] of [["balanced","gpt-6.1-sol","medium"],["smart","claude-opus-5-5","medium"],["ultra","claude-opus-5-5","high"]]) {
         await page.locator("#openModel").click(); await page.locator("#presetMode").click();
@@ -245,17 +255,17 @@ async function login(page,url,capture) {
       await page.locator("#confirmPassword").fill(PASSWORD);
       assert.equal(await page.locator("#passwordCount").innerText(),PASSWORD.length+" characters · 8 minimum");
       await page.locator("#unlock").click();
-      await page.waitForFunction(()=>!document.querySelector("#app").inert);
+      await appReady(page);
       await page.reload();
-      await page.waitForFunction(()=>!document.querySelector("#app").inert);
-      assert.equal(await page.locator("#gate").isVisible(),false);
+      await appReady(page);
+      assert.equal(await page.locator("#locked").isVisible(),false);
       await context.close();
       console.log("PASS: old owner code → password upgrade → reload remembered");
     }
     // Intermediate widths and a narrow phone, without layout overflow.
     const context = await browser.newContext({reducedMotion:"reduce"});
     const page = await context.newPage();
-    await login(page,"http://localhost:8791"); await page.getByRole("link",{name:"Chat ↗"}).click();
+    await login(page,"http://localhost:8791");
     for(const width of [320,375,600,768,1024]) {
       await page.setViewportSize({width,height:900});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth),false,`overflow at ${width}`);

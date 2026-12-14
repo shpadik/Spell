@@ -1,6 +1,6 @@
 # Viktor Router
 
-A private credits dashboard and a separate **Chat** tab backed by one webhook in your own Viktor workspace. Plain Cloudflare Worker + D1; no framework or install step. Main auto-deploys: review the pull request and its checks before merging.
+A private **Chat** backed by one webhook in your own Viktor workspace, with its credits dashboard one link away. The site opens in Chat and you sign in on that same screen; `/chat` redirects to `/` and the dashboard lives at `/dashboard`. Plain Cloudflare Worker + D1; no framework or install step. Main auto-deploys: review the pull request and its checks before merging.
 
 ## First visit: claim your workspace
 
@@ -16,13 +16,13 @@ Existing PIN installations are **not reset or anonymously claimable**. An authen
 
 **Settings → Account & Security → Change password** requires the current password and a confirmed new one. It rotates this browser's cookie, keeps it signed in, and revokes all other browsers atomically. New/current password fields support password-manager generation, save and update; there is no public password reset or email recovery. An in-flight login or revoked password-change request cannot revive a superseded credential.
 
-Settings is reachable from the dashboard button or **`/#settings`**, including after sign-in. Account and connection controls work immediately. Advanced routing switches save preferences only for the parked pipeline and **do not control Chat**. The phone drawer has a bounded scroll region, stable close/save controls and password-manager-sized inputs.
+Settings is reachable from Chat's **Settings** link, the dashboard button, **`/dashboard#settings`** or the older **`/#settings`**, including after sign-in. Account and connection controls work immediately. Advanced routing switches save preferences only for the parked pipeline and **do not control Chat**. The phone drawer has a bounded scroll region, stable close/save controls and password-manager-sized inputs.
 
-The setup, sign-in and PIN-upgrade form uses a fixed `owner` account identity, named password fields, `new-password` / `current-password` autocomplete and a successful same-origin navigation for password-manager save/fill detection. No Google integration, credential storage in JavaScript, or extra username to remember. Existing long passwords keep the same normalization and hash. Google’s save/suggest prompts depend on Chrome settings and the Android environment; a signed-in-device check is still required.
+The setup, sign-in and PIN-upgrade form is on the Chat home page (`/`); the dashboard has none and sends a signed-out visitor there. It uses a fixed `owner` account identity, named password fields, `new-password` / `current-password` autocomplete and a successful same-origin navigation for password-manager save/fill detection. No Google integration, credential storage in JavaScript, or extra username to remember. Existing long passwords keep the same normalization and hash. Google’s save/suggest prompts depend on Chrome settings and the Android environment; a signed-in-device check is still required.
 
 ## Connect Chat inside the site
 
-1. Sign in and open **Chat ↗**, then **Connect Viktor**, or use **Settings → Your Viktor connection**.
+1. Sign in (you land in Chat), then **Connect Viktor**, or use **Settings → Your Viktor connection**.
 2. Paste the full tokenized link from the webhook setup page in **your own Viktor workspace**: `https://api.viktor.com/api/triggers/in/webhook/<slug>?token=<token>`.
 3. Save. The input clears immediately. The singleton connection is stored server-side in D1 `router_chat_connection`, never shown back in full. No Cloudflare Secret is needed for the new Chat tab. Replace it by pasting a new link, or disconnect it.
 
@@ -34,7 +34,7 @@ Without a connection, Chat explains what is missing and disables sending. The da
 
 ## Chat behavior and truthful limits
 
-- Past chats are on the left on desktop and in the left slide-in menu on phones, alongside New chat, Dashboard, Chat, Settings, Viktor connection and Lock. Settings links to `/#settings` on the dashboard; the ⚙ on Chat manages only the Viktor connection and also links to all settings. The URL fragment remembers the opened chat across reload; messages, passwords, links and attachments are not saved in localStorage.
+- Past chats are on the left on desktop and in the left slide-in menu on phones, alongside New chat, Dashboard, Chat, Settings, Viktor connection and Lock. Settings links to `/dashboard#settings`; the ⚙ on Chat manages only the Viktor connection and also links to all settings. The URL fragment remembers the opened chat across reload; messages, passwords, links and attachments are not saved in localStorage.
 - `chat-models.json` mirrors the actual Viktor webhook-handler configuration: **14 models / 67 exact model-effort pairs**. This is a checked-in handler catalog, not a live provider catalog. Update the handlers and this file together. Unsupported pairs are rejected rather than silently substituted.
 - The picker follows the supplied Viktor screenshots: neutral rounded composer, white circular send button, custom-model sheet layout with a dashboard-glass thinking rail with a smooth left-origin fill, swirling internal flow and travelling highlights (no orb handle). Four-stop models have no Max. Only documented recommendations are marked; the recommended setting gets a subtle halo. Other levels grow in animation intensity; reduced motion disables animations. Balanced / Smart / Ultra presets select exact supported model/effort pairs. The grouped, searchable model list uses bundled provider logos, relative price marks and fast flags from the references (not live pricing/speed guarantees). Search never changes the chosen model until a row is selected. Unsupported “Not recommended” models are omitted rather than offered as broken choices. The microphone now supports browser speech-to-text (Chrome on Android): tap to dictate, tap again to stop, review the words in your draft, then send. No audio goes to Viktor or the chat webhook. The browser may send audio to its speech-service provider; a visible note explains this before recording. HTTPS, microphone permission, a supported device language and a reachable browser speech service are required. Unsupported browsers retain typing and show a clear explanation. Recognition is single-utterance, not a background/continuous recorder; silence may end it automatically.
 - The native phone picker supplies Photos/Google Photos/Files where the device offers them. There is no Google Photos API. Normal multi-MB phone photos are prepared **on the device**: a smaller JPEG copy (at most 1,280 pixels on the longest edge, quality/dimensions reduced further as needed) is attached automatically with a preview. The original is unchanged and never uploaded. JPEG/PNG/WebP/AVIF and browser-decodable HEIC/HEIF are accepted; unsupported decoding gets a plain JPEG/PNG suggestion. Up to **three photos or plain-text/code files, 100 KB total after preparation** are sent conservatively while the real webhook body limit is unverified. A single photo targets at most 80 KB, reserving space for text/other files; simultaneous photos share the remaining allowance. This keeps base64 overhead around 134 KB plus JSON, under the existing 250 KB browser-request guard. Very large originals (>40 MB or >60 megapixels) are refused for device-memory safety. PDFs are not supported. The browser message JSON transport guard is 250 KB. These are attachment/request-safety bounds, not generation or usage allowances.
@@ -109,7 +109,8 @@ The add-on and backup checker still do one manual-redirect **HEAD** with a 900 m
 
 | Route | Protection / behavior |
 | --- | --- |
-| `GET /`, `/chat` | Public shells only, no secrets; actual data requires the session. |
+| `GET /`, `/dashboard` | Public shells only (Chat with the sign-in, and the dashboard), no secrets; actual data requires the session. |
+| `GET /chat` | Old Chat address: `302` to `/`, query kept; the browser keeps the `#chat-id`. |
 | `GET /auth/status` | Configured/authenticated/legacy-upgrade state; no hashes or tokens. |
 | `POST /auth/setup` | First claim only; `{password,confirm_password}`. |
 | `POST /auth/login` | `{password}`; legacy owner only may use `{legacy_pin}` to upgrade. |
@@ -139,6 +140,7 @@ node test/dev-server.mjs
 # Explicit local asynchronous webhook/callback fixture, never a paid agent:
 PREVIEW_WORKSPACE=1 PORT=8788 node test/dev-server.mjs
 # Playwright + Chromium installed outside this dependency-free repository:
+PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-home.cjs   # chat-first home, sign-in, old addresses
 PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-chat.cjs
 PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-speech.cjs
 PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-modes.cjs
@@ -157,8 +159,8 @@ Keep the existing D1 binding `DB`; tables/migrations auto-create. `keep_vars:tru
 `node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs` covers five-device eviction, concurrent logins, expiry, logout/revoke-all, existing-cookie compatibility, password change/lockout and revoked in-flight requests. No live owner account or D1 data is used.
 
 Optional phone/browser base-vs-head driver (Playwright installed outside the repo):
-`PLAYWRIGHT_MODULE=/path/to/playwright PLAYWRIGHT_BROWSERS_PATH=/path/to/browsers node test/ui-settings.cjs <head-root> <base-root> <output-dir>`.
-It reproduces the old second-login eviction and missing Settings deep link, compares cross-site navigation cookies, changes a fixture password through Settings, checks two isolated browsers, saves a switch, reloads, and checks 320/375/390/430/768/1440 widths. It does not test real Google account prompts or a real Android app's browser surface.
+`PLAYWRIGHT_MODULE=/path/to/playwright PLAYWRIGHT_BROWSERS_PATH=/path/to/browsers node test/ui-settings.cjs <head-root> <output-dir>`.
+With an old pre-fix checkout as a middle `<base-root>` argument it also reproduces the old second-login eviction and missing Settings deep link. It compares cross-site navigation cookies, changes a fixture password through Settings, checks two isolated browsers, saves a switch, reloads, and checks 320/375/390/430/768/1440 widths. It does not test real Google account prompts or a real Android app's browser surface.
 
 ### Local delayed-reply UI regression
 

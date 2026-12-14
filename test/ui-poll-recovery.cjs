@@ -35,8 +35,8 @@ fs.mkdirSync(out, { recursive: true });
       if (await page.locator("#confirmPassword").isVisible())
         await page.locator("#confirmPassword").fill("local-poll-recovery-fixture");
       await page.locator("#unlock").click();
-      await page.waitForFunction(() => !document.querySelector("#app").inert);
-      await page.getByRole("link", { name: "Chat ↗" }).click();
+      // Sign-in is on the chat home page: no dashboard hop.
+      await page.locator("#app:not([hidden])").waitFor();
       await page.locator("#prompt").fill("Local-only callback recovery check.");
       await page.route("**/api/chat/jobs/*", route => { failedPolls++; return route.abort(); }, { times: 1 });
       await page.locator("#send").click();
