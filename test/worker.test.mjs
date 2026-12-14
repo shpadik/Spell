@@ -526,8 +526,8 @@ test("zero webhooks starts unavailable, including the initial shell", async () =
   assert.match(html, /settingsDialog\.open && !document\.hidden\) loadDashboard\(\)\.catch\(function \(\) \{\}\); \}, 30000\)/);
 });
 
-// The Settings sheet's own script (credits, webhooks, account), the second of the page's three.
-function settingsScript(html) { return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][1][1]; }
+// The Settings sheet's own script (credits, webhooks, account), the first of the page's two.
+function settingsScript(html) { return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1]; }
 // Execute the real dashboard functions with a minimal DOM and deterministic animation clock.
 // No browser package, external network, real PIN or webhook is needed.
 async function dashboardUI({ reduced = false, request } = {}) {

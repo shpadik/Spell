@@ -159,25 +159,33 @@ dialog{color:var(--text);font-family:var(--font)}
 .modelline small{font-size:13px;font-weight:500;color:var(--muted)}
 .modelline .price,.price-mark{margin-left:auto;font-weight:500;font-size:14px;color:var(--text);letter-spacing:1px}.modelline .price i,.price-mark .dim{font-style:normal;color:var(--dot)}
 .price-mark{margin-left:0;font-size:12px}
-/* the aura slider: a canvas that overflows its row so the glow can spill */
-.aura{position:relative;height:104px;margin:8px -18px 0;touch-action:none;cursor:pointer;outline:0;-webkit-user-select:none;user-select:none}
-.aura canvas{position:absolute;left:0;top:50%;width:100%;height:160px;margin-top:-80px;pointer-events:none;display:block}
-.aura:focus-visible:after{content:"";position:absolute;left:calc(var(--x0) - 24px);right:calc(100% - var(--x1) - 24px);top:20px;bottom:20px;border-radius:999px;outline:2px solid var(--link)}
-.aura.nogl canvas{display:none}
-.aura.nogl:before{content:"";position:absolute;left:var(--x0);right:calc(100% - var(--x1));top:50%;height:10px;margin-top:-5px;border-radius:99px;background:var(--nacre);box-shadow:inset 0 1px 2px rgba(90,70,170,.25)}
-.aura.nogl:after{content:"";position:absolute;top:50%;left:calc(var(--x0) + (var(--x1) - var(--x0))*var(--pos));width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:radial-gradient(circle at 32% 26%,#fff 0 30%,#ece4ff 70%,#dcd0fb);box-shadow:0 0 0 1px var(--ring),0 5px 12px rgba(108,84,214,.3)}
-.stops{position:relative;z-index:1;height:40px;margin:0 -18px}
-.stops button{position:absolute;top:0;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;font:500 13px var(--font);color:var(--muted);background:none;border:0;min-height:40px;padding:0 8px;cursor:pointer;border-radius:12px;white-space:nowrap}
-.stops button:nth-child(1){left:64px}.stops button:nth-child(2){left:50%}.stops button:nth-child(3){left:calc(100% - 64px)}
+.stops{display:flex;justify-content:space-between;margin:6px 0 0}
+.stops button{display:inline-flex;align-items:center;font:500 14px var(--font);color:var(--muted);background:none;border:0;min-height:36px;padding:0 2px;cursor:pointer;border-radius:10px;white-space:nowrap}
+/* model sheet: two radio cards, one open at a time, and a "Choose a model" sub-view */
+.mcard{margin-top:12px;border-radius:20px;background:var(--surface);border:1px solid rgba(255,255,255,.95);box-shadow:0 0 0 1px var(--border),0 4px 18px rgba(70,50,150,.06)}
+.mcard[data-active=true]{background:#fff;box-shadow:0 0 0 1.5px var(--accent),0 6px 20px rgba(108,84,214,.16)}
+.mhead{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:0 16px;border:0;border-radius:20px;background:none;color:var(--text);font:650 16px var(--font);cursor:pointer;text-align:left}
+.radio{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--dot)}
+.mcard[data-active=true] .radio{border-color:var(--accent);background:var(--accent)}
+.mcard[data-active=true] .radio:after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.mhead:focus-visible{outline-offset:-3px}.mcard[data-active=true] .mhead:focus-visible{outline-color:transparent}
+.mval{margin-left:auto;font-weight:500;font-size:14px;color:var(--muted)}
+.mhead .go{margin-left:auto;color:var(--faint);font-weight:400;font-size:22px;line-height:1}
+.mcard[data-active=true] .mval,.mcard[data-active=true] .go{display:none}
+.mbody{padding:0 16px 16px}.mbody .pick{color:var(--text);font-size:15px}
+.mbody .modelline{font-weight:500;font-size:14px;color:var(--muted)}
+.preset-bar{margin-top:12px}
+.model-picker .sh{justify-content:flex-start;gap:8px}.model-picker .sh h2{flex:1}
+.model-picker .provider-heading{text-transform:none;letter-spacing:0;font-size:13px}
+#modelBack{margin-left:-8px}#modelSearch{margin-top:12px}.model-picker .model-list{max-height:64dvh}
 .stops .pi{font-size:15px;opacity:.6}
 .stops button[aria-pressed=true]{color:var(--text);font-weight:700}.stops button[aria-pressed=true] .pi{opacity:1}
 #presetCard[data-active=false] .stops button[aria-pressed=true]{color:var(--muted);font-weight:500}
-#presetCard[data-active=false] .aura{opacity:.55}
 .rowlink{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin-top:10px;padding:0 14px;border-radius:16px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:600 15px var(--font);cursor:pointer;text-align:left;text-decoration:none}
 .rowlink .provs{margin-left:auto;display:flex;gap:7px;font-size:16px}
 .rowlink .go{color:var(--faint);font-weight:400;margin-left:4px}
 .rowlink .val{margin-left:auto;font-weight:500;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.rowlink[aria-expanded=true],#customCard[data-active=true] #customMode{box-shadow:0 0 0 1.5px var(--accent),0 3px 10px rgba(108,84,214,.16);border-color:transparent;background:#fff}
+.rowlink[aria-expanded=true]{box-shadow:0 0 0 1.5px var(--accent),0 3px 10px rgba(108,84,214,.16);border-color:transparent;background:#fff}
 .rowlink.danger{color:var(--bad)}
 .done{position:relative;width:100%;min-height:48px;margin-top:10px;border:1px solid #fff;border-radius:16px;background:var(--nacre);color:#2c2466;font:650 15px var(--font);cursor:pointer;box-shadow:0 0 0 1px var(--ring),0 8px 20px rgba(108,84,214,.18),inset 0 1px 0 #fff,inset 0 -10px 16px rgba(255,255,255,.45)}
 .done:active{transform:scale(.99)}
@@ -408,27 +416,26 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 
 <dialog id="modelDialog" class="sheet" aria-labelledby="modelTitle">
   <div class="grab" aria-hidden="true"></div>
+  <div id="modelMain">
   <div class="sh"><h2 id="modelTitle">Model</h2><button class="ib" id="closeModel" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <section id="presetCard" data-active="false" aria-label="Preset">
-    <p class="pick" id="presetDescription"></p>
-    <div class="modelline" id="presetModel"></div>
-    <div class="aura" id="aura" role="slider" tabindex="0" aria-label="Model preset" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1" aria-valuetext="Smart"><canvas aria-hidden="true"></canvas></div>
-    <div class="stops" id="stops" role="group" aria-label="Choose preset">
-      <button type="button" data-preset="balanced" aria-pressed="false"><svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-openai"/></svg>Balanced</button>
-      <button type="button" data-preset="smart" aria-pressed="true"><svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-anthropic"/></svg>Smart</button>
-      <button type="button" data-preset="ultra" aria-pressed="false"><svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-anthropic"/></svg>Ultra</button>
+  <div role="radiogroup" aria-labelledby="modelTitle">
+  <section id="presetCard" class="mcard" data-active="false" aria-label="Preset">
+    <button type="button" class="mhead" id="presetMode" role="radio" aria-checked="false" aria-controls="presetContent"><span class="radio" aria-hidden="true"></span>Preset<span class="mval" id="presetValue">Smart</span></button>
+    <div id="presetContent" class="mbody" hidden>
+      <p class="pick" id="presetDescription"></p>
+      <div class="modelline" id="presetModel"></div>
+      <div class="energy preset-bar" id="presetBar"><div class="energy-liquid" aria-hidden="true"></div><div class="stop-dots" id="presetDots" aria-hidden="true"><i></i><i></i><i></i></div><input id="presetSlider" type="range" min="0" max="2" value="1" step="1" aria-label="Model preset" aria-valuetext="Smart"></div>
+      <div class="stops" id="stops" role="group" aria-label="Choose preset">
+        <button type="button" data-preset="balanced" aria-pressed="false">Balanced</button>
+        <button type="button" data-preset="smart" aria-pressed="true">Smart</button>
+        <button type="button" data-preset="ultra" aria-pressed="false">Ultra</button>
+      </div>
     </div>
   </section>
-  <section id="customCard" data-active="true" aria-label="Custom model">
-    <button type="button" class="rowlink" id="customMode" aria-expanded="true" aria-controls="customContent">Custom model <span class="provs" aria-hidden="true"><svg class="pi" viewBox="0 0 24 24"><use href="#p-anthropic"/></svg><svg class="pi" viewBox="0 0 24 24"><use href="#p-openai"/></svg><svg class="pi" viewBox="0 0 24 24"><use href="#p-google"/></svg><svg class="pi" viewBox="0 0 24 24"><use href="#p-xai"/></svg></span><span class="go">›</span></button>
-    <div id="customContent" class="custom-body">
+  <section id="customCard" class="mcard" data-active="true" aria-label="Custom model">
+    <button type="button" class="mhead" id="customMode" role="radio" aria-checked="true" aria-controls="customContent"><span class="radio" aria-hidden="true"></span>Custom model<span class="go" aria-hidden="true">›</span></button>
+    <div id="customContent" class="mbody">
       <button class="model-row" id="modelRow" type="button" aria-expanded="false" aria-controls="modelOptions"><span>Model</span><span class="model-value"><span id="selectedProviderLogo"></span><b id="selectedModelName">Choose model</b><span class="chevron" aria-hidden="true">›</span></span></button>
-      <div id="modelOptions" class="model-options" hidden>
-        <label for="modelSearch" class="sr-only">Filter models</label><input id="modelSearch" type="search" placeholder="Filter models…" autocomplete="off" aria-controls="modelList">
-        <div id="modelList" class="model-list" aria-label="Available models"></div>
-        <p id="modelEmpty" class="model-meta" role="status" hidden>No matching models. Try another name.</p>
-        <select id="modelSelect" aria-label="Selected model" hidden></select>
-      </div>
       <div id="customEffort">
         <div class="speed-labels" aria-hidden="true"><span>Faster</span><span>Smarter</span></div>
         <label for="effort" class="sr-only">Thinking effort <span id="effortValue">High</span></label>
@@ -437,8 +444,16 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       </div>
     </div>
   </section>
-  <button class="done" id="doneModel" type="button">Done</button>
-  <p class="sheet-note">Messages use your Viktor credits and are retained by Viktor for at least 14 days. Switching model mid-chat re-reads the whole thread, which uses more credits. Live updates show under your message while Viktor works; what it thought can be opened on the completed reply.</p>
+  </div>
+  <p class="sheet-note">Switching to a different model mid-chat re-reads the whole thread, which uses more credits.</p>
+  </div>
+  <div id="modelOptions" class="model-picker" hidden>
+    <div class="sh"><button class="ib" id="modelBack" type="button" aria-label="Back to model settings"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><h2 id="pickerTitle">Choose a model</h2><button class="ib" id="closePicker" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <label for="modelSearch" class="sr-only">Filter models</label><input id="modelSearch" type="search" placeholder="Filter models" autocomplete="off" aria-controls="modelList">
+        <div id="modelList" class="model-list" aria-label="Available models"></div>
+        <p id="modelEmpty" class="model-meta" role="status" hidden>No matching models. Try another name.</p>
+    <select id="modelSelect" aria-label="Selected model" hidden></select>
+  </div>
 </dialog>
 
 <dialog id="connectionDialog" class="sheet" aria-labelledby="connectionTitle">
@@ -548,235 +563,6 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <p class="help" id="sessionNote" role="status"></p>
   </div>
 </dialog>
-<script>
-/* Aura slider from the viktor-router-look preview: shared shader code, the Helix style and its engine, unchanged. */
-var AURA_COMMON = `
-precision highp float;
-uniform vec2 uRes;uniform float uDpr,uT,uPh,uPos,uVel,uPress,uPulse;uniform vec3 uTrack;
-#define PI 3.14159265
-#define TAU 6.2831853
-float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*noise(p);p=p*2.03+vec2(17.3,9.1);a*=.5;}return s;}
-vec3 iri(float t){t=fract(t)*4.;vec3 a=vec3(.48,.87,.98),b=vec3(.71,.65,1.),c=vec3(1.,.67,.88),d=vec3(1.,.82,.64);float f=fract(t);f=f*f*(3.-2.*f);
-  if(t<1.)return mix(a,b,f);if(t<2.)return mix(b,c,f);if(t<3.)return mix(c,d,f);return mix(d,a,f);}
-void over(inout vec4 d,vec3 c,float a){a=clamp(a,0.,1.);d.rgb=c*a+d.rgb*(1.-a);d.a=a+d.a*(1.-a);}
-void lay(inout vec4 d,vec4 s){d.rgb=s.rgb+d.rgb*(1.-s.a);d.a=s.a+d.a*(1.-s.a);}
-float sdCap(vec2 p,float x0,float x1,float cy,float r){p.x-=clamp(p.x,x0,x1);p.y-=cy;return length(p)-r;}
-/* pearl: white nacre with lavender shade, thin-film colour at grazing angles, one sharp highlight */
-vec3 pearl(vec3 n,float hue){
-  vec3 L=normalize(vec3(-.42,-.62,.66));
-  float dif=clamp(dot(n,L),0.,1.);
-  float fr=pow(1.-clamp(n.z,0.,1.),1.5);
-  vec3 base=mix(vec3(.775,.765,.895),vec3(1.),smoothstep(.12,.92,dif));
-  vec3 ir=iri(hue+fr*.85+n.x*.22-n.y*.18);
-  vec3 c=mix(base,ir,clamp(fr*1.2,0.,.88));
-  float sp=pow(max(dot(n,normalize(L+vec3(0.,0.,1.))),0.),70.);
-  c+=sp*.95;
-  c+=pow(max(dot(n,normalize(vec3(.55,.62,.5))),0.),7.)*vec3(.12,.06,.03);
-  return min(c,1.);
-}
-void groove(inout vec4 o,vec2 p,float x0,float x1,float cy,float r){
-  float d=sdCap(p,x0,x1,cy,r);float t=(p.y-cy)/r;
-  over(o,mix(vec3(.84,.83,.915),vec3(.955,.95,.98),smoothstep(-1.,.7,t)),smoothstep(.7,-.7,d));
-  over(o,vec3(1.),smoothstep(1.7,.2,abs(d-.9))*smoothstep(-.1,1.,t)*.95);
-  over(o,vec3(.62,.60,.80),smoothstep(1.2,0.,abs(d+.2))*smoothstep(.2,-1.,t)*.42);
-}
-void ticks(inout vec4 o,vec2 p,float r){
-  float x0=uTrack.x,x1=uTrack.y,cy=uTrack.z,kx=mix(x0,x1,uPos);
-  for(int i=0;i<3;i++){float x=mix(x0,x1,float(i)*.5);float d=length(p-vec2(x,cy));
-    over(o,vec3(.66,.64,.82),smoothstep(r+.7,r-.7,d)*.8*smoothstep(10.,22.,abs(x-kx)));}
-}
-void ring(inout vec4 o,vec2 q,float R){ /* answer to a tap: one iridescent ring runs out from the pearl */
-  float r=length(q);float pa=exp(-uPulse*3.2)*smoothstep(1.2,.5,uPulse);float an=atan(q.y,q.x)/TAU;
-  for(int i=0;i<2;i++){float pr=R+uPulse*(105.-40.*float(i));
-    over(o,iri(an+uPulse*.9+.15+.3*float(i)),smoothstep(3.5,0.,abs(r-pr))*pa*(.7-.3*float(i)));
-    over(o,vec3(1.),smoothstep(1.2,0.,abs(r-pr))*pa*.8);}
-}
-void knob(inout vec4 o,vec2 p,vec2 c,float R){
-  R+=1.6*uPress;vec2 q=p-c;float r=length(q);
-  ring(o,q,R);
-  float sh=smoothstep(R+11.,R-6.,length(q-vec2(0.,5.)));
-  over(o,vec3(.38,.32,.62),sh*sh*.36);
-  if(r<R+1.){
-    vec3 n=vec3(q/R,0.);float rr=min(dot(n.xy,n.xy),1.);n.z=sqrt(1.-rr);
-    float sw=noise(q*.2+vec2(uPh*.3,-uPh*.17));
-    vec3 col=pearl(normalize(n+vec3((sw-.5)*.3,(sw-.5)*.24,0.)),.05+sw*.4+uPh*.03);
-    col=mix(col,vec3(1.),smoothstep(.8,1.,rr)*.2);
-    over(o,col,smoothstep(R+.8,R-.8,r));
-  }
-  over(o,vec3(.60,.56,.82),smoothstep(1.1,0.,abs(r-R))*.4);
-}
-/* small four-point glints that drift with the flow and twinkle */
-float glints(vec2 p,float cell,float speed){
-  vec2 g=p/cell;g.x-=uPh*speed;vec2 id=floor(g);float h=hash(id);
-  vec2 off=(vec2(hash(id+3.1),hash(id+7.7))-.5)*.5;vec2 d=(fract(g)-.5-off)*cell;
-  float tw=pow(.5+.5*sin(uT*2.6+h*40.),5.)*step(.5,h);
-  float star=exp(-abs(d.x)*.9)*exp(-abs(d.y)*5.)+exp(-abs(d.y)*.9)*exp(-abs(d.x)*5.);
-  return (star*.8+exp(-dot(d,d)*.9))*tw;}
-vec4 scene(vec2 p);
-void main(){vec2 p=vec2(gl_FragCoord.x,uRes.y*uDpr-gl_FragCoord.y)/uDpr;
-  float ef=smoothstep(0.,16.,p.y)*smoothstep(uRes.y,uRes.y-16.,p.y)*smoothstep(0.,12.,p.x)*smoothstep(uRes.x,uRes.x-12.,p.x);
-  /* a grain of dither keeps the faint haze from banding */
-  gl_FragColor=scene(p)*ef+(hash(gl_FragCoord.xy)-.5)/255.;}
-`;
-
-var AURA_VARIANTS = [
-
-{name:"Helix", hint:"Strands of pearl light twisted round the track, turning like a rope.", src:`
-vec4 scene(vec2 p){
-  vec4 o=vec4(0.);float x0=uTrack.x,x1=uTrack.y,cy=uTrack.z,kx=mix(x0,x1,uPos),pw=clamp(uPos,0.,1.)+.25*uPress;
-  groove(o,p,x0,x1,cy,4.5);ticks(o,p,1.6);
-  float act=1.-smoothstep(kx-10.,kx+10.,p.x);
-  float e=smoothstep(x0-16.,x0+28.,p.x)*smoothstep(x1+5.,x1-24.,p.x)*smoothstep(3.,34.,abs(p.x-kx))*mix(.48,1.,act);
-  float A=(8.+12.*pw)*e;float k=TAU/(112.-26.*pw);float dy=p.y-cy;
-  float s0=A*.9+7.;
-  over(o,iri(p.x/250.-uPh*.05),exp(-dy*dy/(2.*s0*s0))*e*.36);
-  over(o,vec3(.40,.34,.64),exp(-(dy-A-7.)*(dy-A-7.)/70.)*e*.14);
-  vec4 back=vec4(0.),front=vec4(0.);float cnt=0.;
-  for(int i=0;i<5;i++){
-    float fi=float(i);
-    float th=p.x*k-uPh*2.1+fi*TAU/5.+.35*sin(p.x*.012+fi*1.9+uPh*.3);
-    float s=sin(th),z=cos(th);float a=A*(.78+.22*sin(fi*1.7+1.));
-    float y=cy+a*s;cnt+=step(y,p.y);
-    float sl=sqrt(1.+a*a*k*k*z*z);float dv=(p.y-y)/sl;float d=abs(dv);
-    float zz=z*.5+.5;float w=mix(.9,3.1,zz)*e+.2;
-    float body=smoothstep(w+.8,w-.5,d)*smoothstep(0.,.08,e);float gl=exp(-d*d/(14.+30.*zz));
-    vec3 c=iri(p.x/230.+fi*.2-uPh*.04);
-    /* each strand is a little glass tube: coloured rim, white belly, highlight on its upper side */
-    float v=clamp(dv/w,-1.,1.);
-    vec3 tube=mix(mix(vec3(1.),c,.22+.6*v*v),vec3(.62,.58,.84),smoothstep(.2,1.,v)*.3);
-    tube=mix(tube,vec3(1.),exp(-pow((v+.38)/.3,2.))*.8);
-    float fz=smoothstep(-.7,.5,z);tube=mix(mix(tube,vec3(.70,.67,.88),.42),tube,fz);
-    if(z<0.){over(back,mix(c,vec3(.66,.63,.84),.3),gl*.2*e);over(back,tube,body*mix(.78,1.,fz));}
-    else{over(front,vec3(.38,.32,.62),smoothstep(w+5.,w,abs(dv-2.5))*.2*e*smoothstep(0.,.6,z));over(front,c,gl*.2*e);over(front,tube,body*mix(.78,1.,fz));}
-    /* a hair-thin partner line riding each strand */
-    float y2=cy+a*1.28*sin(th+1.1);float d2=abs(p.y-y2)/sl;
-    float ha=smoothstep(1.1,.1,d2)*(.35+.4*zz)*e;
-    if(z<0.)over(back,mix(c,vec3(1.),.45),ha);else over(front,mix(c,vec3(1.),.45),ha);
-  }
-  lay(o,back);
-  float film=mod(cnt,2.);
-  over(o,mix(vec3(1.),iri(p.x/200.+cnt*.13-uPh*.03),.6),film*e*.22*smoothstep(A+2.,A-4.,abs(dy)));
-  lay(o,front);
-  over(o,vec3(1.),glints(p,13.,.9)*e*smoothstep(A+5.,A*.3,abs(dy)));
-  knob(o,p,vec2(kx,cy),15.);
-  return o;
-}`}
-];
-
-/* Aura slider engine: one <canvas> per slider, WebGL1, no libraries.
-   new AuraSlider(rootEl, {variant, preset, onChange}) ; .setVariant(i) .setPreset(i) .start() .stop() .freeze(t) */
-var AURA_REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-var AURA_ALL = [];
-function AuraSlider(root, opts) {
-  var self = this; opts = opts || {};
-  this.root = root; this.canvas = root.querySelector("canvas");
-  this.variant = opts.variant || 0; this.preset = opts.preset == null ? 1 : opts.preset;
-  this.onChange = opts.onChange || function () {};
-  this.pos = this.preset / 2; this.target = this.pos; this.vel = 0; this.velU = 0; this.press = 0; this.pressT = 0;
-  this.t = 2.4; this.ph = 2.4; this.pulseAt = -99; this.running = false; this.frozen = false; this.raf = 0; this.last = 0;
-  this.progs = {}; this.dragging = false; this.pad = opts.pad || 64;
-  var gl = null;
-  try { gl = this.canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "low-power" }); } catch (e) {}
-  this.gl = gl;
-  if (!gl) { root.classList.add("nogl"); }
-  else {
-    var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    this.canvas.addEventListener("webglcontextlost", function (e) { e.preventDefault(); self.stop(); root.classList.add("nogl"); });
-  }
-  this.resize = function () {
-    var r = self.canvas.getBoundingClientRect(); if (!r.width) return;
-    self.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    self.w = r.width; self.h = r.height;
-    var W = Math.round(r.width * self.dpr), H = Math.round(r.height * self.dpr);
-    if (self.canvas.width !== W || self.canvas.height !== H) { self.canvas.width = W; self.canvas.height = H; }
-    self.x0 = self.pad; self.x1 = r.width - self.pad;
-    root.style.setProperty("--x0", self.x0 + "px"); root.style.setProperty("--x1", self.x1 + "px");
-    if (!self.running) self.render();
-  };
-  if (window.ResizeObserver) new ResizeObserver(this.resize).observe(this.canvas); else window.addEventListener("resize", this.resize);
-  /* pointer: drag anywhere on the slider, release snaps to the nearest preset */
-  function at(e) { var r = self.canvas.getBoundingClientRect(); return Math.max(-.04, Math.min(1.04, (e.clientX - r.left - self.x0) / (self.x1 - self.x0))); }
-  root.addEventListener("pointerdown", function (e) {
-    self.dragging = true; self.pressT = 1; self.target = at(e);
-    try { root.setPointerCapture(e.pointerId); } catch (x) {}
-    self.kick();
-  });
-  root.addEventListener("pointermove", function (e) {
-    if (!self.dragging) return; self.target = at(e);
-    var n = Math.round(Math.max(0, Math.min(1, self.target)) * 2); /* labels follow the pearl while it is dragged */
-    if (n !== self.preset) { self.preset = n; self.root.setAttribute("aria-valuenow", n); self.onChange(n); }
-    self.kick();
-  });
-  function up(e) { if (!self.dragging) return; self.dragging = false; self.pressT = 0; self.commit(Math.round(Math.max(0, Math.min(1, self.target)) * 2), true); }
-  root.addEventListener("pointerup", up); root.addEventListener("pointercancel", up);
-  root.addEventListener("keydown", function (e) {
-    var d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
-    if (d) { e.preventDefault(); self.commit(Math.max(0, Math.min(2, self.preset + d)), true); }
-  });
-  AURA_ALL.push(this);
-  this.resize();
-}
-AuraSlider.prototype.program = function () {
-  var gl = this.gl, v = this.variant; if (this.progs[v]) return this.progs[v];
-  function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(AURA_VARIANTS[v].name + ": " + gl.getShaderInfoLog(s)); return s; }
-  var p = gl.createProgram();
-  gl.attachShader(p, sh(gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"));
-  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, AURA_COMMON + AURA_VARIANTS[v].src));
-  gl.bindAttribLocation(p, 0, "a"); gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  var u = {}; ["uRes", "uDpr", "uT", "uPh", "uPos", "uVel", "uPress", "uPulse", "uTrack"].forEach(function (n) { u[n] = gl.getUniformLocation(p, n); });
-  return (this.progs[v] = { p: p, u: u });
-};
-AuraSlider.prototype.render = function () {
-  var gl = this.gl; this.root.style.setProperty("--pos", this.pos);
-  if (!gl || !this.w) return;
-  var pr; try { pr = this.program(); } catch (e) { console.error(e); this.root.classList.add("nogl"); this.gl = null; return; }
-  gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-  gl.useProgram(pr.p); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  var u = pr.u;
-  gl.uniform2f(u.uRes, this.canvas.width / this.dpr, this.canvas.height / this.dpr); gl.uniform1f(u.uDpr, this.dpr);
-  gl.uniform1f(u.uT, this.t); gl.uniform1f(u.uPh, this.ph); gl.uniform1f(u.uPos, this.pos);
-  gl.uniform1f(u.uVel, this.velU); gl.uniform1f(u.uPress, this.press);
-  gl.uniform1f(u.uPulse, Math.max(0, this.t - this.pulseAt)); gl.uniform3f(u.uTrack, this.x0, this.x1, this.h / 2);
-  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
-};
-AuraSlider.prototype.step = function (now) {
-  var dt = Math.min(.05, (now - this.last) / 1000 || .016); this.last = now;
-  /* a soft spring carries the pearl, with a little overshoot so it feels liquid */
-  var k = this.dragging ? 420 : 170, c = this.dragging ? 38 : 20;
-  this.vel += (k * (this.target - this.pos) - c * this.vel) * dt; this.pos += this.vel * dt;
-  this.velU += (Math.max(-1, Math.min(1, this.vel * .6)) - this.velU) * Math.min(1, dt * 9);
-  this.press += (this.pressT - this.press) * Math.min(1, dt * 10);
-  this.t += dt; this.ph += dt * (.5 + 1.15 * Math.max(0, Math.min(1, this.pos)) + 1.1 * this.press + 2 * Math.min(1, Math.abs(this.vel)));
-  this.render();
-};
-AuraSlider.prototype.loop = function () {
-  var self = this; if (this.raf) return; this.last = performance.now();
-  (function f(now) { self.raf = 0; if (!self.running || self.frozen || document.hidden) return; self.step(now); self.raf = requestAnimationFrame(f); })(this.last);
-};
-AuraSlider.prototype.kick = function () { /* reduced motion or stopped: follow the finger with still frames */
-  if (this.running && !AURA_REDUCED && !this.frozen) return this.loop();
-  this.pos = this.target; this.vel = this.velU = 0; this.press = 0; this.render();
-};
-AuraSlider.prototype.start = function () { this.running = true; this.resize(); if (AURA_REDUCED || this.frozen) this.render(); else this.loop(); };
-AuraSlider.prototype.stop = function () { this.running = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; };
-AuraSlider.prototype.commit = function (i, user) {
-  this.preset = i; this.target = i / 2; this.pulseAt = this.t; this.root.setAttribute("aria-valuenow", i);
-  if (user) this.onChange(i); this.kick();
-};
-AuraSlider.prototype.setPreset = function (i, jump) { this.commit(i, false); if (jump) { this.pos = this.target; this.vel = 0; this.pulseAt = -99; this.render(); } };
-AuraSlider.prototype.setVariant = function (v) { this.variant = v; this.pulseAt = this.t; if (!this.running || AURA_REDUCED || this.frozen) this.render(); };
-AuraSlider.prototype.freeze = function (t) { /* still frame at a given time, for pictures and reduced motion */
-  this.frozen = true; this.stop(); this.running = true; this.pos = this.target; this.vel = this.velU = this.press = 0;
-  this.t = t; this.ph = t * (.5 + 1.15 * this.pos); this.pulseAt = -99; this.render();
-};
-document.addEventListener("visibilitychange", function () { if (!document.hidden) AURA_ALL.forEach(function (a) { if (a.running && !AURA_REDUCED && !a.frozen) a.loop(); }); });
-
-</script>
 <script>
 // Credits, saved webhooks, account and advanced routing: the former dashboard page,
 // now the Settings sheet on the same page. The chat script below owns sign-in and
@@ -1569,13 +1355,13 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
   }
   function filterModels() { renderModelList(); }
   function closeModelList() {
-    $("modelOptions").hidden=true; $("modelRow").setAttribute("aria-expanded","false"); $("customEffort").hidden=false;
+    $("modelOptions").hidden=true; $("modelMain").hidden=false; $("modelRow").setAttribute("aria-expanded","false");
   }
   function setMode(next) {
     mode=next; const preset=mode==="preset";
     $("presetCard").dataset.active=String(preset); $("customCard").dataset.active=String(!preset);
-    $("customMode").setAttribute("aria-expanded",String(!preset));
-    $("customContent").hidden=preset;
+    $("presetMode").setAttribute("aria-checked",String(preset)); $("customMode").setAttribute("aria-checked",String(!preset));
+    $("presetContent").hidden=!preset; $("customContent").hidden=preset;
     closeModelList();
     const choice=preset?presets[presetKey]:customChoice;
     if(choice) {
@@ -1594,22 +1380,25 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
     $("presetModel").replaceChildren();
     if(model) {
       const name=document.createElement("span"), effort=document.createElement("small"), cost=price(model);
-      name.textContent=model.name; effort.textContent=choice.effort; cost.classList.add("price");
+      name.textContent=model.name; effort.textContent="("+choice.effort[0].toUpperCase()+choice.effort.slice(1)+")"; cost.classList.add("price");
       $("presetModel").append(logo(model),name,effort,cost);
     }
-    $("aura").setAttribute("aria-valuenow",String(index));
-    $("aura").setAttribute("aria-valuetext",choice.name+(model?", "+model.name+" "+choice.effort:""));
+    $("presetSlider").value=String(index); $("presetValue").textContent=choice.name;
+    $("presetSlider").setAttribute("aria-valuetext",choice.name+(model?", "+model.name+" "+choice.effort:""));
+    $("presetBar").style.setProperty("--progress",String(index/2));
+    [...$("presetDots").children].forEach((dot,i)=>dot.classList.toggle("filled",i<=index));
     document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.preset===presetKey)));
   }
-  // The preview's aura slider (WebGL, with a still pearl track when WebGL is missing).
-  const aura=new AuraSlider($("aura"),{variant:0,preset:1,onChange:i=>{presetKey=Object.keys(presets)[i];setMode("preset");}});
-  $("modelDialog").addEventListener("close",()=>aura.stop());
+  $("presetMode").onclick=()=>setMode("preset");
   $("customMode").onclick=()=>setMode("custom");
-  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{presetKey=b.dataset.preset;aura.setPreset(Object.keys(presets).indexOf(presetKey));setMode("preset");});
-  $("openModel").onclick = () => { closeModelList(); $("modelDialog").showModal(); aura.setPreset(Object.keys(presets).indexOf(presetKey),true); aura.start(); };
-  $("modelRow").onclick=()=>{ const open=$("modelOptions").hidden; $("modelOptions").hidden=!open; $("customEffort").hidden=open; $("modelRow").setAttribute("aria-expanded",String(open)); if(open) { $("modelSearch").value=""; renderModelList(); $("modelSearch").focus(); } };
+  $("presetSlider").oninput=()=>{presetKey=Object.keys(presets)[Number($("presetSlider").value)];setMode("preset");};
+  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{presetKey=b.dataset.preset;setMode("preset");});
+  $("openModel").onclick = () => { closeModelList(); $("modelDialog").showModal(); };
+  // The Model row slides to the "Choose a model" view; Back (or picking one) returns.
+  $("modelRow").onclick=()=>{ $("modelMain").hidden=true; $("modelOptions").hidden=false; $("modelRow").setAttribute("aria-expanded","true"); $("modelSearch").value=""; renderModelList(); $("modelSearch").focus(); };
+  $("modelBack").onclick=()=>{ closeModelList(); $("modelRow").focus(); };
   $("modelSearch").onkeydown=e=>{if(e.key==="Escape") { e.preventDefault(); e.stopPropagation(); closeModelList(); $("modelRow").focus(); }};
-  $("closeModel").onclick = $("doneModel").onclick = () => { $("modelDialog").close(); $("openModel").focus(); };
+  $("closeModel").onclick = $("closePicker").onclick = () => { $("modelDialog").close(); $("openModel").focus(); };
   $("modelSearch").oninput = filterModels; $("modelSelect").onchange = pickModel; $("effort").oninput = pickModel;
   let drawerTimer;
   function closeDrawer(after) {
