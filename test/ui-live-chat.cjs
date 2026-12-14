@@ -55,6 +55,21 @@ async function command(command, extra = {}) {
       await new Promise(resolve => { releaseResponse = resolve; });
       await route.fulfill({ response });
     }, { times: 1 });
+    // Measure the local echo in the browser, from the actual click to DOM insertion.
+    // The old Node timer also included route.fetch(), held-response waits and tooling,
+    // so a 502 ms CI network/scheduling delay falsely failed the 500 ms echo budget.
+    await page.evaluate(() => {
+      window.__localEchoMs = null;
+      document.querySelector("#send").addEventListener("click", () => {
+        const started = performance.now();
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector(".message.user")) return;
+          window.__localEchoMs = performance.now() - started;
+          observer.disconnect();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      }, { capture: true, once: true });
+    });
     const receipt = event("receipt"), start = performance.now();
     await page.locator("#send").click();
     await heldResponse;
@@ -64,7 +79,8 @@ async function command(command, extra = {}) {
       await page.screenshot({ path: path.join(out, `${name}-optimistic.png`) });
     } else {
       await page.locator(".message.user").waitFor();
-      echoMs = performance.now() - start;
+      echoMs = await page.evaluate(() => window.__localEchoMs);
+      assert.ok(Number.isFinite(echoMs), "browser observed the local echo before HTTP response release");
       assert.equal(await page.locator(".message.user .message-body").textContent(), text);
       await page.screenshot({ path: path.join(out, `${name}-optimistic.png`) });
     }

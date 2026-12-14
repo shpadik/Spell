@@ -20,6 +20,8 @@ export async function loadWorker({ chatEnabled } = {}) {
   writeFileSync(adapter, readFileSync(join(root, "webhook-chat.js"), "utf8")
     .replace('import CATALOG from "./chat-models.json";', `const CATALOG = ${catalog};`));
   src = src.replace('"./webhook-chat.js"', JSON.stringify(pathToFileURL(adapter).href));
+  src = src.replace('"./webhook-metadata.mjs"', JSON.stringify(pathToFileURL(join(root, "webhook-metadata.mjs")).href));
+  src = src.replace('"./viktor-billing.mjs"', JSON.stringify(pathToFileURL(join(root, "viktor-billing.mjs")).href));
   // Exercise the parked orchestrator without enabling it in the deployed build.
   if (typeof chatEnabled === "boolean") src = src.replace("const CHAT_ENABLED = false;", `const CHAT_ENABLED = ${chatEnabled};`);
   const file = join(mkdtempSync(join(tmpdir(), "vr-")), "worker.mjs");

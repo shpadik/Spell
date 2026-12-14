@@ -2,6 +2,8 @@
 import PAGE from "./page.html";
 import CHAT_PAGE from "./chat.html";
 import { webhookChat, chatCallback } from "./webhook-chat.js";
+import { webhookMetadata } from "./webhook-metadata.mjs";
+import { billingMetrics } from "./viktor-billing.mjs";
 
 // This switch controls only the legacy pipeline. The separate Chat tab needs DB.
 const CHAT_ENABLED = false;
@@ -236,18 +238,13 @@ async function webhookSchema(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS addon_webhooks (
     id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, latency_ms INTEGER NOT NULL,
     created_at INTEGER NOT NULL, credits INTEGER NOT NULL DEFAULT 0)`).run();
-  // Existing deployments have the pre-amount table. Recheck after a concurrent migration.
+  // Retain the old column non-destructively; historical manual values are no longer used.
   const hasCredits = async () => (await env.DB.prepare("PRAGMA table_info(addon_webhooks)").all())
     .results.some(column => column.name === "credits");
   if (!await hasCredits()) {
     try { await env.DB.prepare("ALTER TABLE addon_webhooks ADD COLUMN credits INTEGER NOT NULL DEFAULT 0").run(); }
     catch (error) { if (!await hasCredits()) throw error; }
   }
-}
-function webhookCredits(value = 0) {
-  if (!Number.isSafeInteger(value) || value < 0)
-    throw Error("Credits must be a non-negative whole number (up to 9,007,199,254,740,991).");
-  return value;
 }
 function canonicalHost(host) {
   let end = host.length;
@@ -307,27 +304,28 @@ async function checkWebhook(url) {
 async function webhooks(request, env, url) {
   await webhookSchema(env);
   if (request.method === "GET") {
-    const rows = await env.DB.prepare("SELECT id, url, latency_ms, created_at, credits FROM addon_webhooks ORDER BY created_at, id").all();
+    const rows = await env.DB.prepare("SELECT id, url, latency_ms, created_at FROM addon_webhooks ORDER BY created_at, id").all();
     return json({ webhooks: rows.results.map(row => ({
-      id: row.id, label: maskedWebhook(row.url), latency_ms: row.latency_ms, created_at: row.created_at, credits: row.credits,
+      id: row.id, label: maskedWebhook(row.url), latency_ms: row.latency_ms, created_at: row.created_at, ...webhookMetadata(row.url),
     })) });
   }
   if (request.method === "DELETE") {
     const result = await stmt(env, "DELETE FROM addon_webhooks WHERE id = ?", url.pathname.slice(10)).run();
     return result.meta?.changes ? json({ ok: true }) : json({ error: "That webhook was already removed." }, 404);
   }
+  if (request.method === "PATCH")
+    return json({ error: "Manual credit amounts are retired. No balance was changed." }, 410);
   if (!request.headers.get("Content-Type")?.startsWith("application/json"))
     return json({ error: "Send the link as JSON." }, 400);
   // Bound input before parsing. Do not echo submitted URLs in any response.
   const raw = await request.text();
   if (raw.length > 8192) return json({ error: "That link is too long." }, 413);
-  let data, target, amount;
+  let data, target;
   try { data = JSON.parse(raw); } catch { return json({ error: "Body must be JSON" }, 400); }
-  try { amount = webhookCredits(data?.credits); } catch (error) { return json({ error: error.message }, 400); }
-  if (request.method === "PATCH") {
-    const result = await stmt(env, "UPDATE addon_webhooks SET credits = ? WHERE id = ?", amount, url.pathname.slice(10)).run();
-    return result.meta?.changes ? json({ ok: true, credits: amount }) : json({ error: "That webhook was already removed." }, 404);
-  }
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    return json({ error: "Body must be a JSON object." }, 400);
+  if (Object.hasOwn(data, "credits"))
+    return json({ error: "Manual credit amounts are not supported. A verified billing connection is required." }, 400);
   try { target = webhookURL(data?.url); } catch (error) { return json({ error: error.message }, 400); }
   if (await stmt(env, "SELECT id FROM addon_webhooks WHERE url = ?", target.href).first())
     return json({ error: "That webhook is already saved." }, 409);
@@ -337,11 +335,11 @@ async function webhooks(request, env, url) {
   if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again." }, 401);
   const id = crypto.randomUUID();
   // The unique URL constraint also protects simultaneous adds.
-  const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at, credits)
-    VALUES (?, ?, ?, ?, ?)`,
-    id, target.href, latency, Date.now(), amount).run();
+  const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at)
+    VALUES (?, ?, ?, ?)`,
+    id, target.href, latency, Date.now()).run();
   if (!result.meta?.changes) return json({ error: "That webhook is already saved." }, 409);
-  return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency, credits: amount }, 201);
+  return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency, ...webhookMetadata(target.href) }, 201);
 }
 // Settings & Controls: stored and shown only. The parked pipeline does not read them yet.
 const SETTINGS_DEFAULTS = Object.freeze({
@@ -393,7 +391,7 @@ async function backupList(env) {
   return rows.map(row => {
     const status = !row.enabled ? "disabled" : (!readyTaken && row.check_ok ? "ready" : "standby");
     if (status === "ready") readyTaken = true;
-    return { slot: row.slot, label: maskedWebhook(row.url), enabled: !!row.enabled, status,
+    return { slot: row.slot, label: maskedWebhook(row.url), ...webhookMetadata(row.url), enabled: !!row.enabled, status,
       latency_ms: row.latency_ms, last_check: row.check_ok ? "ok" : "failed", checked_at: row.checked_at };
   });
 }
@@ -651,9 +649,12 @@ export default {
     await schema(env);
     if (path === "/credits") {
       const completed = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'done'").first()).n);
-      await webhookSchema(env);
-      const total = Number((await env.DB.prepare("SELECT COALESCE(SUM(credits * 1.0), 0) AS total FROM addon_webhooks").first()).total);
-      return json({ total, per_job: 85, completed_jobs: completed, used: completed * 85, remaining: Math.max(0, total - completed * 85) });
+      // Historical manual amounts remain in D1 for safe rollback, but are never
+      // read as balances, summed, or converted into a fictional per-job charge.
+      const metrics = await billingMetrics(env);
+      if (!await signedIn(request, await authRow(env), env))
+        return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
+      return json({ total: null, per_job: null, completed_jobs: completed, used: null, remaining: null, ...metrics });
     }
     if (method === "GET") {
       const p = await pipeline(env, path.slice(5));

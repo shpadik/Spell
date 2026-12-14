@@ -15,6 +15,9 @@
       "database_id": "0ba62072-8dae-4aa0-8688-8fcc3f38a733"
     }
   ]
-  // Dashboard + PIN login need only DB. No Cloudflare secrets are required.
+  // Dashboard + owner login need only DB.
+  // Optional workspace billing: server-only VIKTOR_BILLING_API_KEY with usage:read.
+  // Installing it authorizes all signed-in password holders to see that workspace's billing.
+  // Never put a key in vars, browser code or source control. No key is installed here.
   // The parked chat would need VIKTOR_WEBHOOK_URL and CALLBACK_SECRET if re-enabled.
 }
