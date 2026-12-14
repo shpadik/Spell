@@ -48,10 +48,10 @@ async function deep() {
   await cb(p.job_id + ":PLAN", plan); return p;
 }
 
-test("one page preserves lock, credits, safe text rendering, mode and memory controls", async () => {
+test("one page preserves lock, credits and safe text rendering", async () => {
   const res = await call("/"), html = await res.text();
   assert.equal(res.status, 200);
-  for (const text of ["Viktor workspace credits", 'id="settingsDialog"', "localStorage", 'value="auto" checked', "Deep (3-Stage)", "Clear Session Memory", "Executing A &amp; B", "body.textContent"]) assert.ok(html.includes(text), text);
+  for (const text of ['id="creditsTitle">Credits</h3>', 'id="settingsDialog"', "localStorage", "textContent"]) assert.ok(html.includes(text), text);
   for (const secret of [PASSWORD, env.CALLBACK_SECRET, env.VIKTOR_WEBHOOK_URL]) assert.ok(!html.includes(secret));
   assert.match(res.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
 });
@@ -268,9 +268,8 @@ test("deployed default is a no-secret dashboard and all chat entry points are pa
   env = { DB: fakeDB() }; await setup(dashboard);
   const page = await (await call("/", {}, dashboard)).text();
   assert.match(page, /data-chat-enabled="false"/);
-  assert.match(page, /\[data-chat-enabled=false\] #runner\{display:none\}/);
   assert.match(page, /linear-gradient\(120deg/);
-  assert.ok(page.includes('id="runner"'), "Chat remains in source");
+  assert.ok(!page.includes('id="runner"'), "the parked pipeline screen is gone from the page");
   assert.equal((await call("/credits", {}, dashboard)).status, 200);
   for (const [path, method] of [["/run", "POST"], ["/callback", "POST"], ["/job/old", "GET"], ["/memory/clear", "POST"]]) {
     const res = await call(path, { method, body: ["POST", "PATCH"].includes(method) ? {} : undefined }, dashboard);
@@ -509,7 +508,7 @@ test("a session replaced during the check cannot save a webhook", async () => {
 test("phone add-on uses safe text, dynamic total/meter and existing polling only", async () => {
   const html = await (await call("/", {}, dashboard)).text();
   for (const text of ['id="webhookForm"', 'id="webhookUrl"', 'id="webhookList"', 'id="total"', '$("meter").hidden = true',
-    'name.textContent = hook.label', 'loadDashboard()', 'Credit access is a separate connection.'])
+    'name.textContent = hook.label', 'loadDashboard()', 'The provider is detected from each link.'])
     assert.ok(html.includes(text), text);
   assert.ok(html.indexOf('id="webhookForm"') > html.indexOf('id="creditCount"'));
   assert.equal((settingsScript(html).match(/setInterval\(/g) || []).length, 1, "Settings polls only while its sheet is open");
@@ -555,7 +554,7 @@ async function dashboardUI({ reduced = false, request } = {}) {
     api: request || (async path => path === "/credits"
       ? { remaining: 0, total: 0, completed_jobs: 0 } : { webhooks: [] }),
   };
-  runInNewContext(html.slice(html.indexOf("  function renderCredits(c)"), html.indexOf("  // ---- Parked pipeline runner")), context);
+  runInNewContext(html.slice(html.indexOf("  function renderCredits(c)"), html.indexOf("  // ---- Settings & Controls")), context);
   return { $, context, frames, tick(ms) {
     time = ms; const pending = [...frames.values()]; frames.clear(); pending.forEach(cb => cb(ms));
   } };
@@ -866,15 +865,17 @@ test("Revoke All Sessions clears the active session hash and signs this device o
   assert.equal(status.authenticated, false); assert.equal(status.configured, true);
   assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { password: PASSWORD } }, dashboard)).status, 200, "the password still works");
 });
-test("settings sheet has every control, adds no timer and keeps parked chat UI intact", async () => {
+test("settings sheet has four labelled groups in order, live controls only, and no timer of its own", async () => {
   const html = await (await call("/", {}, dashboard)).text();
-  for (const text of ['id="openSettings"', '<dialog id="settingsDialog" class="sheet settings"', "Execution &amp; Speed", 'name="default_mode" value="auto"',
-    "Fast (1x)", "Deep (Split)", 'id="autoThreshold" min="20" max="1000" step="10" value="120"', "Zero-Credit Direct Merge", "0 extra jobs",
-    "AI Reviewer", "+1 job", 'name="job_timeout_s" value="15"', 'value="30"', 'value="60"', "Elastic Shared Memory", "Standard<small>2,000 chars",
-    "Boosted<small>32,000 chars", "Auto-Boost", 'id="pinnedObjective"', "0 / 2,000 chars", 'id="autoSummarize"', 'id="stageRetry"',
-    "Standby backups", 'id="backupList"', "Your own HTTPS endpoints only", "Sign out everywhere",
-    'action: "revoke_sessions"', "main.textContent = hook.label", "resetSettings();"])
+  for (const text of ['id="openSettings"', '<dialog id="settingsDialog" class="sheet settings"', 'id="settingsConnection"', 'id="connectCredits"',
+    'id="webhookForm"', 'id="changePasswordForm"', 'id="lock"', "Sign out everywhere", 'action: "revoke_sessions"', "resetSettings();"])
     assert.ok(html.includes(text), text);
+  const groups = [...html.matchAll(/<h3 class="group-label" id="[^"]+">([^<]+)<\/h3>/g)].map(m => m[1]);
+  assert.deepEqual(groups, ["Viktor connection", "Credits", "Webhooks", "Account &amp; security"]);
+  // Saved-only routing preferences, standby backups and the parked runner no longer show.
+  for (const gone of ["Execution &amp; Speed", "Elastic Shared Memory", "Reliability &amp; Failover", 'id="pinnedObjective"', 'id="backupList"',
+    'id="runner"', 'id="saveSettings"', "info-button", 'class="pick" id="settingsNotice"'])
+    assert.ok(!html.includes(gone), gone);
   assert.equal((settingsScript(html).match(/setInterval\(/g) || []).length, 1);
   assert.ok(!html.includes(".innerHTML"));
   assert.ok(!html.includes("Viktor links are blocked"));
@@ -893,9 +894,6 @@ async function settingsUI(request) {
       hasAttribute(key) { return key in this.attrs; }, addEventListener(type, listener) { this[type] = listener; }, ...extra };
   }
   const $ = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
-  for (const [name, values, checked] of [["default_mode", ["auto", "fast", "deep"], "auto"], ["merge_strategy", ["direct", "reviewer"], "reviewer"],
-    ["job_timeout_s", ["15", "30", "60"], "15"], ["memory_tier", ["standard", "boosted", "auto_boost"], "standard"]])
-    radios[name] = values.map(value => node({ value, checked: value === checked }));
   const context = {
     $, fmt: n => Math.round(n).toLocaleString("en-US"), authenticated: true, busy: false, Date, Number, String, Math, URLSearchParams, location: {hash:"",search:""}, history: {}, window: {addEventListener() {}},
     lock() {}, api: request,
@@ -904,29 +902,11 @@ async function settingsUI(request) {
   runInNewContext(html.slice(html.indexOf("  // ---- Settings & Controls"), html.indexOf("  // ---- end Settings & Controls")), context);
   return { $, context, radios };
 }
-test("settings UI meter follows the tier cap, blocks an over-cap save, and renders backups as masked text", async () => {
+test("settings UI renders the session facts from /settings and nothing from the removed routing preferences", async () => {
   const data = (await (await getSettings()).json());
-  data.backups = [{ slot: 1, label: "a.example.com/…", enabled: true, status: "ready", latency_ms: 42, last_check: "ok" },
-    { slot: 3, label: "<img src=x onerror=alert(1)>/…", enabled: false, status: "disabled", latency_ms: null, last_check: "failed" }];
   const ui = await settingsUI(async () => data);
   await ui.context.loadSettings();
-  assert.equal(ui.$("objectiveCount").textContent, "0 / 2,000 chars");
-  ui.$("pinnedObjective").value = "x".repeat(2500);
-  ui.context.markDirty(true);
-  assert.equal(ui.$("objectiveCount").textContent, "2,500 / 2,000 chars");
-  assert.equal(ui.$("objectiveMeter").dataset.over, "true"); assert.equal(ui.$("saveSettings").disabled, true);
-  ui.radios.memory_tier.forEach(r => { r.checked = r.value === "boosted"; });
-  ui.context.markDirty(true);
-  assert.equal(ui.$("objectiveCount").textContent, "2,500 / 32,000 chars"); assert.equal(ui.$("saveSettings").disabled, false);
-  assert.equal(ui.context.collectSettings().memory_tier, "boosted"); assert.equal(ui.context.collectSettings().job_timeout_s, 15);
-  const rows = ui.$("backupList").children;
-  assert.equal(rows.length, 5);
-  assert.deepEqual(rows.map(r => r.dataset.empty), ["false", "true", "false", "true", "true"]);
-  assert.equal(rows[0].children[1].textContent, "a.example.com/…"); assert.equal(rows[0].children[2].textContent, "Ready");
-  assert.equal(rows[2].children[1].textContent, "<img src=x onerror=alert(1)>/…", "labels are text, never markup");
-  assert.equal(rows[2].children[2].textContent, "Disabled"); assert.equal(rows[2].children[1].children[0].textContent, "Unknown provider · Last check failed · Usage unavailable");
-  assert.equal(rows[2].children[3].children[0].textContent, "Enable");
-  assert.equal(ui.$("backupCount").textContent, "2 of 5 slots used"); assert.equal(ui.$("addBackup").disabled, false);
+  assert.equal(ui.context.markDirty, undefined); assert.equal(ui.context.renderBackups, undefined);
   assert.equal(ui.$("sessionCount").textContent, "1 (this device)");
 });
 

@@ -72,7 +72,7 @@ async function run() {
     await old.arrayBuffer();
     assert.match(await (await call("/chat")).text(), /<title>Chat · Viktor Router<\/title>/, "following the redirect lands on chat");
     assert.match(await (await call("/", { cookie: "" })).text(), /<form id="gateForm"/);
-    assert.match(await (await call("/dashboard")).text(), /Viktor workspace credits/);
+    assert.match(await (await call("/dashboard")).text(), /id="creditsTitle">Credits</);
     assert.equal((await call("/api/chat/connection", { body: { url: DESTINATION } })).status, 200);
     const send = async (id, text) => {
       const response = await call("/api/chat/send", {

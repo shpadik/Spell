@@ -34,8 +34,8 @@ async function serve(root,port) {
   if(!results[label].deepLinkOpened)await page.locator("#openSettings").click();
   await page.locator("#sessionCount").filter({hasText:/1/}).waitFor();
   results[label].phone=await page.evaluate(()=>{
-   const drawer=document.querySelector("#settingsDialog"),scroll=document.querySelector("#settingsScroll"),foot=document.querySelector(".settings-foot");
-   return {drawerWidth:drawer.clientWidth,scrollWidth:scroll.scrollWidth,scrollClient:scroll.clientWidth,footerBottom:foot.getBoundingClientRect().bottom,viewport:innerHeight};
+   const drawer=document.querySelector("#settingsDialog"),scroll=document.querySelector("#settingsScroll");
+   return {drawerWidth:drawer.clientWidth,scrollWidth:scroll.scrollWidth,scrollClient:scroll.clientWidth,sheetBottom:drawer.getBoundingClientRect().bottom,viewport:innerHeight};
   });
   await page.screenshot({path:path.join(out,`settings-${label}-phone.png`)});
   // A different site represents tapping a link from an app, without touching live accounts.
@@ -56,7 +56,7 @@ async function serve(root,port) {
   if(label==="after"){
    assert.equal(results[label].deepLinkOpened,true);assert.equal(results[label].firstStillSignedIn,true);
    assert.ok(results[label].phone.scrollWidth<=results[label].phone.scrollClient);
-   assert.ok(results[label].phone.footerBottom<=845);
+   assert.ok(results[label].phone.sheetBottom<=845);
    await page.locator("#passwordSettings summary").click();
    await page.screenshot({path:path.join(out,"password-after-phone.png")});
    await page.locator("#currentPassword").fill(PASSWORD);
@@ -69,14 +69,9 @@ async function serve(root,port) {
    assert.equal((await(await other.request.get(url+"/auth/status")).json()).authenticated,false);
    await page.locator("#closeSettings").click();
    await page.reload();await appReady(page);
-   // Actual phone taps on settings switches and save; reload proves persistence.
-   await page.locator("#openSettings").click();await page.locator(".advanced summary").click();
-   const toggle=page.locator("#autoSummarize"),prior=await toggle.isChecked();
-   await toggle.locator("..").click();assert.equal(await toggle.isChecked(),!prior);
-   await page.locator("#saveSettings").click();await page.locator("#settingsStatus").filter({hasText:"Saved"}).waitFor();
-   await page.locator("#closeSettings").click();await page.reload();await appReady(page);
-   await page.locator("#openSettings").click();await page.locator(".advanced summary").click();await page.waitForTimeout(100);
-   assert.equal(await toggle.isChecked(),!prior);
+   // Nothing in the sheet waits for a Save button: there is none, and no saved-only routing controls.
+   await page.locator("#openSettings").click();
+   assert.equal(await page.locator("#settingsDialog .advanced, #saveSettings").count(),0);
    await page.locator("#closeSettings").click();
    for(const width of [320,375,430,768,1440]){
     await page.setViewportSize({width,height:844});await page.locator("#openSettings").click();
