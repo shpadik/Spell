@@ -15,13 +15,13 @@ jobs:
         with:
           node-version: 22
       - name: Syntax
-        run: node --check worker.js && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check test/ui-chat.cjs
+        run: node --check worker.js && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check keyless-billing.mjs && node --check test/workerd-billing.cjs && node --check test/ui-keyless-billing.cjs && node --check test/ui-chat.cjs
       - name: Worker and chat tests
-        run: node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs
+        run: node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs test/keyless-billing.test.mjs
       - name: Install isolated workerd test tooling
         run: npm install --prefix "$RUNNER_TEMP/router-workerd" miniflare@5.20261208.1 esbuild@0.28.2
       - name: Actual workerd dispatch, callback and redirect regression
-        run: WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-chat.cjs
+        run: WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-chat.cjs && WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-billing.cjs
       - name: Install isolated browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/router-browser" playwright@1.58.2
@@ -30,3 +30,5 @@ jobs:
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-honest-wait.cjs
       - name: Live public updates and optimistic echo browser regression
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-live-chat.cjs
+      - name: Keyless credits browser regression (fabricated local snapshot only)
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-keyless-billing.cjs

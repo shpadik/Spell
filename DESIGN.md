@@ -58,3 +58,17 @@ The existing glass card/orb, system font and control styles stay unchanged. An e
 with “Unavailable” replaces fictional credit figures; source/update text and per-webhook
 usage are separate. There is no editable amount or invented grant/progress meter.
 Verified future values require source and timestamp; failed refreshes say “Stale balance”.
+
+
+## Keyless credits
+
+The existing dashboard glass kit gains native `.linkbtn` Connect workspace credits,
+Refresh credits and Disconnect credits controls, disabled/hidden according to
+connection/session state. Reuse `.jobs`, `.addon-help` and `.addon-message` for source,
+separate pool descriptions, consent/cost copy and polite action status. Keep no fake
+balance/progress bar. Unknown remains an em dash, genuine zero is 0, stale is named.
+Partial snapshots keep verified sibling fields current and unknown fields unavailable;
+complete failures preserve old values as stale. No redesign or external font.
+Local browser fixture covers real sign-in/connect/refresh/disconnect/Settings/Chat,
+plus zero/stale/error/partial layouts at 1440/768/390/320px. These are explicitly
+fabricated account values, not proof of live external billing delivery.

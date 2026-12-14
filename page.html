@@ -340,6 +340,13 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     <div class="meter" role="progressbar" aria-label="Workspace credits remaining" id="meter" hidden><i id="meterFill"></i></div>
     <div class="row" style="margin-top:10px"><span class="jobs" id="jobs">Workspace usage unavailable · Per-webhook cost unavailable</span></div>
     <p class="jobs" id="creditSource">Source: not connected · Updated: never</p>
+    <p class="jobs" id="creditPools"></p>
+    <p class="addon-help" id="creditConnection">Connect this workspace once using its approved Chat webhook. No API key or Cloudflare secret to enter.</p>
+    <div class="row"><button class="linkbtn" id="connectCredits" type="button" disabled>Connect workspace credits</button>
+      <button class="linkbtn" id="refreshCredits" type="button" hidden>Refresh credits</button>
+      <button class="linkbtn" id="disconnectCredits" type="button" hidden>Disconnect credits</button></div>
+    <p class="jobs">Save/connect and manual refresh may use Viktor credits. All signed-in password holders can see this workspace’s snapshots.</p>
+    <p class="addon-message" id="creditMessage" role="status" aria-live="polite"></p>
   </header>
 
   <div class="orb" aria-hidden="true">
@@ -447,7 +454,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
         </form>
         <button class="btn danger" id="removeChatWebhook" type="button" hidden>Disconnect chat</button>
         <p id="chatWebhookMessage" class="set-message" role="status"></p>
-        <p class="field-help">Saved on the server, never shown back. This connects Chat, not billing access. Anyone signed in can use your Viktor credits; the site adds no usage caps.</p>
+        <p class="field-help">Saved on the server, never shown back. Saving this owner’s approved webhook also requests its approved workspace credit snapshot; other links connect Chat only. No API key needed. Save/refresh may use credits, and all password holders can view snapshots. The site adds no Chat spending caps.</p>
       </section>
       <details class="advanced-settings"><summary>Advanced routing <span>Saved only · not active</span></summary>
       <section class="set-card" aria-labelledby="execTitle">
@@ -620,6 +627,9 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     $("badge").style.scale = "1";
     $("total").textContent = "Unavailable";
     $("creditSource").textContent = "Source: not connected · Updated: never";
+    $("creditPools").textContent = $("creditMessage").textContent = "";
+    $("creditConnection").textContent = "Sign in to view this workspace’s credit connection.";
+    $("connectCredits").disabled = true; $("refreshCredits").hidden = $("disconnectCredits").hidden = true;
     $("meterFill").style.transform = "scaleX(0)";
     $("addonRate").textContent = "";
     webhookMessage("");
@@ -692,14 +702,30 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     var known = verified(balance), stale = balance.status === "stale";
     $("remaining").textContent = known ? fmt(balance.value) : "—";
     $("badge").textContent = known && !stale ? short(balance.value) : "—";
-    $("total").textContent = known ? (stale ? "Stale balance" : "Workspace credits remaining") : "Unavailable";
+    $("total").textContent = known ? (stale ? "Stale balance" : (balance.label || "Workspace credits remaining")) : "Unavailable";
     $("meter").hidden = true; // No invented grant/denominator or progress percentage.
     $("meterFill").style.transform = "scaleX(0)";
     $("badge").style.scale = "1";
     $("jobs").textContent = verified(usage) ? (usage.status === "stale" ? "Stale · " : "") +
-      fmt(usage.value) + " credits used · Workspace · " + ((usage.window || {}).start_time || "") + " – " + ((usage.window || {}).end_time || "") : "Workspace usage unavailable · Per-webhook cost unavailable";
-    $("creditSource").textContent = known ? "Source: " + balance.source + " · Updated: " +
-      balance.updated_at + (stale ? " · Refresh failed" : "") : "Source: not connected · Updated: never";
+      fmt(usage.value) + " credits used · Workspace · " + (usage.period === "this_month" ? "This month" : ((usage.window || {}).start_time || "") + " – " + ((usage.window || {}).end_time || "")) : "Workspace usage unavailable · Per-webhook cost unavailable";
+    var sourceMetric = known ? balance : verified(usage) ? usage : null;
+    $("creditSource").textContent = sourceMetric ? "Source: " + sourceMetric.source + " · Updated: " +
+      sourceMetric.updated_at + (sourceMetric.status === "stale" ? " · Stale; refresh to update" : "") : "Source: not connected · Updated: never";
+    var pools = c.pools || {};
+    function poolText(metric, label) { return label + ": " + (verified(metric || {}) ? fmt(metric.value) + (metric.status === "stale" ? " (stale)" : "") : "Unavailable"); }
+    $("creditPools").textContent = c.pools ? poolText(pools.top_up, "Top-up") + " · " + poolText(pools.reward, "Reward") + " · Reported separately, not summed" : "";
+    var bridge = c.bridge || {};
+    $("connectCredits").disabled = !bridge.available || !!bridge.enabled;
+    $("connectCredits").hidden = !!bridge.enabled || !!bridge.api_available;
+    $("refreshCredits").hidden = !bridge.enabled && !bridge.api_available;
+    $("disconnectCredits").hidden = !bridge.enabled;
+    $("creditConnection").textContent = bridge.enabled ?
+      (bridge.status === "pending" ? "Snapshot requested. Waiting for this workspace; no AI task was started." :
+       ["error","partial"].includes(bridge.status) ? (bridge.error || "Workspace snapshot unavailable. Refresh to retry.") :
+       "Workspace credit sharing connected. Refresh only when you need an updated snapshot.") :
+      (bridge.api_available ? "Advanced server API connection. Refresh to request updated workspace billing." :
+       bridge.available ? "Approved Chat webhook detected. Connect credits once—no key to enter." :
+       "Save this owner’s approved Viktor Chat webhook in Settings first. Other webhook links do not grant billing access.");
   }
   function loadCredits() {
     var request = ++creditRequest;
@@ -714,6 +740,23 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
       throw error;
     });
   }
+  ["connect","refresh","disconnect"].forEach(function(action) {
+    $(action + "Credits").addEventListener("click", function() {
+      if (!authenticated) return;
+      var button = $(action + "Credits"); button.disabled = true;
+      $("creditMessage").textContent = "";
+      api("/api/billing/" + action, {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
+        .then(function(data) {
+          $("creditMessage").textContent = action === "disconnect" ? "Credit sharing disconnected. Saved snapshots cleared." :
+            data.coalesced ? "A request is already pending or was made recently; no duplicate refresh sent." :
+            "Snapshot requested. Use Refresh credits later for a newer reading.";
+          return loadCredits();
+        }).catch(function(error) { $("creditMessage").textContent = error.message; })
+         .finally(function() {
+          button.disabled = action === "connect" ? !authenticated || !(credits.bridge || {}).available || !!(credits.bridge || {}).enabled : !authenticated;
+        });
+    });
+  });
   function webhookMessage(text, error) {
     $("webhookMessage").textContent = text;
     $("webhookMessage").dataset.error = String(!!error);
@@ -1014,7 +1057,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   });
   function loadChatConnection() {
     return api("/api/chat/connection").then(function(data){
-      $("chatWebhookState").textContent=data.configured?"Viktor detected · connected for Chat. Billing is separate; see workspace credits on the dashboard. Your link stays hidden.":"Not connected. Paste the full tokenized link from your Viktor setup page.";
+      $("chatWebhookState").textContent=data.configured?"Viktor detected · connected for Chat. This owner’s approved webhook also supports one-time credit sharing; see the dashboard. Your link stays hidden.":"Not connected. Paste the full tokenized link from your Viktor setup page.";
       $("removeChatWebhook").hidden=!data.configured;
     });
   }
