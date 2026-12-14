@@ -5,7 +5,7 @@ const {spawn}=require("node:child_process");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
 const root=path.join(__dirname,".."),out=process.env.PROOF_DIR;
-const password="Local-Only!Mode-2026";
+const password=require("node:crypto").randomBytes(18).toString("base64url"); // Ephemeral local fixture; never a real credential.
 async function login(page){
   await page.goto("http://localhost:8799");
   await page.locator("#password").fill(password);
