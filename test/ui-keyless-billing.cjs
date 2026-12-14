@@ -1,8 +1,8 @@
 // All browser/account data is invented. No production requests or credentials.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "/tmp/router-browser/node_modules/playwright");
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn}=require("node:child_process"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LABEL || "after",
- out=process.env.OUT || path.join(require("node:os").tmpdir(),"router-keyless-ui");
+ out=process.env.OUT || fs.mkdtempSync(path.join(require("node:os").tmpdir(),"router-keyless-ui-"));
 (async()=>{
  fs.mkdirSync(out,{recursive:true});
  const server=spawn(process.execPath,["test/dev-server.mjs"],{cwd:root,env:{...process.env,PORT:"8818",PREVIEW_WEBHOOKS:"1",PREVIEW_WORKSPACE:"1"},stdio:["ignore","pipe","pipe"]});
@@ -10,7 +10,7 @@ const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LA
  try{
   await new Promise((resolve,reject)=>{server.stdout.on("data",b=>{if(String(b).includes("http://"))resolve()});server.on("error",reject);server.on("exit",c=>reject(Error("Fixture server exited "+c)))});
   browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
-  const context=await browser.newContext({viewport:{width:1440,height:1100},reducedMotion:"reduce",recordVideo:{dir:path.join(out,"flow-"+label),size:{width:1440,height:1100}}});
+  const context=await browser.newContext({viewport:{width:1440,height:1100},deviceScaleFactor:2,reducedMotion:"reduce",recordVideo:{dir:path.join(out,"flow-"+label),size:{width:1440,height:1100}}});
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(String(e)));
   await page.goto("http://localhost:8818");await page.locator("#unlock:not([disabled])").waitFor();
   const password=require("node:crypto").randomBytes(18).toString("base64url");
