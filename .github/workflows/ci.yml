@@ -17,3 +17,7 @@ jobs:
         run: node --check worker.js && node --check webhook-chat.js && node --check test/ui-chat.cjs
       - name: Worker and chat tests
         run: node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs
+      - name: Install isolated workerd test tooling
+        run: npm install --prefix "$RUNNER_TEMP/router-workerd" miniflare@5.20261208.1 esbuild@0.28.2
+      - name: Actual workerd dispatch, callback and redirect regression
+        run: WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-chat.cjs

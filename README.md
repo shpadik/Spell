@@ -122,6 +122,9 @@ Node 22, built-in `node:sqlite`, no install step:
 node --test test/chat.test.mjs
 node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs
 node --check worker.js && node --check webhook-chat.js
+# Actual workerd + local D1, fail-closed synthetic outbound service:
+npm install --prefix /tmp/router-workerd miniflare@5.20261208.1 esbuild@0.28.2
+WORKERD_TEST_MODULES=/tmp/router-workerd/node_modules node test/workerd-chat.cjs
 node test/dev-server.mjs
 # Explicit local asynchronous webhook/callback fixture, never a paid agent:
 PREVIEW_WORKSPACE=1 PORT=8788 node test/dev-server.mjs
