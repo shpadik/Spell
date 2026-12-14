@@ -60,6 +60,17 @@ usage are separate. There is no editable amount or invented grant/progress meter
 Verified future values require source and timestamp; failed refreshes say “Stale balance”.
 
 
+## Workspace credit pools
+
+SDK snapshots have no verified combined-total formula. The glass credit header
+therefore presents Reward, Billing and Top-up as equal `.credit-pool` components,
+reward first, with the same label/value/status typography. Stack all three on phones,
+three columns above 480px. Unknown is an em dash, zero is genuine zero, stale is
+explicit per pool. “Credit pools” replaces a misleading billing-only zero headline;
+the decorative orb says “Pools”, never a fabricated sum. Shared-billing caveat stays
+visible: payer credits apply there. The optional public API's authoritative balance
+view is unchanged. No new palette, font, dependencies or timer.
+
 ## Keyless credits
 
 The existing dashboard glass kit gains native `.linkbtn` Connect workspace credits,

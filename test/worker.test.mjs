@@ -1024,3 +1024,46 @@ test("revocation while billing is loading prevents a billing response", async ()
   };
   assert.equal((await refreshCall()).status, 401);
 });
+
+// Invented values only. A billing-only zero is not a zero for all credit pools.
+test("reward credits are prominent independently of a genuine billing zero", async () => {
+  const ui=await dashboardUI();
+  const metric=(value,status="current")=>({value,status,source:"Local pool fixture",updated_at:"2026-12-14T10:00:00Z"});
+  ui.context.renderCredits({balance:metric(0),pools:{reward:metric(2468),top_up:metric(0)}});
+  assert.equal(ui.$("remaining").textContent,"Credit pools");
+  assert.equal(ui.$("total").textContent,"Reported separately");
+  assert.equal(ui.$("rewardPool").textContent,"2,468");
+  assert.equal(ui.$("billingPool").textContent,"0");
+  assert.equal(ui.$("topUpPool").textContent,"0");
+  assert.equal(ui.$("badge").textContent,"Pools","orb must not repeat a misleading zero or invented sum");
+  assert.equal(ui.$("creditPools").hidden,false);
+});
+test("unknown and stale pools retain independent truthful states",async()=>{
+  const ui=await dashboardUI();
+  const metric=(value,status="current")=>({value,status,source:"Local pool fixture",updated_at:"2026-12-14T10:00:00Z"});
+  ui.context.renderCredits({balance:metric(null),pools:{reward:metric(2468,"stale"),top_up:metric(0)}});
+  assert.equal(ui.$("rewardPool").textContent,"2,468");
+  assert.match(ui.$("rewardPoolStatus").textContent,/Stale/);
+  assert.equal(ui.$("billingPool").textContent,"—");
+  assert.equal(ui.$("billingPoolStatus").textContent,"Unavailable");
+  assert.equal(ui.$("topUpPool").textContent,"0");
+  assert.equal(ui.$("topUpPoolStatus").textContent,"Last reported");
+  assert.match(ui.$("creditSource").textContent,/Local pool fixture/);
+});
+test("failed dashboard reads preserve all pools only as stale and retain connection controls",async()=>{
+  const ui=await dashboardUI({request:async()=>{throw Error("offline");}});
+  const metric=value=>({value,status:"current",source:"Local pool fixture",updated_at:"2026-12-14T10:00:00Z"});
+  ui.context.renderCredits({balance:metric(0),pools:{reward:metric(2468),top_up:metric(12)},bridge:{enabled:true,available:true,status:"connected"}});
+  await assert.rejects(ui.context.loadCredits(),/offline/);
+  assert.equal(ui.$("rewardPool").textContent,"2,468");
+  for(const id of ["reward","billing","topUp"])assert.match(ui.$(id+"PoolStatus").textContent,/Stale/);
+  assert.equal(ui.$("disconnectCredits").hidden,false);
+  assert.equal(ui.$("refreshCredits").hidden,false);
+});
+test("legacy authoritative API balance remains numeric with no fabricated pools",async()=>{
+  const ui=await dashboardUI();
+  ui.context.renderCredits({balance:{value:0,status:"current",source:"Public API fixture",updated_at:"2026-12-14T10:00:00Z"}});
+  assert.equal(ui.$("remaining").textContent,"0");
+  assert.equal(ui.$("creditPools").hidden,true);
+  assert.equal(ui.$("creditPoolHelp").hidden,true);
+});
