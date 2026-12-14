@@ -243,7 +243,7 @@ async function login(page,url,capture) {
       assert.equal(await page.locator("#gateForm").getAttribute("action"), "/auth/migrate");
       await page.locator("#password").fill(PASSWORD);
       await page.locator("#confirmPassword").fill(PASSWORD);
-      assert.equal(await page.locator("#passwordCount").innerText(),PASSWORD.length+" characters · 15 minimum · 16+ recommended");
+      assert.equal(await page.locator("#passwordCount").innerText(),PASSWORD.length+" characters · 8 minimum");
       await page.locator("#unlock").click();
       await page.waitForFunction(()=>!document.querySelector("#app").inert);
       await page.reload();

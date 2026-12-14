@@ -416,10 +416,10 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
             <label class="field-label" for="currentPassword">Current password</label>
             <input class="set-input" id="currentPassword" name="current_password" type="password" autocomplete="current-password" required maxlength="4096">
             <label class="field-label" for="newPassword">New password</label>
-            <input class="set-input" id="newPassword" name="password" type="password" autocomplete="new-password" minlength="15" maxlength="4096" required aria-describedby="changePasswordHint">
+            <input class="set-input" id="newPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="4096" required aria-describedby="changePasswordHint">
             <label class="field-label" for="confirmNewPassword">Confirm new password</label>
-            <input class="set-input" id="confirmNewPassword" name="confirm_password" type="password" autocomplete="new-password" minlength="15" maxlength="4096" required>
-            <p class="field-help" id="changePasswordHint">Use 16+ characters, or Google’s suggestion (15 minimum). Save the new password in Google Password Manager. Other browsers will be signed out.</p>
+            <input class="set-input" id="confirmNewPassword" name="confirm_password" type="password" autocomplete="new-password" minlength="8" maxlength="4096" required>
+            <p class="field-help" id="changePasswordHint">Use 8 or more characters. Save the new password in Google Password Manager. Other browsers will be signed out.</p>
             <button class="btn wide" id="changePassword" type="submit">Save new password</button>
             <p class="set-message" id="passwordMessage" role="status" aria-live="polite"></p>
           </form>
@@ -550,10 +550,10 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     <div id="legacyField" hidden><label for="legacyPin">Current access code · one-time upgrade</label><input id="legacyPin" name="legacy_pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
     <div id="passwordFields">
       <label for="password">Your password</label>
-      <input id="password" name="password" type="password" minlength="15" maxlength="1024" autocomplete="new-password" placeholder="16+ characters recommended" aria-describedby="passwordHint passwordCount" required>
+      <input id="password" name="password" type="password" minlength="8" maxlength="1024" autocomplete="new-password" placeholder="8+ characters" aria-describedby="passwordHint passwordCount" required>
       <label for="confirmPassword" id="confirmLabel">Confirm your password</label>
       <input id="confirmPassword" name="confirm_password" type="password" maxlength="1024" autocomplete="new-password" placeholder="Enter the same password again" required>
-      <p class="password-count" id="passwordCount" aria-live="polite">15 characters minimum · 16+ recommended</p>
+      <p class="password-count" id="passwordCount" aria-live="polite">8 characters minimum</p>
     </div>
     <p class="password-hint" id="passwordHint">Use a unique password. Google Password Manager can suggest, save and fill it.</p>
     <button class="btn" type="submit" id="unlock" disabled>Unlock</button>
@@ -648,7 +648,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     $("confirmLabel").hidden=!create; $("passwordCount").hidden=!create;
     $("gateForm").action = old || !create ? "/auth/login" : gateMode === "migrate" ? "/auth/migrate" : "/auth/setup";
     $("passwordHint").textContent = old ? "Your existing code is used only for this upgrade, then retired."
-      : create ? "Use 16+ characters, or Google’s suggested password (15 minimum). Save it in your password manager. There is no email reset."
+      : create ? "Use 8 or more characters. Save it in your password manager. There is no email reset."
       : "This device stays signed in for up to 400 days unless you sign out, clear cookies, change password, or exceed five browsers.";
     passwordInput.autocomplete=create?"new-password":"current-password";
     $("unlock").textContent = old ? "Continue to upgrade" : create ? "Save password & continue" : "Sign in";
@@ -656,7 +656,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   }
   passwordInput.addEventListener("input", function () {
     var n=[...passwordInput.value.normalize("NFC").trim().replace(/\s+/gu," ")].length;
-    $("passwordCount").textContent=n+" characters · 15 minimum · 16+ recommended";
+    $("passwordCount").textContent=n+" characters · 8 minimum";
   });
   function checkSession() {
     if (checking) return;
