@@ -7,16 +7,19 @@ import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 const ORIGIN = "https://viktor-router.fixture.workers.dev";
 const PASSWORD = "amber breeze canyon drift ember forest gentle harbor island jasmine kettle lantern meadow north ocean pebble";
 const ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-let worker, env, cookie, realFetch, sent, contexts, deliveryStatus, deliveryThrows;
+let worker, env, cookie, realFetch, sent, contexts, deliveryStatus, deliveryThrows, deliveryCancelThrows;
 beforeEach(async () => {
   worker = await loadWorker();
   env = { DB: fakeDB(), VIKTOR_WEBHOOK_URL: "https://hooks.example.com/chat?token=fixture-private-webhook-token",
     CALLBACK_SECRET: "fixture-legacy-secret-not-for-new-chat" };
-  sent = []; contexts = []; deliveryStatus = 202; deliveryThrows = false;
+  sent = []; contexts = []; deliveryStatus = 202; deliveryThrows = false; deliveryCancelThrows = false;
   realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     sent.push({ url, init, payload: JSON.parse(init.body) });
     if (deliveryThrows) throw new TypeError("fixture uncertain delivery");
+    if (deliveryCancelThrows) return new Response(new ReadableStream({
+      cancel() { throw new TypeError("fixture response cleanup failed after headers"); },
+    }), { status: deliveryStatus });
     return new Response("{}", { status: deliveryStatus });
   };
   const res = await call("/auth/setup", { method: "POST", body: { password: PASSWORD, confirm_password: PASSWORD }, session: "" });
@@ -371,4 +374,19 @@ test("photo preparation refuses unsafe/decode failures plainly and releases deco
     [{width:10000,height:10000},{name:"photo.jpg",size:4000000},80000,/too large to open safely/,1],
     [{noCanvas:true},{name:"photo.jpg",size:4000000},80000,/unavailable/,1],
   ]) {const fixture=photoFixture(options);await assert.rejects(fixture.context.preparePhoto(file,budget),pattern);assert.equal(fixture.state.closed,closed);}
+});
+
+test("response cleanup failure does not discard confirmed webhook HTTP status", async () => {
+  deliveryCancelThrows = true;
+  await send();
+  let t = await getThread();
+  assert.equal(t.job.status, "waiting");
+  assert.equal(t.job.error, "", "202 headers confirm delivery even if body cleanup fails");
+  await callback();
+  deliveryStatus = 401;
+  await send({text:"Check a refused token"});
+  t = await getThread();
+  assert.equal(t.job.status, "error", "401 headers are still an explicit refusal");
+  assert.match(t.job.error, /token/);
+  assert.equal(sent.length, 2, "neither outcome causes an automatic resend");
 });

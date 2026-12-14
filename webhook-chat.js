@@ -166,7 +166,11 @@ async function deliver(env, destination, payload) {
     const res = await fetch(destination, { method: "POST", redirect: "error",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15000) });
-    if (res.body) await res.body.cancel();
+    // Headers already tell us whether delivery was accepted or refused.
+    // Cleanup is best effort: a broken body must not erase that HTTP outcome.
+    if (res.body) {
+      try { await res.body.cancel(); } catch { /* No response content is needed. */ }
+    }
     if (!res.ok) {
       await env.DB.batch([
         q(env, `UPDATE workspace_chat_jobs SET status = 'error', error = ?
