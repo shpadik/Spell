@@ -39,18 +39,16 @@ function seedLegacy({ expired = false } = {}) {
 }
 // Deterministically interleave a credential/session change immediately before its conditional write.
 function beforeWrite(pattern, effect) {
-  const prepare = env.DB.prepare;
+  const prepare = env.DB.prepare, batch = env.DB.batch;
   let used = false;
   env.DB.prepare = sql => {
-    const wrap = statement => ({
-      ...statement,
-      bind: (...args) => wrap(statement.bind(...args)),
-      async run() {
-        if (!used && pattern.test(sql)) { used = true; await effect(); }
-        return statement.run();
-      },
-    });
+    const wrap = statement => ({ ...statement, sql, bind: (...args) => wrap(statement.bind(...args)) });
     return wrap(prepare(sql));
+  };
+  // Interleave before the atomic batch, not inside an impossible half-committed transaction.
+  env.DB.batch = async statements => {
+    if (!used && statements.some(statement => pattern.test(statement.sql))) { used = true; await effect(); }
+    return batch(statements);
   };
 }
 
@@ -109,13 +107,13 @@ test("concurrent first setup yields one owner and one successful session", async
 test("remembered secure HttpOnly cookie and session last 400 days, not 30", async () => {
   const now = Date.now(), response = await setup();
   const header = response.headers.get("Set-Cookie"), cookie = cookieOf(response);
-  for (const flag of ["HttpOnly", "Secure", "SameSite=Strict", "Path=/", "Max-Age=34560000"])
+  for (const flag of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/", "Max-Age=34560000"])
     assert.ok(header.includes(flag), flag);
   assert.ok(owner().expires_at >= now + REMEMBER_MS && owner().expires_at <= Date.now() + REMEMBER_MS);
   const publicStatus = await status(cookie);
   assert.equal(publicStatus.authenticated, true); assert.equal(publicStatus.legacy_pin, false);
   assert.equal(publicStatus.remembered_device, true); assert.equal(publicStatus.remember_device_days, 400);
-  assert.match(publicStatus.device_notice, /another device/);
+  assert.match(publicStatus.device_notice, /five remembered devices/);
   const settings = await (await call("/settings", { cookie })).json();
   assert.equal(settings.session.remember_device_days, 400);
   assert.match(settings.session.device_notice, /400 days/);
@@ -131,11 +129,11 @@ test("public HTTP cannot downgrade cookie security; loopback HTTP preview remain
   assert.doesNotMatch((await setupAt("http://localhost")).headers.get("Set-Cookie"), /; Secure/);
 });
 
-test("successful login rotates the only session; stale logout cannot evict new device", async () => {
+test("successful login remembers both devices; logout cannot evict another device", async () => {
   const first = cookieOf(await setup());
   const second = cookieOf(await post("/auth/login", { password: PASSWORD }));
   assert.notEqual(first, second);
-  assert.equal((await status(first)).authenticated, false);
+  assert.equal((await status(first)).authenticated, true);
   assert.equal((await status(second)).authenticated, true);
   await post("/auth/logout", {}, { cookie: first });
   assert.equal((await status(second)).authenticated, true);
@@ -197,7 +195,7 @@ test("legacy PIN sign-in uses explicit legacy_pin, rotates session, then permits
   const response = await post("/auth/login", { legacy_pin: LEGACY_PIN });
   assert.equal(response.status, 200); assert.equal((await response.json()).legacy_pin, true);
   const cookie = cookieOf(response);
-  assert.equal((await status(original)).authenticated, false);
+  assert.equal((await status(original)).authenticated, true);
   assert.equal((await status(cookie)).legacy_pin, true);
   assert.equal((await migrate(cookie)).status, 200);
 });
@@ -301,4 +299,122 @@ test("already-saved 16-word credential hashes stay valid without resetting owner
   assert.equal((await post("/auth/login", { password: PASSWORD })).status, 200);
   assert.equal(owner().salt, before.salt);
   assert.equal(owner().pin_hash, before.pin_hash);
+});
+
+const change = (cookie, password = OTHER, current_password = PASSWORD, confirm_password = password) =>
+  post("/auth/change-password", { current_password, password, confirm_password }, { cookie });
+
+test("sixth device evicts only oldest; archived cookies expire and stored tokens stay hashed", async () => {
+  const cookies = [cookieOf(await setup())];
+  for (let i = 0; i < 5; i++) cookies.push(cookieOf(await post("/auth/login", { password: PASSWORD })));
+  assert.equal((await status(cookies[0])).authenticated, false);
+  for (const cookie of cookies.slice(1)) assert.equal((await status(cookie)).authenticated, true);
+  const data = await (await call("/settings", { cookie: cookies[1] })).json();
+  assert.equal(data.session.active_sessions, 5);
+  assert.equal(data.session.max_devices, 5);
+  const saved = env.DB.db.prepare("SELECT * FROM router_sessions").all();
+  for (const row of saved) assert.ok(!cookies.some(cookie => cookie.includes(row.session_hash)));
+  env.DB.db.prepare("UPDATE router_sessions SET expires_at = 0").run();
+  assert.equal((await status(cookies[1])).authenticated, false);
+  assert.equal((await status(cookies[5])).authenticated, true);
+});
+
+test("parallel logins enforce five-device cap and revoke-all invalidates all tokens", async () => {
+  const original = cookieOf(await setup());
+  const responses = [];
+  // Credential checks deliberately rate-limit more than five simultaneous attempts.
+  for (let wave=0;wave<2;wave++) responses.push(...await Promise.all(Array.from({ length: 4 }, () => post("/auth/login", { password: PASSWORD }))));
+  const cookies = [original, ...responses.map(cookieOf)];
+  assert.equal(responses.filter(r => r.status === 200).length, 8);
+  const active = await Promise.all(cookies.map(status));
+  assert.equal(active.filter(value => value.authenticated).length, 5);
+  const latest = cookies[active.findIndex(value => value.authenticated)];
+  assert.equal((await post("/settings", { action: "revoke_sessions" }, { cookie: latest })).status, 200);
+  for (const cookie of cookies) assert.equal((await status(cookie)).authenticated, false);
+});
+
+test("signed-in password change requires current proof and confirmation, rotates this session and revokes others", async () => {
+  const first = cookieOf(await setup()), second = cookieOf(await post("/auth/login", { password: PASSWORD }));
+  assert.equal((await change("")).status, 401);
+  assert.equal((await change(first, OTHER, PASSWORD, PASSWORD)).status, 400);
+  assert.equal((await change(first, OTHER, OTHER)).status, 401);
+  assert.equal((await status(second)).authenticated, true);
+  const old = owner(), response = await change(first), current = cookieOf(response);
+  assert.equal(response.status, 200); assert.notEqual(owner().salt, old.salt);
+  assert.equal((await status(first)).authenticated, false);
+  assert.equal((await status(second)).authenticated, false);
+  assert.equal((await status(current)).authenticated, true);
+  assert.equal((await post("/auth/login", { password: PASSWORD })).status, 401);
+  assert.equal((await post("/auth/login", { password: OTHER })).status, 200);
+  assert.equal((await call("/settings", { cookie: current })).status, 200);
+  for (const secret of [PASSWORD, OTHER, "pin_hash", "session_hash"])
+    assert.ok(!(await response.clone().text()).includes(secret));
+});
+
+test("password change enforces same-origin JSON, bounds, shared lockout and unknown version rejection", async () => {
+  const cookie = cookieOf(await setup());
+  for (const headers of [{Origin:"https://evil.example"}, {"Sec-Fetch-Site":"cross-site"}, {"Content-Type":"text/plain"}])
+    assert.equal((await post("/auth/change-password", { current_password: PASSWORD, password: OTHER, confirm_password: OTHER }, {cookie,headers})).status, 403);
+  assert.equal((await change(cookie, "short")).status, 400);
+  for (let i=0;i<5;i++) assert.equal((await change(cookie, OTHER, OTHER)).status, 401);
+  assert.equal((await change(cookie)).status, 429);
+  assert.equal((await status(cookie)).authenticated, true);
+  env.DB.db.prepare("UPDATE router_auth SET credential_version = 99").run();
+  assert.equal((await change(cookie)).status, 409);
+});
+
+test("revocation during password hashing cannot change password or clear other devices", async () => {
+  const cookie = cookieOf(await setup()), before = owner();
+  const other = cookieOf(await post("/auth/login", { password: PASSWORD }));
+  beforeWrite(/SET salt = /, () => env.DB.db.prepare("DELETE FROM router_sessions").run());
+  assert.equal((await change(cookie)).status, 401);
+  assert.equal(owner().pin_hash, before.pin_hash);
+  assert.equal((await status(other)).authenticated, true);
+});
+
+test("concurrent password changes have one winner and superseded login cannot revive old password", async () => {
+  const cookie = cookieOf(await setup());
+  const responses = await Promise.all([change(cookie), change(cookie, "different-password-16")]);
+  assert.deepEqual(responses.map(r=>r.status).sort(), [200,401]);
+  assert.equal((await status(cookieOf(responses.find(r=>r.status===200)))).authenticated, true);
+});
+
+
+test("pre-update versioned owner cookie survives new session schema and gets Lax without sliding expiry", async () => {
+  const cookie = cookieOf(await setup()), before = owner();
+  env.DB.db.exec("DROP TABLE router_sessions");
+  const response = await call("/auth/status", {cookie}), value = await response.json();
+  assert.equal(value.authenticated, true);
+  assert.equal(owner().expires_at, before.expires_at);
+  assert.equal(owner().pin_hash, before.pin_hash);
+  assert.match(response.headers.get("Set-Cookie"), /SameSite=Lax/);
+  assert.ok(response.headers.get("Set-Cookie").startsWith(cookie+";"));
+});
+
+
+test("in-flight password login cannot revive a credential replaced in Settings", async () => {
+  const cookie = cookieOf(await setup());
+  let replacement;
+  beforeWrite(/UPDATE router_auth SET session_hash = \\?/, async () => {
+    replacement = await change(cookie);
+    assert.equal(replacement.status, 200);
+  });
+  assert.equal((await post("/auth/login", {password:PASSWORD})).status, 401);
+  assert.equal((await status(cookieOf(replacement))).authenticated, true);
+  assert.equal((await post("/auth/login", {password:OTHER})).status, 200);
+});
+
+
+test("new owner setup clears orphaned remembered devices after an owner-record wipe", async () => {
+  const oldCookie = cookieOf(await setup());
+  await post("/auth/login", {password:PASSWORD});
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM router_sessions").get().n, 1);
+  env.DB.db.prepare("DELETE FROM router_auth WHERE id = 1").run();
+  assert.equal((await status(oldCookie)).authenticated, false);
+  const response = await setup(OTHER);
+  assert.equal(response.status, 200);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM router_sessions").get().n, 0);
+  assert.equal((await status(oldCookie)).authenticated, false);
+  assert.equal((await call("/credits", {cookie:oldCookie})).status, 401);
+  assert.equal((await status(cookieOf(response))).authenticated, true);
 });

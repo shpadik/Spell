@@ -61,6 +61,8 @@ test("browser routes require the current session and same origin, including read
     assert.equal((await call("/api/chat"+path,{method,headers:{Origin:"https://evil.example"},body:method==="POST"?{}:undefined})).status,403);
   }
   await call("/auth/login",{method:"POST",body:{password:PASSWORD}});
+  assert.equal((await call("/api/chat/status")).status,200);
+  await call("/settings",{method:"POST",body:{action:"revoke_sessions"}});
   assert.equal((await call("/api/chat/status")).status,401); assert.equal(sent.length,0);
 });
 test("missing or bare webhook URL is disconnected; catalog and dashboard still work; legacy chat stays parked",async()=>{

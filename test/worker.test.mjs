@@ -286,7 +286,7 @@ test("first-visit status, password setup and remembered cookie work with DB only
   assert.equal(before.legacy_pin, false); assert.equal(before.remembered_device, true);
   assert.equal(before.remember_device_days, 400); assert.equal(before.chat_enabled, false); assert.equal(before.reason, null);
   const response = await setup(dashboard), header = response.headers.get("Set-Cookie");
-  for (const flag of ["HttpOnly", "SameSite=Strict", "Secure", "Max-Age=34560000", "Path=/"]) assert.ok(header.includes(flag), flag);
+  for (const flag of ["HttpOnly", "SameSite=Lax", "Secure", "Max-Age=34560000", "Path=/"]) assert.ok(header.includes(flag), flag);
   assert.equal((await (await call("/auth/status", {}, dashboard)).json()).authenticated, true);
   assert.equal((await (await call("/auth/status", { cookie: "" }, dashboard)).json()).configured, true);
   const db = env.DB.db.prepare("SELECT * FROM router_auth").get();
@@ -312,24 +312,24 @@ test("simultaneous first-visit claims allow only one password owner", async () =
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM router_auth").get().n, 1);
 });
-test("a second device login immediately invalidates the first token", async () => {
+test("a second device login preserves the first token", async () => {
   const first = sessionCookie;
   const login = await call("/auth/login", { method: "POST", cookie: "", body: { password: PASSWORD } }, dashboard);
   assert.equal(login.status, 200);
   const second = login.headers.get("Set-Cookie").split(";")[0];
   assert.notEqual(first, second);
-  assert.equal((await call("/credits", { cookie: first }, dashboard)).status, 401);
+  assert.equal((await call("/credits", { cookie: first }, dashboard)).status, 200);
   assert.equal((await call("/credits", { cookie: second }, dashboard)).status, 200);
   const status = await (await call("/auth/status", { cookie: first }, dashboard)).json();
-  assert.equal(status.authenticated, false); assert.equal(status.reason, "session_ended");
+  assert.equal(status.authenticated, true); assert.equal(status.reason, null);
 });
-test("simultaneous logins leave exactly one active token", async () => {
+test("simultaneous logins preserve multiple active tokens", async () => {
   const results = await Promise.all(Array.from({ length: 3 }, () => call("/auth/login", {
     method: "POST", cookie: "", body: { password: PASSWORD },
   }, dashboard)));
   const cookies = results.map(r => r.headers.get("Set-Cookie").split(";")[0]);
   const statuses = await Promise.all(cookies.map(cookie => call("/credits", { cookie }, dashboard)));
-  assert.equal(statuses.filter(r => r.status === 200).length, 1);
+  assert.equal(statuses.filter(r => r.status === 200).length, 3);
 });
 test("wrong password does not evict the active device; five guesses trigger a global one-minute lockout", async () => {
   for (let i = 0; i < 5; i++) assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { password: WRONG_PASSWORD } }, dashboard)).status, 401);
@@ -832,12 +832,12 @@ test("simultaneous backup adds never exceed five slots or share one", async () =
   assert.equal(results.filter(r => r.status === 409).length, 3);
   assert.deepEqual(env.DB.db.prepare("SELECT slot FROM router_backup_slots ORDER BY slot").all().map(r => r.slot), [1, 2, 3, 4, 5]);
 });
-test("a backup redirecting to Viktor is refused, and a session replaced during the check cannot save it", async () => {
+test("a backup redirecting to Viktor is refused, and a session revoked during the check cannot save it", async () => {
   headStub(302, { Location: "https://hooks.viktor.com/in" });
   assert.equal((await postSettings({ action: "add_backup", url: "https://backup.example.com/r" })).status, 422);
   globalThis.fetch = async (url, init) => {
     sent.push({ url, init });
-    await call("/auth/login", { method: "POST", cookie: "", body: { password: PASSWORD } }, dashboard);
+    await postSettings({ action: "revoke_sessions" });
     return new Response(null, { status: 204 });
   };
   assert.equal((await postSettings({ action: "add_backup", url: "https://backup.example.com/late" })).status, 401);
@@ -866,7 +866,7 @@ test("settings drawer has every control, adds no timer and keeps parked chat UI 
     "Fast (1x)", "Deep (Parallel Split)", 'id="autoThreshold" min="20" max="1000" step="10" value="120"', "Zero-Credit Direct Merge", "0 extra jobs",
     "AI Reviewer", "+1 job", 'name="job_timeout_s" value="15"', 'value="30"', 'value="60"', "Elastic Shared Memory", "Standard<small>2,000 chars",
     "Boosted<small>32,000 chars", "Auto-Boost", 'id="pinnedObjective"', "0 / 2,000 chars", 'id="autoSummarize"', 'id="stageRetry"',
-    "Standby backups", 'id="backupList"', "Viktor links are blocked", "Revoke All Sessions",
+    "Standby backups", 'id="backupList"', "Viktor links are blocked", "Sign out everywhere",
     'action: "revoke_sessions"', "main.textContent = hook.label", "resetSettings();"])
     assert.ok(html.includes(text), text);
   assert.equal((html.match(/setInterval\(/g) || []).length, 2);
@@ -890,7 +890,7 @@ async function settingsUI(request) {
     ["job_timeout_s", ["15", "30", "60"], "15"], ["memory_tier", ["standard", "boosted", "auto_boost"], "standard"]])
     radios[name] = values.map(value => node({ value, checked: value === checked }));
   const context = {
-    $, fmt: n => Math.round(n).toLocaleString("en-US"), authenticated: true, busy: false, Date, Number, String, Math, window: {},
+    $, fmt: n => Math.round(n).toLocaleString("en-US"), authenticated: true, busy: false, Date, Number, String, Math, URLSearchParams, location: {hash:"",search:""}, history: {}, window: {addEventListener() {}},
     lock() {}, api: request,
     document: { createElement: () => node(), querySelectorAll: sel => radios[/name="([^"]+)"/.exec(sel)?.[1]] || [] },
   };
