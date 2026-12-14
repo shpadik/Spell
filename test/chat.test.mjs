@@ -390,3 +390,141 @@ test("response cleanup failure does not discard confirmed webhook HTTP status", 
   assert.match(t.job.error, /token/);
   assert.equal(sent.length, 2, "neither outcome causes an automatic resend");
 });
+
+// Delivery diagnostics deliberately project a fixed metadata schema, never an Error or payload.
+const DIAGNOSTIC_SECRET = "sentinel-private-delivery-content";
+async function captureDeliveryDiagnostics(run) {
+  const original = {info: console.info, warn: console.warn, error: console.error}, records = [];
+  for (const level of Object.keys(original)) console[level] = (...args) => { records.push(args); };
+  try { await run(); } finally { Object.assign(console, original); }
+  const events = records.map(args => {
+    assert.equal(args.length, 1);
+    assert.equal(typeof args[0], "string");
+    return JSON.parse(args[0]);
+  });
+  const serialized = JSON.stringify(records);
+  for (const secret of [DIAGNOSTIC_SECRET, "fixture-private-webhook-token", env.CALLBACK_SECRET,
+    cookie, ...sent.map(s => s.url), ...sent.map(s => s.payload.callback_url),
+    ...sent.map(s => new URL(s.payload.callback_url).searchParams.get("token"))])
+    assert.ok(!serialized.includes(secret), "diagnostics must not contain sensitive input");
+  for (const event of events) {
+    assert.deepEqual(Object.keys(event).sort(),
+      ["event", "job_id", "stage", "outcome", "http_status", "elapsed_ms"].sort());
+    assert.equal(event.event, "chat_delivery");
+    assert.ok(sent.some(s => s.payload.job_id === event.job_id));
+    assert.ok(Number.isInteger(event.elapsed_ms) && event.elapsed_ms >= 0);
+    assert.ok(Number.isInteger(event.http_status) && event.http_status >= 0 && event.http_status <= 599);
+  }
+  assert.ok(events.length, "delivery must emit sanitized stage diagnostics");
+  return events;
+}
+const stages = events => events.map(e => `${e.stage}:${e.outcome}`);
+function failDeliveryWrites({ refusal = false, fallback = false } = {}) {
+  const prepare = env.DB.prepare;
+  env.DB.prepare = sql => {
+    const wrap = statement => ({
+      ...statement,
+      bind: (...args) => wrap(statement.bind(...args)),
+      run: () => {
+        const deliveryUpdate = refusal ? sql.includes("SET status = 'error', error = ?") :
+          sql.includes("SET status = 'waiting' WHERE");
+        if (deliveryUpdate || (fallback && sql.includes("error = 'Delivery is not confirmed.")))
+          throw new Error(DIAGNOSTIC_SECRET);
+        return statement.run();
+      },
+    });
+    return wrap(prepare(sql));
+  };
+}
+test("delivery diagnostics classify HTTP acceptance and refusals without exposing sentinel data", async () => {
+  for (const status of [202, 401, 500]) {
+    deliveryStatus = status;
+    const events = await captureDeliveryDiagnostics(() => send({id: crypto.randomUUID(), text: DIAGNOSTIC_SECRET},
+      {headers: {"X-Sentinel": DIAGNOSTIC_SECRET}}));
+    assert.deepEqual(stages(events), ["fetch:response", "cleanup:completed",
+      status === 202 ? "http:accepted" : "http:refused", "persistence:completed"]);
+    assert.ok(events.every(e => e.http_status === status));
+  }
+  assert.equal(sent.length, 3, "one POST per message, never retried");
+});
+test("delivery diagnostics report fetch rejection without inspecting raw error fields", async () => {
+  for (const name of ["TypeError", "TimeoutError", DIAGNOSTIC_SECRET]) {
+    globalThis.fetch = async (url, init) => {
+      sent.push({url, init, payload: JSON.parse(init.body)});
+      const error = new Error(DIAGNOSTIC_SECRET); error.name = name; throw error;
+    };
+    const events = await captureDeliveryDiagnostics(() => send({id: crypto.randomUUID(), text: DIAGNOSTIC_SECRET}));
+    assert.deepEqual(stages(events), ["fetch:failed", "uncertain_persistence:completed"]);
+    assert.ok(events.every(e => e.http_status === 0), "no Response status was received");
+  }
+  assert.equal(sent.length, 3);
+});
+test("delivery diagnostics separate cleanup failure from confirmed HTTP classification", async () => {
+  globalThis.fetch = async (url, init) => {
+    sent.push({url, init, payload: JSON.parse(init.body)});
+    return new Response(new ReadableStream({cancel() { throw new Error(DIAGNOSTIC_SECRET); }}),
+      {status: deliveryStatus});
+  };
+  for (const status of [202, 401]) {
+    deliveryStatus = status;
+    const events = await captureDeliveryDiagnostics(() => send({id: crypto.randomUUID(), text: DIAGNOSTIC_SECRET}));
+    assert.deepEqual(stages(events), ["fetch:response", "cleanup:failed",
+      status === 202 ? "http:accepted" : "http:refused", "persistence:completed"]);
+    assert.ok(events.every(e => e.http_status === status));
+  }
+  assert.equal(sent.length, 2);
+});
+test("delivery diagnostics handle responses without a body", async () => {
+  globalThis.fetch = async (url, init) => {
+    sent.push({url, init, payload: JSON.parse(init.body)});
+    return new Response(null, {status: 204});
+  };
+  const events = await captureDeliveryDiagnostics(() => send());
+  assert.deepEqual(stages(events), ["fetch:response", "cleanup:skipped", "http:accepted", "persistence:completed"]);
+  assert.equal(sent.length, 1);
+});
+test("delivery diagnostics distinguish both D1 classification writes from fetch failure", async () => {
+  for (const refusal of [false, true]) {
+    const prepare = env.DB.prepare;
+    failDeliveryWrites({refusal});
+    deliveryStatus = refusal ? 401 : 202;
+    const events = await captureDeliveryDiagnostics(() => send({id: crypto.randomUUID(), text: DIAGNOSTIC_SECRET}));
+    env.DB.prepare = prepare;
+    assert.deepEqual(stages(events), ["fetch:response", "cleanup:completed",
+      refusal ? "http:refused" : "http:accepted", "persistence:failed", "uncertain_persistence:completed"]);
+    assert.ok(events.every(e => e.http_status === deliveryStatus));
+  }
+  assert.equal(sent.length, 2);
+});
+test("delivery diagnostics sanitize D1 fallback failures while preserving rejection", async () => {
+  failDeliveryWrites({fallback: true});
+  for (const fetchFails of [false, true]) {
+    if (fetchFails) globalThis.fetch = async (url, init) => {
+      sent.push({url, init, payload: JSON.parse(init.body)});
+      const error = new Error(DIAGNOSTIC_SECRET);
+      Object.defineProperty(error, "name", {get() { throw new Error(DIAGNOSTIC_SECRET); }});
+      throw error;
+    };
+    const events = await captureDeliveryDiagnostics(async () => {
+      await assert.rejects(send({id: crypto.randomUUID(), text: DIAGNOSTIC_SECRET}), error => {
+        assert.equal(error.message, "Chat delivery state persistence failed.");
+        assert.ok(!error.stack.includes(DIAGNOSTIC_SECRET));
+        assert.equal(error.cause, undefined);
+        return true;
+      });
+    });
+    assert.deepEqual(stages(events), fetchFails ? ["fetch:failed", "uncertain_persistence:failed"] :
+      ["fetch:response", "cleanup:completed", "http:accepted", "persistence:failed", "uncertain_persistence:failed"]);
+  }
+  assert.equal(sent.length, 2);
+});
+test("delivery diagnostics cannot change dispatch or persistence if the logging sink throws", async () => {
+  const original = console.info;
+  console.info = () => { throw new Error(DIAGNOSTIC_SECRET); };
+  try {
+    assert.equal((await send()).status, 202);
+    assert.equal((await getThread()).job.error, "");
+    assert.equal((await getThread()).job.status, "waiting");
+    assert.equal(sent.length, 1);
+  } finally { console.info = original; }
+});
