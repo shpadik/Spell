@@ -88,6 +88,7 @@ main {
 .jobs { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .linkbtn { background: none; border: 0; padding: 4px 0; color: var(--faint); font: inherit; font-size: 12px; cursor: pointer; }
 .linkbtn:hover { color: var(--text); }
+.head-actions a.linkbtn { color: var(--cyan); text-decoration: none; }
 
 /* Orb */
 .orb { position: relative; width: 100%; max-width: 560px; aspect-ratio: 1; margin: 18px auto; }
@@ -195,7 +196,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 .skeleton i:nth-child(2) { width: 82%; } .skeleton i:nth-child(3) { width: 58%; }
 @keyframes shimmer { to { background-position: -220% 0; } }
 
-/* PIN gate */
+/* Owner password gate */
 .gate { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: rgba(4, 5, 10, 0.55); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .gate[hidden] { display: none; }
 .gate form { width: 100%; max-width: 360px; padding: 26px 22px 22px; text-align: center; }
@@ -209,11 +210,121 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
 .gate .btn { width: 100%; }
 .gate .err { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: var(--bad); }
 
+/* Settings & Controls drawer: same glass, colours and 44px phone targets. */
+.head-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.head-actions .linkbtn { min-height: 44px; padding: 10px 8px; }
+.drawer { padding: 0; height: 100dvh; margin: 0 0 0 auto; border: 0; width: min(100%, 540px); max-width: 100%; max-height: 100%; background: transparent; color: var(--text); overflow: hidden; }
+.drawer::backdrop { background: rgba(4, 5, 10, 0.62); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.drawer-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; border-radius: var(--radius) 0 0 var(--radius); border-right: 0; background: linear-gradient(180deg, rgba(24, 26, 44, 0.94), rgba(10, 11, 20, 0.97)); }
+.drawer-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(18px, env(safe-area-inset-top)) 20px 14px; border-bottom: 1px solid var(--edge-soft); }
+.drawer-head h2 { margin: 4px 0 0; font-size: 22px; letter-spacing: -0.02em; }
+.drawer-head .linkbtn { min-height: 44px; min-width: 52px; font-size: 14px; color: var(--muted); }
+.drawer-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.drawer-foot { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--edge-soft); }
+.drawer-foot .btn { padding: 11px 22px; min-height: 44px; }
+.save-status { font-size: 13px; color: var(--muted); }
+.save-status[data-dirty="true"] { color: var(--cyan); }
+.save-status[data-error="true"] { color: var(--bad); }
+.notice { margin: 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--edge-soft); background: rgba(95, 227, 255, 0.07); font-size: 12px; line-height: 1.5; color: var(--muted); }
+.set-card { padding: 16px; border-radius: 20px; border: 1px solid var(--edge-soft); background: rgba(255, 255, 255, 0.035); }
+.set-card h3 { margin: 0 0 2px; font-size: 16px; letter-spacing: -0.01em; }
+.set-card > p { margin: 0 0 6px; font-size: 12px; color: var(--faint); line-height: 1.5; }
+.field { padding: 12px 0 2px; }
+.field + .field { border-top: 1px solid var(--edge-soft); margin-top: 10px; }
+.field-label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.field-label output, .field-label .count-note { font-weight: 600; font-size: 13px; color: var(--cyan); font-variant-numeric: tabular-nums; }
+.field-help { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+fieldset.field { border: 0; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; min-width: 0; }
+fieldset.field legend { padding: 0; width: 100%; }
+.set-card .modes { margin: 0; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.options label { position: relative; cursor: pointer; }
+.options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.options span { display: block; height: 100%; padding: 11px 12px; border-radius: 14px; border: 1px solid var(--edge-soft); background: rgba(0, 0, 0, 0.2); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.options small { display: block; margin-top: 3px; font-weight: 400; font-size: 12px; color: var(--muted); }
+.options input:checked + span { border-color: rgba(95, 227, 255, 0.65); background: rgba(95, 227, 255, 0.09); box-shadow: inset 0 0 0 1px rgba(95, 227, 255, 0.35); }
+.options input:focus-visible + span { outline: 2px solid var(--cyan); outline-offset: 2px; }
+input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); background: transparent; }
+.range-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; min-height: 44px; }
+.toggle b { display: block; font-size: 13px; }
+.toggle small { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch { position: relative; flex-shrink: 0; width: 46px; height: 28px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); border: 1px solid var(--edge); transition: background 0.2s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); transition: transform 0.2s; }
+.toggle input:checked + .switch { background: linear-gradient(100deg, var(--cyan), var(--violet)); }
+.toggle input:checked + .switch::after { transform: translateX(18px); }
+.toggle input:focus-visible + .switch { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.set-card textarea { min-height: 110px; font-size: 15px; }
+.set-card textarea[aria-invalid="true"] { border-color: var(--bad); }
+.char-meter { margin-top: 8px; }
+.char-meter .meter { margin-top: 6px; height: 4px; }
+.char-meter[data-over="true"] .count-note, .char-meter[data-over="true"] + .field-help { color: var(--bad); }
+.char-meter[data-over="true"] .meter i { background: var(--bad); }
+.set-input { width: 100%; min-width: 0; padding: 12px; min-height: 46px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(0, 0, 0, 0.28); color: var(--text); font: inherit; font-size: 16px; outline: none; }
+.inline-form { display: flex; gap: 8px; margin-top: 10px; }
+.inline-form .set-input { flex: 1; width: 0; }
+.btn.small { padding: 10px 16px; min-height: 46px; font-size: 14px; flex-shrink: 0; }
+.slots { list-style: none; margin: 0; padding: 0; }
+.slots li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--edge-soft); font-size: 13px; }
+.slots li:first-child { border-top: 0; }
+.slot-no { width: 22px; height: 22px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--edge); }
+.slot-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.slot-main small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.slots li[data-empty="true"] .slot-main { color: var(--faint); }
+.pill { flex-shrink: 0; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; border: 1px solid var(--edge); color: var(--muted); }
+.pill[data-status="ready"] { color: #7dffb5; border-color: rgba(125, 255, 181, 0.45); background: rgba(125, 255, 181, 0.08); }
+.pill[data-status="standby"] { color: var(--cyan); border-color: rgba(95, 227, 255, 0.4); background: rgba(95, 227, 255, 0.07); }
+.slot-actions { display: flex; gap: 2px; width: 100%; padding-left: 32px; }
+.slot-actions .linkbtn { min-height: 40px; padding: 4px 10px 4px 0; margin-right: 6px; color: var(--muted); font-size: 13px; }
+.slot-actions .linkbtn:disabled { opacity: 0.5; cursor: wait; }
+.pin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pin-grid label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.pin-grid .set-input { text-align: center; letter-spacing: 0.18em; padding: 12px 6px; }
+.set-card .btn.wide { width: 100%; margin-top: 10px; min-height: 46px; }
+.session-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.session-facts dt { color: var(--muted); }
+.session-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
+.btn.danger { width: 100%; margin-top: 12px; color: var(--bad); background: rgba(255, 141, 141, 0.08); border: 1px solid rgba(255, 141, 141, 0.45); box-shadow: none; }
+.set-message { min-height: 18px; margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--cyan); overflow-wrap: anywhere; }
+.set-message[data-error="true"] { color: var(--bad); }
+@media (max-width: 540px) {
+  .drawer { width: 100%; }
+  .drawer-panel { border-radius: 0; border: 0; }
+  .pin-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
+
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   .aurora i, .skeleton i, .dot { animation: none !important; }
   .meter i { transition: none; }
+}
+
+/* Owner setup and explainers use the existing Settings glass kit. */
+.gate{display:flex;overflow:auto}.gate form{margin:auto;flex-shrink:0;max-width:460px;text-align:left;padding:30px 28px}.gate h1{font-size:29px;letter-spacing:-.04em;margin-top:10px}.gate .gate-mark{color:#c3a0ff;font-size:30px;display:block;margin:10px 0 20px}.gate p{font-size:13px;line-height:1.75}.gate label{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}.gate input{text-align:left;letter-spacing:0;font-size:16px;line-height:1.6;padding:13px 14px}.gate .password-count{font-size:11px;margin:0 0 12px}.gate .password-hint{font-size:11px;line-height:1.7;color:var(--muted)}.gate .btn{margin-top:4px}.gate .err:empty{display:none}
+.set-card{position:relative}.set-card h3{padding-right:32px}.info-button{border:1px solid #a99bc055;background:#ffffff05;color:#c9bfdc;border-radius:50%;height:24px;width:24px;font:600 13px Georgia,serif;cursor:pointer;position:absolute;right:14px;top:14px;padding:0}.info-button:before{content:"";position:absolute;inset:-10px}.info-button:hover,.info-button[aria-expanded=true]{background:#8f7bff33;border-color:#aa92ff}.info-copy{padding:12px;margin-top:14px!important;border-radius:12px;background:#8f7bff13;color:#c5c1d5!important;font-size:12px!important;line-height:1.8!important}.advanced-settings>summary{cursor:pointer;padding:15px 4px;font-size:14px;color:#d2ccdf}.advanced-settings>summary span{display:block;font-size:11px;color:var(--faint);padding:5px 0 0 17px}.advanced-settings .set-card{margin-top:14px}#chatWebhookForm .btn{margin-top:12px}
+@media(max-width:600px){.gate{padding:16px}.gate form{padding:26px 22px}.gate h1{font-size:27px}}
+/* Phone Settings: fixed header/footer, one scroll region and large native controls. */
+.password-settings { margin-top: 16px; border: 1px solid var(--edge); border-radius: 14px; padding: 0 12px; }
+.password-settings summary { cursor: pointer; padding: 14px 0; min-height: 48px; font-size: 14px; font-weight: 600; }
+.password-settings summary span { display: block; padding: 6px 0 0 16px; font-size: 12px; color: var(--muted); font-weight: 400; }
+.password-settings form { padding-bottom: 10px; }
+.password-settings .field-label { margin-top: 14px; }
+.password-settings .set-input { font-size: 16px; }
+.session-facts { margin-top: 14px; }
+.session-facts dt, .session-facts dd { padding: 6px 0; }
+.session-facts dt { max-width: 150px; }
+.set-card, .drawer-foot > * { min-width: 0; }
+.drawer-head .label { color: var(--cyan); }
+.drawer-scroll { scrollbar-width: thin; }
+@media (max-width: 380px) {
+  .drawer-scroll { padding-inline: 12px; }
+  .set-card { padding: 14px; }
+  .drawer-foot { gap: 8px; }
+  .drawer-foot .btn { padding-inline: 14px; }
+  .credits .row { flex-wrap: wrap; }
 }
 </style>
 </head>
@@ -224,7 +335,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   <header class="glass credits">
     <div class="row">
       <span class="label">Workspace Credits</span>
-      <button class="linkbtn" id="lock" type="button">Lock</button>
+      <span class="head-actions"><a class="linkbtn" href="/chat">Chat ↗</a><button class="linkbtn" id="openSettings" type="button" aria-haspopup="dialog">Settings</button><button class="linkbtn" id="lock" type="button">Lock</button></span>
     </div>
     <div class="count" aria-live="polite">
       <b id="remaining">0</b><span id="total">/ 0</span>
@@ -285,14 +396,166 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   </section>
 </main>
 
+<dialog class="drawer" id="settingsDialog" aria-labelledby="settingsTitle">
+  <div class="glass drawer-panel">
+    <header class="drawer-head">
+      <div><span class="label">Controls</span><h2 id="settingsTitle">Settings</h2></div>
+      <button class="linkbtn" id="closeSettings" type="button">Close</button>
+    </header>
+    <div class="drawer-scroll" id="settingsScroll">
+      <p class="notice" id="settingsNotice">Account and Chat connection are live. Advanced routing is saved for later and does not control Chat.</p>
+
+      <section class="set-card" aria-labelledby="securityTitle">
+        <h3 id="securityTitle">Account &amp; Security</h3><button class="info-button" type="button" aria-label="About Account &amp; Security" aria-expanded="false" aria-controls="settingHelp1">i</button><p class="info-copy" id="settingHelp1" hidden>Up to five browsers can stay signed in. The sixth signs out the oldest. Tabs in the same browser share a session. Chrome and an in-app browser may keep separate cookies; open this address in the same Chrome browser.</p>
+        <p>Your password and remembered browsers.</p>
+        <p class="field-help">Your password is stored as a salted hash, never readable from the site. Keep it in a password manager. There is no email reset.</p>
+        <details class="password-settings" id="passwordSettings">
+          <summary>Change password <span>Keep this browser signed in</span></summary>
+          <form id="changePasswordForm" action="/auth/change-password" method="post" autocomplete="on">
+            <input type="hidden" name="username" value="owner" autocomplete="username">
+            <label class="field-label" for="currentPassword">Current password</label>
+            <input class="set-input" id="currentPassword" name="current_password" type="password" autocomplete="current-password" required maxlength="4096">
+            <label class="field-label" for="newPassword">New password</label>
+            <input class="set-input" id="newPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="4096" required aria-describedby="changePasswordHint">
+            <label class="field-label" for="confirmNewPassword">Confirm new password</label>
+            <input class="set-input" id="confirmNewPassword" name="confirm_password" type="password" autocomplete="new-password" minlength="8" maxlength="4096" required>
+            <p class="field-help" id="changePasswordHint">Use 8 or more characters. Save the new password in Google Password Manager. Other browsers will be signed out.</p>
+            <button class="btn wide" id="changePassword" type="submit">Save new password</button>
+            <p class="set-message" id="passwordMessage" role="status" aria-live="polite"></p>
+          </form>
+        </details>
+        <div class="field">
+          <div class="field-label">Remembered devices <span class="pill">Up to 5</span></div>
+          <p class="field-help" id="sessionDevice">This browser stays signed in.</p>
+          <dl class="session-facts" id="sessionInfo">
+
+            <dt>Remembered until</dt><dd id="sessionExpires">—</dd>
+            <dt>Active sessions</dt><dd id="sessionCount">—</dd>
+            <dt>Failed sign-in attempts</dt><dd id="sessionAttempts">—</dd>
+          </dl>
+          <button class="btn danger" id="revokeAll" type="button">Sign out everywhere</button>
+          <p class="field-help">Signs out every device, including this one. Sign in again with your password.</p>
+          <p class="set-message" id="sessionMessage" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+      <section class="set-card" aria-labelledby="chatConnectionTitle">
+        <h3 id="chatConnectionTitle">Your Viktor connection</h3><button class="info-button" type="button" aria-label="About Your Viktor connection" aria-expanded="false" aria-controls="settingHelp0">i</button><p class="info-copy" id="settingHelp0" hidden>This one link sends every Chat message to your own Viktor workspace. Replacing it changes future messages only. No Cloudflare Secret is needed.</p>
+        <p>One private workspace for the Chat tab.</p>
+        <p class="field-help" id="chatWebhookState">Checking connection…</p>
+        <form class="field" id="chatWebhookForm" autocomplete="off">
+          <label class="field-label" for="chatWebhookUrl">Chat webhook link</label>
+          <input class="set-input" id="chatWebhookUrl" type="password" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="Paste your private Viktor webhook link" required>
+          <button class="btn wide" id="saveChatWebhook" type="submit">Save connection</button>
+        </form>
+        <button class="btn danger" id="removeChatWebhook" type="button" hidden>Disconnect chat</button>
+        <p id="chatWebhookMessage" class="set-message" role="status"></p>
+        <p class="field-help">Saved on the server, never shown back. Anyone signed in can use your Viktor credits; the site adds no usage caps.</p>
+      </section>
+      <details class="advanced-settings"><summary>Advanced routing <span>Saved only · not active</span></summary>
+      <section class="set-card" aria-labelledby="execTitle">
+        <h3 id="execTitle">Execution &amp; Speed</h3><button class="info-button" type="button" aria-label="About Execution &amp; Speed" aria-expanded="false" aria-controls="settingHelp2">i</button><p class="info-copy" id="settingHelp2" hidden>These are future routing preferences, not Chat settings. Auto would choose Fast or Deep by prompt length. Deep splits work into several jobs; merge chooses how to combine drafts. No extra routing jobs are run today.</p>
+        <p>Saved for the paused pipeline. Not used by Chat.</p>
+        <fieldset class="field">
+          <legend class="field-label">Default mode</legend>
+          <div class="modes">
+            <label><input type="radio" name="default_mode" value="auto" data-setting checked><span>Auto</span></label>
+            <label><input type="radio" name="default_mode" value="fast" data-setting><span>Fast (1x)</span></label>
+            <label><input type="radio" name="default_mode" value="deep" data-setting><span>Deep (Parallel Split)</span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label class="field-label" for="autoThreshold">Auto-mode threshold <output id="thresholdValue" for="autoThreshold">120 chars</output></label>
+          <input type="range" id="autoThreshold" min="20" max="1000" step="10" value="120" data-setting aria-describedby="thresholdHelp">
+          <div class="range-ends" aria-hidden="true"><span>20</span><span>1,000 chars</span></div>
+          <p class="field-help" id="thresholdHelp">Under 120 chars → Fast · 120 or more → Deep</p>
+        </div>
+        <fieldset class="field">
+          <legend class="field-label">Merge strategy</legend>
+          <div class="options">
+            <label><input type="radio" name="merge_strategy" value="direct" data-setting><span>Zero-Credit Direct Merge<small>0 extra jobs · drafts joined as-is</small></span></label>
+            <label><input type="radio" name="merge_strategy" value="reviewer" data-setting checked><span>AI Reviewer<small>+1 job · merges, verifies, polishes</small></span></label>
+          </div>
+        </fieldset>
+        <fieldset class="field">
+          <legend class="field-label">Job timeout</legend>
+          <div class="modes">
+            <label><input type="radio" name="job_timeout_s" value="15" data-setting checked><span>15s</span></label>
+            <label><input type="radio" name="job_timeout_s" value="30" data-setting><span>30s</span></label>
+            <label><input type="radio" name="job_timeout_s" value="60" data-setting><span>60s</span></label>
+          </div>
+          <p class="field-help">Saved preference for the paused pipeline only. It does not limit how long Chat can think.</p>
+        </fieldset>
+      </section>
+
+      <section class="set-card" aria-labelledby="memoryTitle">
+        <h3 id="memoryTitle">Elastic Shared Memory</h3><button class="info-button" type="button" aria-label="About Elastic Shared Memory" aria-expanded="false" aria-controls="settingHelp3">i</button><p class="info-copy" id="settingHelp3" hidden>Not active in Chat. A memory tier would control retained text, and a pinned goal would stay at its top. Auto-summarize is saved but never runs. Chat currently re-reads its full thread.</p>
+        <p>Saved for the paused pipeline. Chat sends its whole thread instead.</p>
+        <fieldset class="field">
+          <legend class="field-label">Memory tier</legend>
+          <div class="options">
+            <label><input type="radio" name="memory_tier" value="standard" data-setting checked><span>Standard<small>2,000 chars</small></span></label>
+            <label><input type="radio" name="memory_tier" value="boosted" data-setting><span>Boosted<small>32,000 chars</small></span></label>
+            <label><input type="radio" name="memory_tier" value="auto_boost" data-setting><span>Auto-Boost<small>32,000 on Deep mode</small></span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label class="field-label" for="pinnedObjective">Pinned objective · Core Goal</label>
+          <textarea id="pinnedObjective" rows="4" data-setting spellcheck="true" placeholder="The goal every run should keep in view…" aria-describedby="objectiveCount objectiveHint"></textarea>
+          <div class="char-meter" id="objectiveMeter" data-over="false">
+            <div class="field-label"><span class="hint">Anchored at the top of session memory</span><span class="count-note" id="objectiveCount" aria-live="polite">0 / 2,000 chars</span></div>
+            <div class="meter" aria-hidden="true"><i id="objectiveFill"></i></div>
+          </div>
+          <p class="field-help" id="objectiveHint">Stays at the top of shared memory across runs.</p>
+        </div>
+        <div class="field">
+          <label class="toggle"><span><b>Auto-summarize</b><small>Roll older memory into a compressed summary as it nears the cap.</small></span><input type="checkbox" role="switch" id="autoSummarize" data-setting><span class="switch" aria-hidden="true"></span></label>
+        </div>
+      </section>
+
+      <section class="set-card" aria-labelledby="reliabilityTitle">
+        <h3 id="reliabilityTitle">Reliability &amp; Failover</h3><button class="info-button" type="button" aria-label="About Reliability &amp; Failover" aria-expanded="false" aria-controls="settingHelp4">i</button><p class="info-copy" id="settingHelp4" hidden>Not active in Chat. Retry would repeat a failed pipeline stage. Backups are your own non-Viktor endpoints and are checked only for reachability; the Chat tab never sends to them.</p>
+        <p>Saved for the paused pipeline. No automatic Chat retries or backup sends.</p>
+        <div class="field">
+          <label class="toggle"><span><b>Automatic stage retry</b><small>Retry a failed stage once before marking the pipeline failed.</small></span><input type="checkbox" role="switch" id="stageRetry" data-setting><span class="switch" aria-hidden="true"></span></label>
+        </div>
+        <div class="field">
+          <div class="field-label"><span>Standby backups</span><span class="count-note" id="backupCount">0 of 5 slots used</span></div>
+          <p class="field-help" id="backupHelp">Your own HTTPS endpoints only · one quick reachability check, no jobs sent. Ready = next in line · Standby = waiting · Disabled = off.</p>
+          <ul class="slots" id="backupList" aria-label="Backup slots"></ul>
+          <form class="inline-form" id="backupForm" autocomplete="off">
+            <label class="sr" for="backupUrl">Backup endpoint URL</label>
+            <input class="set-input" id="backupUrl" type="url" inputmode="url" placeholder="https://backup.example.com/…" spellcheck="false" required aria-describedby="backupHelp">
+            <button class="btn small" id="addBackup" type="submit">Check &amp; add</button>
+          </form>
+          <p class="set-message" id="backupMessage" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      </details>
+    </div>
+    <footer class="drawer-foot">
+      <span class="save-status" id="settingsStatus" role="status" aria-live="polite">All changes saved</span>
+      <button class="btn" id="saveSettings" type="button" disabled>Save settings</button>
+    </footer>
+  </div>
+</dialog>
+
 <div class="gate" id="gate">
-  <form class="glass" id="gateForm" autocomplete="off">
+  <form class="glass" id="gateForm" method="post" action="/auth/setup" autocomplete="on">
+    <!-- One fixed account: gives password managers a stable identity without asking for a username. -->
+    <input type="hidden" name="username" value="owner" autocomplete="username">
     <h1 id="gateTitle">Viktor Router</h1>
     <p id="gateHelp">Checking your lock…</p>
-    <label class="sr" for="pin">Access PIN</label>
-    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="current-password" placeholder="6-digit PIN" required>
-    <label class="sr" for="confirmPin" id="confirmLabel" hidden>Confirm PIN</label>
-    <input id="confirmPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="new-password" placeholder="Confirm your PIN" hidden disabled>
+    <span class="gate-mark" aria-hidden="true">✳</span>
+    <div id="legacyField" hidden><label for="legacyPin">Current access code · one-time upgrade</label><input id="legacyPin" name="legacy_pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
+    <div id="passwordFields">
+      <label for="password">Your password</label>
+      <input id="password" name="password" type="password" minlength="8" maxlength="1024" autocomplete="new-password" placeholder="8+ characters" aria-describedby="passwordHint passwordCount" required>
+      <label for="confirmPassword" id="confirmLabel">Confirm your password</label>
+      <input id="confirmPassword" name="confirm_password" type="password" maxlength="1024" autocomplete="new-password" placeholder="Enter the same password again" required>
+      <p class="password-count" id="passwordCount" aria-live="polite">8 characters minimum</p>
+    </div>
+    <p class="password-hint" id="passwordHint">Use a unique password. Google Password Manager can suggest, save and fill it.</p>
     <button class="btn" type="submit" id="unlock" disabled>Unlock</button>
     <div class="err" id="gateErr" role="alert"></div>
   </form>
@@ -314,7 +577,8 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   var POLL_MS = 1000;
   var MAX_WAIT_MS = 10 * 60 * 1000;
   var $ = function (id) { return document.getElementById(id); };
-  var app = $("app"), gate = $("gate"), gateErr = $("gateErr"), pinInput = $("pin");
+  var app = $("app"), gate = $("gate"), gateErr = $("gateErr"), passwordInput = $("password");
+  var gateMode = "setup", legacyOwner = false;
   var answer = $("answer"), body = $("body"), stateEl = $("state");
   var send = $("send"), promptEl = $("prompt");
   var authenticated = false, configured = null, checking = false, authVersion = 0;
@@ -335,7 +599,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     return fetch(path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (res.status === 401 && path.indexOf("/auth/") !== 0) {
-          lock("Your session ended. Another device may have signed in.");
+          lock("Your session ended. It may have expired or been revoked. Open this address in the same Chrome browser.");
           throw new Error("Sign in again");
         }
         if (!res.ok) throw new Error(data.error || ("Request failed (" + res.status + ")"));
@@ -361,27 +625,39 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     $("meterFill").style.transform = "scaleX(0)";
     $("addonRate").textContent = "";
     webhookMessage("");
+    resetSettings();
     gate.hidden = false;
     gateErr.textContent = message || "";
-    pinInput.value = "";
-    $("confirmPin").value = "";
-    setTimeout(function () { pinInput.focus(); }, 30);
+    passwordInput.value = "";
+    $("confirmPassword").value = ""; $("legacyPin").value="";
+    setTimeout(function () { passwordInput.focus(); }, 30);
   }
   function unlock() { authVersion++; authenticated = true; gate.hidden = true; app.inert = false; }
-  function configureGate(isConfigured) {
-    configured = isConfigured;
-    $("gateTitle").textContent = isConfigured ? "Welcome back" : "Set your PIN";
-    $("gateHelp").textContent = isConfigured
-      ? "A PIN is already set. Sign in with your 6-digit PIN. This signs out any other device."
-      : "No PIN is set yet. The first person to set it owns this lock. Choose six digits.";
-    $("confirmPin").hidden = isConfigured;
-    $("confirmPin").disabled = isConfigured;
-    $("confirmPin").required = !isConfigured;
-    $("confirmLabel").hidden = isConfigured;
-    pinInput.autocomplete = isConfigured ? "current-password" : "new-password";
-    $("unlock").textContent = isConfigured ? "Unlock" : "Set PIN & unlock";
-    $("unlock").disabled = false;
+  function configureGate(isConfigured, legacy, signed) {
+    configured = isConfigured; legacyOwner = !!legacy;
+    gateMode = legacy ? (signed ? "migrate" : "legacy") : isConfigured ? "login" : "setup";
+    var create = gateMode === "setup" || gateMode === "migrate", old = gateMode === "legacy";
+    $("gateTitle").textContent = old ? "Secure your workspace" : create ? (gateMode === "migrate" ? "Upgrade your password" : "Make this space yours") : "Welcome back";
+    $("gateHelp").textContent = old ? "Prove you own the current lock once. Then replace it with your own password."
+      : gateMode === "migrate" ? "Choose a password to replace your old access code. Your saved data stays."
+      : create ? "Create your own password. The first person to complete setup owns this workspace. Set it before sharing the address."
+      : "Enter your password to remember this device. Up to five browsers can stay signed in.";
+    $("legacyField").hidden=!old; $("legacyPin").disabled=!old; $("legacyPin").required=old;
+    $("passwordFields").hidden=old; passwordInput.disabled=old; passwordInput.required=!old;
+    $("confirmPassword").hidden=!create; $("confirmPassword").disabled=!create; $("confirmPassword").required=create;
+    $("confirmLabel").hidden=!create; $("passwordCount").hidden=!create;
+    $("gateForm").action = old || !create ? "/auth/login" : gateMode === "migrate" ? "/auth/migrate" : "/auth/setup";
+    $("passwordHint").textContent = old ? "Your existing code is used only for this upgrade, then retired."
+      : create ? "Use 8 or more characters. Save it in your password manager. There is no email reset."
+      : "This device stays signed in for up to 400 days unless you sign out, clear cookies, change password, or exceed five browsers.";
+    passwordInput.autocomplete=create?"new-password":"current-password";
+    $("unlock").textContent = old ? "Continue to upgrade" : create ? "Save password & continue" : "Sign in";
+    $("unlock").disabled=false;
   }
+  passwordInput.addEventListener("input", function () {
+    var n=[...passwordInput.value.normalize("NFC").trim().replace(/\s+/gu," ")].length;
+    $("passwordCount").textContent=n+" characters · 8 minimum";
+  });
   function checkSession() {
     if (checking) return;
     checking = true;
@@ -389,13 +665,15 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     return api("/auth/status").then(function (s) {
       if (version !== authVersion) return;
       var firstCheck = configured === null;
-      if (configured !== s.configured) configureGate(s.configured);
+      if (configured !== s.configured || legacyOwner !== !!s.legacy_pin) configureGate(s.configured, s.legacy_pin, s.authenticated);
+      if (s.authenticated && s.legacy_pin) { configureGate(true,true,true); gate.hidden=false; app.inert=true; return; }
       if (s.authenticated) {
         var wasLocked = !authenticated;
         unlock();
+        if (wasLocked) { openSettingsFromHash(); }
         if (wasLocked) loadDashboard().catch(function (err) { $("sessionNote").textContent = err.message; });
       } else if (authenticated || firstCheck && s.reason) {
-        var message = s.reason === "session_ended" ? "This device was signed out. Another device may have signed in." : "";
+        var message = s.reason === "session_ended" ? "This device was signed out. It may have expired or been revoked. Open this address in the same Chrome browser." : "";
         lock(message);
       }
     }).catch(function (err) {
@@ -657,18 +935,253 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("runner").requestSubmit(); }
   });
 
+  // ---- Settings & Controls ---------------------------------------------
+  // Stored in D1 and shown here; the parked pipeline does not read them yet.
+  var settingsCaps = { standard: 2000, boosted: 32000, auto_boost: 2000 };
+  var settingsDirty = false, settingsRequest = 0, settingsVersion = 0;
+  var settingsDialog = $("settingsDialog");
+  function settingRadios(name) { return document.querySelectorAll('#settingsDialog input[name="' + name + '"]'); }
+  function radioValue(name) {
+    var found = null;
+    settingRadios(name).forEach(function (el) { if (el.checked) found = el.value; });
+    return found;
+  }
+  function setRadio(name, value) { settingRadios(name).forEach(function (el) { el.checked = el.value === String(value); }); }
+  function setMessage(id, text, error) { $(id).textContent = text; $(id).dataset.error = String(!!error); }
+  function thresholdLabel() {
+    var v = fmt(Number($("autoThreshold").value));
+    $("thresholdValue").textContent = v + " chars";
+    $("thresholdHelp").textContent = "Under " + v + " chars → Fast · " + v + " or more → Deep";
+  }
+  function objectiveMeter() {
+    var tier = radioValue("memory_tier"), cap = settingsCaps[tier] || 2000, n = $("pinnedObjective").value.length, over = n > cap;
+    $("objectiveCount").textContent = fmt(n) + " / " + fmt(cap) + " chars";
+    $("objectiveFill").style.transform = "scaleX(" + Math.min(1, n / cap) + ")";
+    $("objectiveMeter").dataset.over = String(over);
+    $("pinnedObjective").setAttribute("aria-invalid", String(over));
+    $("objectiveHint").textContent = over
+      ? "Over this tier’s " + fmt(cap) + "-character cap. Shorten it or choose Boosted."
+      : tier === "auto_boost" ? "Auto-Boost keeps the goal within 2,000 chars so it stays anchored in Fast runs too."
+      : "Stays at the top of shared memory across runs.";
+    return !over;
+  }
+  function markDirty(dirty) {
+    settingsDirty = dirty;
+    var fits = objectiveMeter();
+    $("settingsStatus").textContent = !fits ? "Pinned objective is too long" : dirty ? "Unsaved changes" : "All changes saved";
+    $("settingsStatus").dataset.dirty = String(dirty);
+    $("settingsStatus").dataset.error = String(!fits);
+    $("saveSettings").disabled = !dirty || !fits;
+  }
+  function collectSettings() {
+    return { default_mode: radioValue("default_mode"), auto_threshold: Number($("autoThreshold").value),
+      merge_strategy: radioValue("merge_strategy"), job_timeout_s: Number(radioValue("job_timeout_s")),
+      memory_tier: radioValue("memory_tier"), pinned_objective: $("pinnedObjective").value,
+      auto_summarize: $("autoSummarize").checked, stage_retry: $("stageRetry").checked };
+  }
+  function applySettings(s) {
+    ["default_mode", "merge_strategy", "job_timeout_s", "memory_tier"].forEach(function (key) { setRadio(key, s[key]); });
+    $("autoThreshold").value = String(s.auto_threshold);
+    $("pinnedObjective").value = s.pinned_objective;
+    $("autoSummarize").checked = s.auto_summarize;
+    $("stageRetry").checked = s.stage_retry;
+    thresholdLabel(); markDirty(false);
+    // The runner (hidden while chat is paused) starts on the saved default mode.
+    if (!busy) document.querySelectorAll('#runner input[name="mode"]').forEach(function (el) { el.checked = el.value === s.default_mode; });
+  }
+  function settingsPost(body) {
+    return api("/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+  function slotAction(button, body, done) {
+    button.disabled = true;
+    var version = settingsVersion;
+    return settingsPost(body).then(function () { if (version === settingsVersion) setMessage("backupMessage", done); })
+      .catch(function (err) { if (version === settingsVersion) setMessage("backupMessage", err.message, true); })
+      .then(function () { button.disabled = false; return loadSettings(); });
+  }
+  var STATUS = { ready: "Ready", standby: "Standby", disabled: "Disabled" };
+  function renderBackups(list, limit) {
+    $("backupList").replaceChildren();
+    var bySlot = {};
+    list.forEach(function (hook) { bySlot[hook.slot] = hook; });
+    for (var slot = 1; slot <= limit; slot++) (function (slot, hook) {
+      var li = document.createElement("li"), no = document.createElement("span"), main = document.createElement("span");
+      no.className = "slot-no"; no.textContent = String(slot); main.className = "slot-main";
+      li.dataset.empty = String(!hook);
+      if (!hook) { main.textContent = "Empty slot"; li.append(no, main); $("backupList").appendChild(li); return; }
+      var detail = document.createElement("small"), pill = document.createElement("span"), actions = document.createElement("span");
+      main.textContent = hook.label; // Masked host only; never a full link.
+      detail.textContent = hook.last_check === "failed" ? "Last check failed" : hook.latency_ms + " ms latency";
+      main.appendChild(detail);
+      pill.className = "pill"; pill.dataset.status = hook.status; pill.textContent = STATUS[hook.status] || hook.status;
+      actions.className = "slot-actions";
+      [[hook.enabled ? "Disable" : "Enable", { action: "set_backup", slot: slot, enabled: !hook.enabled }, hook.enabled ? "Slot " + slot + " disabled." : "Slot " + slot + " enabled."],
+       ["Recheck", { action: "check_backup", slot: slot }, "Slot " + slot + " answered. Latency updated."],
+       ["Remove", { action: "remove_backup", slot: slot }, "Slot " + slot + " removed."]].forEach(function (item) {
+        var button = document.createElement("button");
+        button.type = "button"; button.className = "linkbtn"; button.textContent = item[0];
+        button.setAttribute("aria-label", item[0] + " backup slot " + slot + " (" + hook.label + ")");
+        button.addEventListener("click", function () { slotAction(button, item[1], item[2]); });
+        actions.appendChild(button);
+      });
+      li.append(no, main, pill, actions); $("backupList").appendChild(li);
+    })(slot, bySlot[slot]);
+    $("backupCount").textContent = list.length + " of " + limit + " slots used";
+    $("addBackup").disabled = $("backupUrl").disabled = list.length >= limit;
+    $("backupUrl").placeholder = list.length >= limit ? "All " + limit + " slots in use" : "https://backup.example.com/…";
+  }
+  function when(ms) { return ms ? new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"; }
+  function renderSession(info) {
+    $("sessionDevice").textContent = info.device_notice || "This device is remembered";
+    $("sessionExpires").textContent = when(info.expires_at);
+    $("sessionCount").textContent = info.active_sessions + (info.active_sessions === 1 ? " (this device)" : "");
+    $("sessionAttempts").textContent = info.locked_until ? "Locked until " + when(info.locked_until) : info.failed_attempts + " of 5";
+  }
+  document.querySelectorAll(".info-button").forEach(function(button){
+    button.addEventListener("click",function(){var open=button.getAttribute("aria-expanded")==="true";button.setAttribute("aria-expanded",String(!open));$(button.getAttribute("aria-controls")).hidden=open;});
+  });
+  function loadChatConnection() {
+    return api("/api/chat/connection").then(function(data){
+      $("chatWebhookState").textContent=data.configured?"Connected · your link is hidden. Paste a new one to replace it.":"Not connected. Paste the full tokenized link from your Viktor setup page.";
+      $("removeChatWebhook").hidden=!data.configured;
+    });
+  }
+  $("chatWebhookForm").addEventListener("submit",function(event){
+    event.preventDefault();var value=$("chatWebhookUrl").value;$("chatWebhookUrl").value="";$("saveChatWebhook").disabled=true;
+    api("/api/chat/connection",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:value})}).then(function(){
+      setMessage("chatWebhookMessage","Connection saved. Your link is never shown back.");return loadChatConnection();
+    }).catch(function(err){setMessage("chatWebhookMessage",err.message,true);}).finally(function(){value="";$("saveChatWebhook").disabled=false;});
+  });
+  $("removeChatWebhook").addEventListener("click",function(){
+    if(!confirm("Disconnect Chat? Existing Viktor runs may still finish and use credits."))return;
+    api("/api/chat/connection",{method:"DELETE"}).then(loadChatConnection).catch(function(err){setMessage("chatWebhookMessage",err.message,true);});
+  });
+  function loadSettings() {
+    var request = ++settingsRequest;
+    return api("/settings").then(function (data) {
+      if (!authenticated || request !== settingsRequest) return;
+      settingsCaps = data.pinned_caps;
+      if (!settingsDirty) applySettings(data.settings); else objectiveMeter();
+      renderBackups(data.backups, data.backup_limit);
+      renderSession(data.session);
+    });
+  }
+  function resetSettings() {
+    settingsVersion++; settingsRequest++; settingsDirty = false;
+    if (settingsDialog.open) settingsDialog.close();
+    document.body.style.overflow = "";
+    $("changePasswordForm").reset(); setMessage("passwordMessage", "");
+    $("backupList").replaceChildren(); $("backupUrl").value = "";
+    $("chatWebhookUrl").value = "";
+    ["backupMessage", "chatWebhookMessage", "sessionMessage"].forEach(function (id) { setMessage(id, ""); });
+  }
+  function closeSettings() {
+    if (settingsDirty && !window.confirm("Discard unsaved settings changes?")) return false;
+    if (settingsDirty) markDirty(false);
+    settingsDialog.close();
+    $("changePasswordForm").reset(); setMessage("passwordMessage", "");
+    if (location.hash === "#settings") history.replaceState(null, "", location.pathname + location.search);
+    document.body.style.overflow = ""; $("openSettings").focus();
+    return true;
+  }
+  function openSettings() {
+    if (!authenticated || settingsDialog.open) return;
+    settingsDialog.showModal();
+    document.body.style.overflow = "hidden";
+    loadChatConnection().catch(function(err){$("chatWebhookState").textContent=err.message;});
+    loadSettings().catch(function (err) { $("settingsStatus").textContent = err.message; $("settingsStatus").dataset.error = "true"; });
+  }
+  function openSettingsFromHash() { if (location.hash === "#settings") openSettings(); }
+  $("openSettings").addEventListener("click", function () { openSettings(); history.replaceState(null, "", "#settings"); });
+  window.addEventListener("hashchange", openSettingsFromHash);
+  $("closeSettings").addEventListener("click", closeSettings);
+  settingsDialog.addEventListener("cancel", function (event) { event.preventDefault(); closeSettings(); });
+  settingsDialog.addEventListener("input", function (event) {
+    if (!event.target.hasAttribute("data-setting")) return;
+    if (event.target.id === "autoThreshold") thresholdLabel();
+    markDirty(true);
+  });
+  settingsDialog.addEventListener("change", function (event) { if (event.target.hasAttribute("data-setting")) markDirty(true); });
+  $("saveSettings").addEventListener("click", function () {
+    if (!settingsDirty || !objectiveMeter()) return;
+    $("saveSettings").disabled = true;
+    $("settingsStatus").textContent = "Saving…";
+    var version = settingsVersion;
+    settingsPost({ action: "update", settings: collectSettings() }).then(function (data) {
+      if (version !== settingsVersion) return;
+      applySettings(data.settings);
+      $("settingsStatus").textContent = "Saved";
+    }).catch(function (err) {
+      if (version !== settingsVersion) return;
+      $("settingsStatus").textContent = err.message; $("settingsStatus").dataset.error = "true";
+      $("saveSettings").disabled = false;
+    });
+  });
+  $("backupForm").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var url = $("backupUrl").value.trim();
+    if (!url || $("addBackup").disabled) return;
+    $("backupUrl").value = ""; // The full link is not kept in the page.
+    $("addBackup").disabled = true; $("addBackup").textContent = "Checking…";
+    var version = settingsVersion;
+    settingsPost({ action: "add_backup", url: url }).then(function (hook) {
+      if (version === settingsVersion) setMessage("backupMessage", "Added to slot " + hook.slot + " · " + hook.label + " · " + hook.latency_ms + " ms");
+    }).catch(function (err) {
+      if (version === settingsVersion) setMessage("backupMessage", "Refused: " + err.message, true);
+    }).then(function () {
+      url = "";
+      $("addBackup").disabled = false; $("addBackup").textContent = "Check & add";
+      return loadSettings();
+    }).catch(function () {});
+  });
+  $("revokeAll").addEventListener("click", function () {
+    if (!window.confirm("Revoke all sessions? Every device is signed out, including this one.")) return;
+    $("revokeAll").disabled = true;
+    settingsPost({ action: "revoke_sessions" }).then(function () {
+      lock("All sessions were revoked. Sign in again with your password.");
+    }).catch(function (err) { setMessage("sessionMessage", err.message, true); })
+      .then(function () { $("revokeAll").disabled = false; });
+  });
+  $("changePasswordForm").addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (settingsDirty && !window.confirm("Changing your password discards unsaved advanced preferences. Continue?")) return;
+    if ($("newPassword").value.normalize("NFC").trim().replace(/\s+/gu, " ") !== $("confirmNewPassword").value.normalize("NFC").trim().replace(/\s+/gu, " ")) {
+      setMessage("passwordMessage", "The two new passwords do not match.", true); return;
+    }
+    var version = settingsVersion, payload = { current_password: $("currentPassword").value,
+      password: $("newPassword").value, confirm_password: $("confirmNewPassword").value };
+    $("changePassword").disabled = true; setMessage("passwordMessage", "Saving…");
+    api("/auth/change-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+      .then(function () {
+        payload = null;
+        // Successful navigation lets password managers recognize an updated password.
+        window.location.replace("/?password=changed#settings");
+      }).catch(function (err) {
+        if (version === settingsVersion) setMessage("passwordMessage", err.message, true);
+      }).finally(function () { payload = null; $("changePassword").disabled = false; });
+  });
+  if (new URLSearchParams(location.search).has("signed-in")) {
+    history.replaceState(null, "", "/" + location.hash);
+  }
+  if (new URLSearchParams(location.search).get("password") === "changed") {
+    setMessage("passwordMessage", "Password changed. This browser stayed signed in; other browsers were signed out.");
+    $("passwordSettings").open = true;
+    history.replaceState(null, "", "/#settings");
+  }
+  // ---- end Settings & Controls ------------------------------------------
+
   $("gateForm").addEventListener("submit", function (e) {
     e.preventDefault();
     if (configured === null) return;
-    var payload = { pin: pinInput.value, confirm_pin: $("confirmPin").value };
-    if (!/^\d{6}$/.test(payload.pin)) return;
-    gateErr.textContent = "";
-    $("unlock").disabled = true;
-    api(configured ? "/auth/login" : "/auth/setup", { method: "POST",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(function () {
-      pinInput.value = ""; $("confirmPin").value = "";
-      configureGate(true); unlock(); loadDashboard().catch(function (err) { $("sessionNote").textContent = err.message; });
-      if (CHAT_ENABLED) promptEl.focus(); else $("lock").focus();
+    var mode=gateMode, payload = mode==="legacy" ? {legacy_pin:$("legacyPin").value} : {password:passwordInput.value,confirm_password:$("confirmPassword").value};
+    gateErr.textContent = ""; $("unlock").disabled = true;
+    api(mode==="legacy" || mode==="login" ? "/auth/login" : mode==="migrate" ? "/auth/migrate" : "/auth/setup", { method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify(payload) }).then(function () {
+      payload=null;
+      if(mode==="legacy") { $("legacyPin").value=""; configureGate(true,true,true); return; }
+      // Keep the submitted fields intact until navigation so password managers can
+      // detect a successful sign-in/save. No credential is put in a URL or storage.
+      window.location.replace("/?signed-in=1" + (location.hash === "#settings" ? "#settings" : ""));
     }).catch(function (err) {
       gateErr.textContent = err.message;
       // If setup was claimed elsewhere, make that state obvious.
@@ -682,7 +1195,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   });
 
   checkSession();
-  // API access is revoked as soon as another login replaces the D1 session hash.
+  // API access is checked against remembered device hashes on every protected request.
   // A signed-in, visible screen notices within three seconds; suspended tabs check on return.
   // Lock screens do not poll: an open tab must not use up the Worker's daily request allowance.
   var HEARTBEAT_MS = 3000;

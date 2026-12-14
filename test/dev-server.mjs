@@ -1,6 +1,7 @@
-// Local preview: `node test/dev-server.mjs`; choose a made-up six-digit PIN in the page.
+// Local preview: `node test/dev-server.mjs`; choose a made-up 16-word password in the page.
 // Uses the in-memory D1 stand-in and a fake Viktor that answers after 3 seconds.
 import http from "node:http";
+import { pbkdf2Sync } from "node:crypto";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 
 const chatEnabled = process.env.PREVIEW_CHAT === "1";
@@ -8,6 +9,19 @@ const worker = await loadWorker({ chatEnabled });
 const port = Number(process.env.PORT || 8787);
 const seed = Array.from({ length: Number(process.env.DONE || 0) }, (_, i) => ({ job_id: "seed" + i, status: "done" }));
 const env = { DB: fakeDB(seed), ...(chatEnabled ? { VIKTOR_WEBHOOK_URL: "http://fake-viktor/", CALLBACK_SECRET: "dev-secret" } : {}) };
+// Opt-in legacy ownership fixture for the real browser migration flow.
+if (process.env.PREVIEW_LEGACY_PIN === "1") {
+  env.DB.db.exec(`CREATE TABLE router_auth (id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT NOT NULL,pin_hash TEXT NOT NULL,session_hash TEXT,expires_at INTEGER NOT NULL DEFAULT 0,failed_attempts INTEGER NOT NULL DEFAULT 0,locked_until INTEGER NOT NULL DEFAULT 0)`);
+  env.DB.db.prepare("INSERT INTO router_auth (id,salt,pin_hash) VALUES (1,?,?)").run("legacy-fixture",pbkdf2Sync("135790","legacy-fixture",10000,32,"sha256").toString("hex"));
+}
+// Explicit local-only fixture: no real webhook or agent is contacted.
+const workspaceFixture = process.env.PREVIEW_WORKSPACE === "1";
+if (workspaceFixture) {
+  env.VIKTOR_WEBHOOK_URL = "https://hooks.example.com/chat?token=local-fixture";
+  env.CHAT_LOCAL_PREVIEW = "1";
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS router_chat_connection (id INTEGER PRIMARY KEY CHECK(id = 1), url TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
+  await env.DB.prepare("INSERT INTO router_chat_connection VALUES (1, ?, ?)").bind(env.VIKTOR_WEBHOOK_URL,Date.now()).run();
+}
 
 async function dispatch(request) {
   const ctx = executionContext();
@@ -25,6 +39,17 @@ globalThis.fetch = async (url, init) => {
     if (host === "dead.example.com") throw new TypeError("Simulated DNS failure");
   }
   if (String(url) !== env.VIKTOR_WEBHOOK_URL) return realFetch(url, init);
+  const payload = JSON.parse(init.body);
+  if (workspaceFixture && payload.kind === "chat.message") {
+    setTimeout(() => {
+      dispatch(new Request(payload.callback_url, { method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({job_id:payload.job_id,status:"done",
+          answer:"Start small, learn quickly.\n\n1. Choose one clear outcome for your first week.\n2. Build the smallest version that tests the idea.\n3. Share it with a few people and decide what comes next.\n\nLocal webhook fixture — no Viktor agent was called.",
+          ...(payload.planning ? {plan:"## A small, reversible start\n1. Clarify the outcome.\n2. Compare the options.\n3. Try one small step and review.\n\nLocal "+(payload.mode==="viktor"?"Viktor":"Basic AI")+" planning fixture — no agent was called."} : {}),
+          reasoning:"Local fixture summary: compared a large launch with a smaller, reversible pilot.\nA focused first step makes feedback more useful."}) })).catch(console.error);
+    }, 4000);
+    return Response.json({accepted:true},{status:202});
+  }
   const { job_id, prompt, callback_url } = JSON.parse(init.body);
   setTimeout(() => {
     const stage = job_id.split(":").pop();

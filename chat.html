@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06070d">
+<meta name="robots" content="noindex,nofollow">
+<title>Chat · Viktor Router</title>
+<style>
+:root{color-scheme:dark;--bg:#09090b;--panel:#1f1f22;--text:#f5f5f7;--muted:#a0a0a8;--faint:#85858f;--edge:#36363c;--purple:#8048ff;--radius:26px;font-family:ui-sans-serif,-apple-system,"SF Pro Display","Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-size:14px}button,input,textarea,select{font:inherit}button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}button,a.button{color:inherit;border:1px solid var(--edge);border-radius:12px;background:#ffffff05;min-height:42px;padding:10px 14px;cursor:pointer;text-decoration:none}button:hover,a.button:hover{background:#ffffff0d}button:disabled{opacity:.35;cursor:not-allowed}:focus-visible{outline:2px solid #b18aff;outline-offset:4px}a{color:#b69aff}.muted{color:var(--muted)}.small{font-size:12px;line-height:1.6}.eyebrow{font-size:11px;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}[hidden]{display:none!important}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.shell{position:relative;display:grid;grid-template-columns:250px minmax(0,1fr);height:100dvh;min-height:450px}.sidebar{display:flex;flex-direction:column;padding:26px 16px 20px;border-right:1px solid #ffffff09;background:#101013;min-height:0}.brand{display:flex;align-items:center;gap:10px;font-weight:650;padding:0 10px 26px}.mark{width:28px;height:28px;border-radius:9px;background:#282330;display:grid;place-items:center;color:#c0a2ff}.sidebar .new{text-align:left;background:#ffffff07}.history-head{display:flex;align-items:center;justify-content:space-between;margin:30px 10px 14px}.history{flex:1;overflow:auto;min-height:50px}.history button{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;font-size:13px;color:var(--muted);margin-bottom:4px}.history button[aria-current=true]{color:#fff;background:#ffffff0a}.history-empty{padding:2px 10px;font-size:12px;color:var(--faint);line-height:1.8}.side-foot{font-size:11px;color:var(--faint);line-height:1.8;border-top:1px solid #ffffff0a;padding:18px 10px 0}
+.workspace{min-width:0;min-height:0;display:flex;flex-direction:column}.topbar{height:76px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #ffffff0a}.tabs{display:flex;align-items:center;gap:22px}.tabs a{text-decoration:none;color:var(--muted);font-size:13px;padding:12px 0}.tabs a[aria-current]{color:#fff;border-bottom:2px solid #a87aff}.top-actions{display:flex;align-items:center;gap:14px}.top-actions .small{font-size:11px}.status-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#777780;margin-right:7px}.status-dot.ready{background:#ac87ff}.mobile-only{display:none}.content{flex:1;overflow:auto;min-height:0;padding:24px 32px}.welcome{max-width:740px;margin:clamp(60px,16vh,150px) auto 48px;text-align:center}.welcome h1{font-size:clamp(28px,3vw,38px);font-weight:550;letter-spacing:-.04em;line-height:1.2;margin:0 0 16px}.welcome>p{color:var(--muted);font-size:14px;line-height:1.7}.welcome .orb,.welcome .eyebrow,.suggestions{display:none}.notice{max-width:760px;margin:0 auto 24px;padding:13px 16px;display:flex;align-items:start;gap:12px;border:1px solid #ffffff0d;border-radius:16px;background:#ffffff03;color:var(--muted);font-size:12px;line-height:1.7}.notice strong{color:#dedee4;font-weight:500}.notice-icon{color:#b592ff}.messages{max-width:760px;margin:auto}.message{margin:8px 0 32px;line-height:1.8}.message-head{color:var(--muted);font-size:11px;margin-bottom:10px}.message-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}.message.user .message-body{border-radius:8px 24px 24px 24px;background:#29292f;padding:16px 20px;margin-left:auto;max-width:92%;width:fit-content}.message img{display:block;max-width:230px;max-height:220px;border-radius:14px;margin-top:12px}details{color:var(--muted);font-size:12px;margin-bottom:16px}summary{cursor:pointer}details pre{font:inherit;white-space:pre-wrap;max-height:260px;overflow:auto;line-height:1.8}.conversation-actions{max-width:760px;margin:20px auto 0;text-align:right}.conversation-actions button{border:0;color:var(--faint);font-size:11px}.pending{color:var(--muted);line-height:1.7;font-size:12px;padding:10px 0}.pending:before{content:"";display:inline-block;width:6px;height:6px;background:#ac87ff;border-radius:50%;margin-right:8px;animation:pulse 1.5s infinite alternate}@keyframes pulse{to{opacity:.3}}
+.compose-area{padding:8px 32px max(14px,env(safe-area-inset-bottom))}.composer{max-width:760px;margin:auto;background:#1f1f22;border:1px solid #3b3b40;border-radius:30px;padding:18px 20px 14px;box-shadow:inset 0 1px #ffffff04}.composer textarea{width:100%;background:none;border:0;outline:none;color:#fafafa;resize:none;min-height:78px;max-height:190px;padding:0 4px 12px;line-height:1.65;font-size:16px}.composer textarea::placeholder{color:#909098}.tools{display:flex;align-items:center;justify-content:space-between;gap:9px}.tool-left{display:flex;gap:10px;align-items:center;flex:1;min-width:0}.icon-button{border:0;background:transparent;min-width:36px;padding:6px 8px;font-size:25px;line-height:1;color:#d0d0d6}.model-button{padding:8px 2px;min-width:0;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:transparent;border:0;font-size:15px;font-weight:600;color:#c6c6cd;text-align:left}.send{background:#fff;color:#101014;width:44px;min-width:44px;height:44px;min-height:44px;border-radius:50%;border:0;padding:0;font-size:31px;line-height:1;font-weight:350}.send:hover{background:#e9e5f4}.send:disabled{background:#77777f;color:#202024;opacity:.5}.voice{display:grid;place-items:center;width:36px;min-width:36px;height:40px;border:0;background:transparent;padding:7px}.voice svg{width:22px;height:26px}.composer[data-busy=true] .voice{display:none}.composer[data-busy=true] .model-button{max-width:180px}#stop{font-size:12px;padding:8px 10px;white-space:nowrap}.attachments{display:flex;flex-wrap:wrap;gap:8px}.attachments button{font-size:11px;min-height:32px;padding:6px 9px;margin-bottom:12px;max-width:100%;overflow-wrap:anywhere}.footnote{max-width:740px;margin:10px auto 0;font-size:10px;text-align:center;color:var(--faint);line-height:1.7}.error{max-width:760px;margin:0 auto 10px;font-size:12px;line-height:1.6;color:#ffb4b4}
+dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radius:26px;padding:24px;width:min(480px,calc(100vw - 24px));max-height:90dvh;overflow:auto;box-shadow:0 24px 80px #0008}dialog::backdrop{background:#0009}.sheet-grab{display:none}.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}.dialog-head h2{font-weight:650;font-size:22px;margin:0}.dialog-head button{font-size:30px;font-weight:300;color:#c2c2c8}.preset-card,.custom-card{border:1px solid #3d3d43;border-radius:22px;background:#202022}.preset-card{padding:5px;margin-bottom:10px;color:#a5a5ad}.preset-card b{font-size:16px;font-weight:550}.preset-card .preset-status{margin-left:auto;font-size:13px}.choice-radio{height:22px;width:22px;border:2px solid #65656d;border-radius:50%;display:inline-block;flex:none}.custom-card{padding:5px 13px 24px}.custom-heading{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:650;margin:0 4px 14px}.model-row{width:100%;border:0;border-radius:15px;background:#333338;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 13px;font-size:16px;text-align:left}.model-row:hover{background:#3a3a40}.model-value{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;max-width:80%}.model-value b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}.provider-mark{color:#d98e72;font-size:22px}.chevron{color:#c9c9d0;font-size:24px;font-weight:300}.model-options{margin:14px 0 0}.field-label{display:block;color:var(--muted);font-size:11px;margin:12px 0 8px}input[type=search],select{width:100%;border:1px solid #4a435a;border-radius:12px;padding:11px;background:#17171b;color:#f4f4f6;font-size:13px}select{margin-top:9px}select option{background:#202025}.model-meta{font-size:11px;line-height:1.6;color:var(--muted);margin:10px 0 0}.speed-labels{display:flex;justify-content:space-between;margin:20px 4px 10px;font-size:12px;color:#92929c}
+.energy{--progress:.5;--speed:4s;--energy:.6;position:relative;height:42px;border-radius:15px;background:#ffffff08;border:1px solid #ffffff1f;box-shadow:inset 0 2px 8px #0006;isolation:isolate}
+.energy-liquid{position:absolute;inset:3px auto 3px 3px;width:calc(17px + (100% - 40px)*var(--progress));border-radius:11px;overflow:hidden;pointer-events:none;background:linear-gradient(105deg,#6fe9ffbb,#8f7bffd9 52%,#ff7ad1cc);box-shadow:inset 0 1px 1px #fffa,inset 0 -5px 9px #38295780,0 0 15px #8f7bff30;transition:width .85s cubic-bezier(.16,1,.3,1);opacity:calc(.65 + var(--energy)*.35)}
+.energy-liquid:before{content:"";position:absolute;left:-45px;top:50%;width:calc(100% + 90px);height:180px;background:repeating-conic-gradient(from 0deg at 50% 50%,transparent 0deg 30deg,#6fe9ff99 72deg 100deg,#8f7bff33 132deg 190deg,#ff7ad1aa 220deg 255deg,transparent 290deg 360deg);animation:helixFlow var(--speed) linear infinite;mix-blend-mode:screen}
+.energy-liquid:after{content:"";position:absolute;inset:0 auto 0 -50%;width:45%;background:linear-gradient(100deg,transparent,#fff7,transparent);transform:skewX(-18deg);animation:railSweep calc(var(--speed)*.85) ease-in-out infinite;box-shadow:inset 0 1px #fff8}
+.energy:focus-within{outline:2px solid #b18aff;outline-offset:4px}.energy:hover{border-color:#b7b0df88}
+.energy input{position:absolute;inset:0;width:100%;height:40px;padding:0;margin:0;appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer;z-index:3;outline:0}
+.energy input::-webkit-slider-runnable-track{height:40px;background:transparent}
+.energy input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;height:40px;width:40px;border:0;background:transparent;box-shadow:none}
+.energy input::-moz-range-track{height:40px;background:transparent}
+.energy input::-moz-range-thumb{height:40px;width:40px;border:0;background:transparent;box-shadow:none}
+@keyframes helixFlow{from{transform:translateY(-50%) rotate(0deg)}to{transform:translateY(-50%) rotate(360deg)}}
+@keyframes railSweep{from{left:-50%}to{left:120%}}
+.stop-dots{position:absolute;inset:0 20px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:2}.stop-dots i{height:4px;width:4px;border-radius:50%;background:#8e8b9b}.stop-dots i.filled{background:#fff}
+.energy.recommended{box-shadow:0 0 18px #8f7bff30,inset 0 2px 8px #0006;border-color:#b7b0df66}
+
+.levels{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;align-items:start;margin:11px -8px 0;font-size:12px;color:#92929c;min-height:36px}.levels>span{text-align:center;line-height:1.4;position:relative;white-space:nowrap}.levels .active{font-weight:650;color:#fff}.recommended-label{display:block;font-size:9px;font-weight:400;color:#a8a8b2;margin-top:3px;white-space:nowrap}.sheet-footnote{font-size:12px;line-height:1.7;color:#9797a2;margin:20px 4px 0}.effort-help{font-size:10px;line-height:1.65;color:#858590;margin:10px 4px 0}.dialog-done{display:none}.auth-panel{max-width:440px;margin:20vh auto;padding:24px;text-align:center}.auth-panel h1{font-size:26px}.auth-panel p{line-height:1.9;color:var(--muted)}.history-dialog .history{max-height:58dvh}.history-dialog .dialog-head{margin-bottom:12px}@keyframes flow{to{background-position:150% 0}}@keyframes shimmer{to{opacity:.18;transform:translateY(1px)}}
+@media(max-width:900px){.shell{grid-template-columns:210px minmax(0,1fr)}.content,.compose-area{padding-left:22px;padding-right:22px}.topbar{padding:0 22px}.connection-label{display:none}}
+@media(max-width:600px){.shell{display:flex;min-height:400px}.sidebar{display:none}.workspace{width:100%}.mobile-only{display:inline-flex}.topbar{height:64px;padding:0 13px}.tabs{gap:17px}.tabs a{font-size:12px}.top-actions{gap:0}.top-actions button{border:0;padding:8px;font-size:11px;background:transparent}.content{padding:24px 17px}.welcome{margin:15vh auto 36px}.welcome h1{font-size:29px}.welcome>p{font-size:13px}.notice{font-size:11px;padding:12px 14px}.compose-area{padding:6px 12px max(12px,env(safe-area-inset-bottom))}.composer{padding:17px 14px 12px;border-radius:30px}.composer textarea{min-height:82px;font-size:16px;padding:0 9px 12px}.tools{gap:6px}.tool-left{gap:9px}.icon-button{min-width:32px;padding:5px;font-size:28px}.model-button{max-width:191px;font-size:13px;flex:1}.voice{width:30px;min-width:30px;padding:4px}.send{width:42px;min-width:42px;height:42px;min-height:42px}.footnote{font-size:9px;max-width:340px}.message-body{font-size:14px}.message.user .message-body{padding:13px 17px}.model-sheet{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:92dvh;border-radius:28px 28px 0 0;border:0;padding:13px 18px max(27px,env(safe-area-inset-bottom));animation:sheetIn .24s ease-out}.sheet-grab{display:block;width:36px;height:4px;background:#55555e;border-radius:99px;margin:0 auto 19px}.model-sheet .dialog-head{margin-bottom:22px}.model-sheet .dialog-head h2{font-size:22px}.preset-card{padding:16px;margin-bottom:10px;border-radius:21px}.custom-card{border-radius:22px;padding:17px 9px 23px}.custom-heading{font-size:16px;margin-left:8px}.model-row{font-size:15px;padding:15px 12px}.model-value{max-width:78%;gap:7px}.model-value b{font-size:14px}.speed-labels{margin-top:20px}.levels{font-size:11px}.recommended-label{font-size:8px}.sheet-footnote{font-size:12px;margin-top:20px}.effort-help{font-size:9px}.composer[data-busy=true] .model-button{max-width:155px}}@keyframes sheetIn{from{transform:translateY(24px);opacity:.5}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+/* Reference-led start screen and write-only connection sheet. */
+.welcome-mark{color:#cba5ff;font-size:38px;margin-bottom:24px;line-height:1}
+.start-prompts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:30px auto 0;max-width:600px}
+.start-prompts button{border-radius:99px;color:#c9c9d0;font-size:12px;padding:9px 15px;background:#ffffff04}
+.connection-button{background:transparent;border:0;color:#c4a3ff;padding:9px 0;min-height:40px;font-size:12px}
+.connection-copy{font-size:14px;line-height:1.8;color:var(--muted)}
+.connection-input{width:100%;padding:14px;border:1px solid #4a435a;border-radius:14px;background:#202024;color:var(--text);font-size:16px}
+.connection-save{margin-top:18px;background:#f4f1fa;color:#18151f;border:0;width:100%}
+.connection-save:hover{background:#ded4f3}.connection-remove{color:#ffb4b4;font-size:12px}
+#setupNotice[data-connected=true]{background:none;border:0;padding:0;text-align:center;display:block;font-size:11px}
+#setupNotice[data-connected=true] .notice-icon,#setupNotice[data-connected=true] strong,#setupNotice[data-connected=true] br,#setupNotice[data-connected=true] .connection-button{display:none}
+@media(max-width:600px){.welcome{margin-top:10vh;margin-bottom:26px}.welcome h1{font-size:30px}.start-prompts{gap:7px;margin-top:24px}.start-prompts button{font-size:11px;padding:8px 12px;min-height:40px}.welcome-mark{font-size:34px;margin-bottom:22px}.top-actions #manageConnection{font-size:18px;padding:8px 5px}#connectionDialog{padding:22px;width:calc(100vw - 24px)}}
+
+.attachments .photo-attachment{display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto;column-gap:9px;text-align:left;align-items:center;max-width:100%;padding:8px 10px;border-radius:14px;background:#2a292f}
+.photo-attachment img{grid-row:1 / 3;width:48px;height:48px;object-fit:cover;border-radius:7px}
+.photo-attachment small{grid-column:2;font-size:10px;color:#aaa5b6;display:block;margin-top:3px;font-weight:400}
+.attachment-status{font-size:11px;line-height:1.6;color:#bba9df;margin:0 0 12px}
+
+/* The model sheet borrows the dashboard glass + liquid-orb palette only here. */
+.model-sheet .preset-card,.model-sheet .custom-card{background:linear-gradient(135deg,#ffffff08,#ffffff02);border-color:#ffffff24;transition:border-color .25s,box-shadow .25s}
+.model-sheet [data-active=true]{border-color:#a699de8c;box-shadow:inset 0 1px #ffffff0d,0 0 22px #8f7bff0b}
+.mode-heading{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;text-align:left;padding:13px;font-size:16px;font-weight:600;min-height:52px}
+.custom-heading.mode-heading{margin:0;padding:13px 4px}
+.preset-card[data-active=true] .preset-status{display:none}
+.mode-heading .preset-status,.mode-chevron{margin-left:auto;font-size:13px;font-weight:400;color:#b8b5c6}
+.mode-chevron{font-size:24px}.custom-heading[aria-expanded=true] .mode-chevron{display:none}
+[data-active=true]>.mode-heading .choice-radio{border:6px solid #b4a5ef;background:#fff}
+.model-sheet .choice-radio{width:21px;height:21px}
+.model-sheet .custom-card:has(#customContent[hidden]){padding-bottom:5px}
+#presetContent{padding:0 12px 15px}.preset-energy{margin-top:20px}
+.preset-levels{display:flex;justify-content:space-between;gap:8px;margin:6px 0 0}
+.preset-levels button{border:0;background:none;color:#aaa5b6;font-size:12px;padding:7px 0;min-height:36px;border-radius:6px}
+.preset-levels button[aria-pressed=true]{color:#fff;font-weight:650}
+.preset-description{font-size:15px;line-height:1.6;color:#bbb8c9;margin:16px 0 12px}
+.preset-model{display:flex;align-items:center;gap:8px;font-size:13px;color:#eeedf4;flex-wrap:wrap}
+.provider-logo{width:21px;height:21px;object-fit:contain;flex:none}.preset-model .price-mark{margin-left:auto}
+.model-list{max-height:36dvh;overflow:auto;overscroll-behavior:contain;padding:4px}
+.provider-heading{color:#a8a4b6;font-size:11px;font-weight:500;letter-spacing:.04em;margin:17px 8px 6px}
+.model-option{display:flex;align-items:center;gap:10px;width:100%;border:1px solid transparent;background:none;border-radius:12px;text-align:left;font-size:13px;padding:11px 8px;min-height:46px}
+.model-option[aria-pressed=true]{background:#ffffff09;border-color:#aca0db55}.model-option .model-name{flex:1;min-width:0}
+.price-mark{font-size:12px;letter-spacing:1px;white-space:nowrap;color:#d8d5e3}.price-mark .dim{color:#65616f}.fast-mark{width:12px;height:16px;flex:none;color:#c5b3f8}.model-check{width:14px;color:#e4ddff;flex:none}
+.model-sheet #customEffort[hidden]{display:none}.model-options{margin-top:10px}.model-meta{font-size:10px}
+@media(max-width:600px){.model-sheet .preset-card{padding:5px}.model-sheet .custom-card{padding-top:5px}.model-sheet .custom-heading{margin:0}.model-option{font-size:12px;gap:8px}.model-list{max-height:32dvh}}
+@media(prefers-reduced-motion:reduce){.model-sheet *,.model-sheet *:before,.model-sheet *:after{animation:none!important;transition:none!important}}
+.voice-status{font-size:10px;line-height:1.5;color:#9995a8;margin:10px 4px 0}
+.voice[aria-pressed=true]{color:#eee9ff;background:#8f7bff28;box-shadow:0 0 0 1px #c2b2ff77;animation:voicePulse 1.4s ease-in-out infinite alternate;border-radius:50%}
+@keyframes voicePulse{to{box-shadow:0 0 0 5px #8f7bff10}}
+@media(prefers-reduced-motion:reduce){.voice[aria-pressed=true]{animation:none}}
+.chat-options{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 4px}
+.chat-modes{display:inline-flex;padding:3px;gap:3px;background:#ffffff05;border:1px solid #ffffff18;border-radius:12px}
+.chat-modes button{min-height:36px;padding:7px 14px;font-size:12px;border:1px solid transparent;border-radius:9px;color:var(--muted);background:none}
+.chat-modes button[aria-pressed=true]{color:var(--text);border-color:#ffffff20;background:#ffffff0d;box-shadow:inset 0 1px #ffffff08}
+.planning-toggle{display:flex;align-items:center;gap:7px;min-height:44px;font-size:12px;color:#d0ccd8;cursor:pointer;white-space:nowrap}
+.planning-toggle input{width:16px;height:16px;margin:0;accent-color:#b5a5e6}.planning-toggle:has(input:disabled){opacity:.4;cursor:not-allowed}
+.chat-mode-help{font-size:11px;line-height:1.6;color:var(--muted);margin:8px 4px 13px;min-height:18px}
+.message-plan pre{color:#d2cddb}.answer-title{font-size:12px;font-weight:600;color:#c8c3d3;margin:16px 0 8px}
+@media(max-width:375px){.chat-modes button{padding:7px 10px}.chat-options{gap:6px}}
+/* Phone side menu: native modal focus/escape semantics, dashboard glass surface. */
+.history-dialog{position:fixed;inset:0 auto 0 0;margin:0;width:min(340px,calc(100vw - 38px));max-width:none;height:100dvh;max-height:100dvh;padding:24px 18px max(18px,env(safe-area-inset-bottom));border:0;border-right:1px solid #ffffff18;border-radius:0 24px 24px 0;background:linear-gradient(155deg,#24212b,#121217 48%);box-shadow:18px 0 70px #0008;overflow:hidden}
+.history-dialog[open]{display:flex;flex-direction:column;animation:menuIn .34s cubic-bezier(.16,1,.3,1)}
+.history-dialog.closing{animation:menuOut .26s ease-in forwards}
+.history-dialog::backdrop{background:#0009;backdrop-filter:blur(5px);animation:menuShade .28s ease-out}
+.history-dialog.closing::backdrop{animation:menuShade .26s ease-in reverse forwards}
+.history-dialog .dialog-head{flex-shrink:0;gap:10px;margin:0 0 24px}
+.history-dialog h2{display:flex;align-items:center;gap:10px;font-size:16px;letter-spacing:-.02em;white-space:nowrap}
+.history-dialog .mark{width:26px;height:26px;font-size:13px}
+.history-dialog #closeHistory{min-width:42px;min-height:42px;color:var(--muted)}
+.menu-new{width:100%;text-align:left;background:#ffffff09;border-color:#ffffff20;flex-shrink:0}
+.menu-nav{display:grid;gap:4px;padding:17px 0;border-bottom:1px solid #ffffff0e}
+.menu-nav a,.menu-nav button{display:flex;align-items:center;gap:12px;text-decoration:none;color:#bdb9c8;font-size:13px;min-height:44px;padding:10px 12px;border:0;border-radius:10px;background:transparent;text-align:left}
+.menu-nav span{width:18px;text-align:center;color:#a59bbf;font-size:17px}
+.menu-nav a[aria-current]{color:var(--text);background:#ffffff0a}.menu-nav a:hover,.menu-nav button:hover{background:#ffffff0b;color:#fff}
+.history-dialog .history-head{margin:22px 10px 10px;flex-shrink:0}.history-dialog h3{font-weight:500;margin:0}
+.history-dialog .history{position:relative;max-height:none;min-height:60px;overscroll-behavior:contain}.history-dialog .history button{min-height:44px}
+.menu-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:14px;margin-top:10px;border-top:1px solid #ffffff0e;flex-shrink:0}
+.menu-foot button{font-size:12px;min-height:42px}.menu-foot .small{font-size:10px}
+.connection-settings-link{display:inline-block;margin-top:18px;font-size:12px;min-height:32px;line-height:32px}
+@keyframes menuIn{from{transform:translateX(-100%);opacity:.6}to{transform:translateX(0);opacity:1}}
+@keyframes menuOut{to{transform:translateX(-100%);opacity:.6}}
+@keyframes menuShade{from{background:#0000;backdrop-filter:blur(0)}to{background:#0009;backdrop-filter:blur(5px)}}
+</style>
+</head>
+<body>
+<section id="locked" class="auth-panel" hidden><div class="orb" aria-hidden="true"></div><h1>Your private workspace</h1><p>Sign in with your password on the dashboard to open chat. The same one-device session protects both tabs.</p><a class="button" href="/">Go to sign in →</a></section>
+<div id="app" class="shell" hidden>
+  <aside class="sidebar" aria-label="Past chats">
+    <div class="brand"><span class="mark" aria-hidden="true">V</span> Viktor Router</div>
+    <button class="new" id="newChat">＋ &nbsp; New chat</button>
+    <div class="history-head"><span class="eyebrow">Past chats</span><span class="small muted">↙</span></div>
+    <div id="history" class="history"></div>
+    <div class="side-foot">Your space to think things through.<br>Chats are saved to your private dashboard.<br><br>All models run through your Viktor workspace.</div>
+  </aside>
+  <main class="workspace">
+    <header class="topbar">
+      <nav class="tabs" aria-label="Workspace"><button class="icon-button mobile-only" id="openHistory" aria-label="Open side menu" aria-haspopup="dialog" aria-controls="historyDialog" aria-expanded="false">☰</button><a href="/">Dashboard</a><a href="/chat" aria-current="page">Chat</a></nav>
+      <div class="top-actions"><span class="small muted connection-label"><i class="status-dot" id="statusDot"></i><span id="connection">Not connected</span></span><button id="mobileNew" class="mobile-only" aria-label="Start new chat">＋ New</button><button id="manageConnection" aria-label="Manage chat connection" title="Manage chat connection">⚙</button><button id="lock">Lock</button></div>
+    </header>
+    <div class="content" id="content">
+      <section class="welcome" id="welcome">
+        <div class="orb" aria-hidden="true"></div>
+        <span class="eyebrow">A little space for big ideas</span>
+        <div class="welcome-mark" aria-hidden="true">✳</div><h1>Where should we start?</h1>
+        <p>A little help for whatever comes next.</p>
+        <div class="start-prompts" aria-label="Ideas to get started">
+          <button data-prompt="Help me turn an idea into a practical plan. Ask me what I want to build.">Shape an idea ↗</button>
+          <button data-prompt="Help me understand a difficult topic. Ask me what I am exploring.">Understand something ✳</button>
+          <button data-prompt="Help me improve a piece of writing. Ask me to share my draft.">Find the right words ✎</button>
+        </div>
+      </section>
+      <aside class="notice glass" id="setupNotice"><span class="notice-icon" aria-hidden="true">◇</span><div><strong id="noticeTitle">Connecting your workspace</strong><br><span id="noticeText">Checking the Viktor webhook connection…</span><br><button id="openConnection" type="button" class="connection-button">Connect Viktor →</button></div></aside>
+      <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <div class="messages pending" id="pending" role="status" hidden>Viktor is working. This can take minutes. Your reply and any plan or reasoning summary appear when the run finishes. You can reload safely; do not resend.</div>
+      <div class="conversation-actions" id="conversationActions" hidden><button id="deleteChat">Delete this chat</button></div>
+    </div>
+    <div class="compose-area">
+      <p class="error" id="error" role="alert"></p>
+      <form class="composer glass" id="composer">
+        <div id="attachments" class="attachments" aria-label="Attachments"></div><p id="attachmentStatus" class="attachment-status" role="status" aria-live="polite" hidden></p>
+        <label for="prompt" class="eyebrow" hidden>Message</label>
+        <textarea id="prompt" aria-label="Message" placeholder="Message Viktor…" rows="2"></textarea>
+        <div class="chat-options">
+          <div class="chat-modes" role="group" aria-label="Answer style" aria-describedby="chatModeHelp">
+            <button type="button" data-chat-mode="basic" aria-pressed="true">Basic AI</button>
+            <button type="button" data-chat-mode="viktor" aria-pressed="false">Viktor</button>
+          </div>
+          <label class="planning-toggle" for="planning"><input id="planning" type="checkbox">Plan first</label>
+        </div>
+        <p class="chat-mode-help" id="chatModeHelp">A direct model answer, through Viktor. Lower cost.</p>
+        <div class="tools"><div class="tool-left"><button type="button" class="icon-button" id="attach" aria-label="Attach photos or text files" title="Photos or text files">＋</button><button type="button" class="model-button" id="openModel" aria-haspopup="dialog">Choose model ⌄</button></div><button class="voice" id="voice" type="button" disabled aria-label="Start dictation" aria-pressed="false" aria-describedby="voiceStatus" title="Dictate using your browser’s speech service"><svg viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="2" width="8" height="15" rx="4"/><path d="M4 12v2a8 8 0 0 0 16 0v-2M12 22v5M8 27h8"/></svg></button><button class="send" id="send" type="submit" aria-label="Send message" disabled>↑</button><button id="stop" type="button" hidden>Stop waiting</button></div>
+        <p class="voice-status" id="voiceStatus" role="status" aria-live="polite">Checking speech input support…</p>
+        <label for="filePicker" hidden>Choose photos or text files</label>
+        <input type="file" id="filePicker" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif,.heic,.heif,text/plain,text/markdown,.txt,.md,.csv,.json,.js,.py,.html,.css" multiple hidden>
+      </form>
+      <p class="footnote">Messages use your Viktor credits · retained by Viktor for at least 14 days.<br>Any plan or reasoning summary arrives with the completed reply.</p>
+    </div>
+  </main>
+</div>
+<dialog id="connectionDialog" aria-labelledby="connectionTitle">
+  <div class="dialog-head"><h2 id="connectionTitle">Connect your Viktor</h2><button class="icon-button" id="closeConnection" type="button" aria-label="Close connection settings">×</button></div>
+  <p class="connection-copy">One workspace, all your chats. Paste your full chat webhook link once. It is saved server-side and never shown back.</p>
+  <form id="connectionForm" autocomplete="off">
+    <label class="field-label" for="connectionUrl">Viktor chat webhook link</label>
+    <input id="connectionUrl" class="connection-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your private webhook link" maxlength="4096" required>
+    <button class="connection-save" id="saveConnection" type="submit">Save connection</button>
+  </form>
+  <a class="connection-settings-link" href="/#settings">Open all settings →</a>
+  <p id="connectionMessage" class="small" role="status"></p>
+  <button id="disconnectChat" type="button" class="connection-remove" hidden>Disconnect webhook</button>
+  <p class="small muted">Anyone signed in can use your Viktor credits. No site usage caps are added. Only one Viktor workspace is supported.</p>
+</dialog>
+<dialog id="modelDialog" class="model-sheet" aria-labelledby="modelTitle">
+  <div class="sheet-grab" aria-hidden="true"></div>
+  <div class="dialog-head"><h2 id="modelTitle">Model</h2><button class="icon-button" id="closeModel" aria-label="Close model picker">×</button></div>
+  <div role="group" aria-label="Model selection mode">
+  <section class="preset-card" id="presetCard">
+    <button type="button" class="mode-heading" id="presetMode" aria-expanded="false" aria-controls="presetContent"><span class="choice-radio" aria-hidden="true"></span><b>Preset</b><span class="preset-status" id="presetName">Smart</span></button>
+    <div id="presetContent" hidden>
+      <p class="preset-description" id="presetDescription"></p>
+      <div class="preset-model" id="presetModel"></div>
+      <div class="energy preset-energy" id="presetEnergy" data-level="2"><div class="energy-liquid" aria-hidden="true"></div>
+        <div class="stop-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <input id="presetRange" type="range" min="0" max="2" value="1" step="1" aria-label="Preset" aria-valuetext="Smart">
+      </div>
+      <div class="preset-levels" role="group" aria-label="Choose preset">
+        <button type="button" data-preset="balanced" aria-pressed="false">Balanced</button>
+        <button type="button" data-preset="smart" aria-pressed="true">Smart</button>
+        <button type="button" data-preset="ultra" aria-pressed="false">Ultra</button>
+      </div>
+    </div>
+  </section>
+  <section class="custom-card" id="customCard" data-active="true" aria-label="Custom model">
+    <button type="button" class="custom-heading mode-heading" id="customMode" aria-expanded="true" aria-controls="customContent"><span class="choice-radio" aria-hidden="true"></span>Custom model<span class="mode-chevron" aria-hidden="true">›</span></button>
+    <div id="customContent">
+    <button class="model-row" id="modelRow" type="button" aria-expanded="false" aria-controls="modelOptions"><span>Model</span><span class="model-value"><img class="provider-logo" id="selectedProviderLogo" alt=""><b id="selectedModelName">Choose model</b><span class="chevron" aria-hidden="true">›</span></span></button>
+    <div id="modelOptions" class="model-options" hidden>
+      <label for="modelSearch" class="field-label">Filter models</label><input id="modelSearch" type="search" placeholder="Filter models…" autocomplete="off" aria-controls="modelList">
+      <div id="modelList" class="model-list" aria-label="Available models"></div>
+      <p id="modelEmpty" class="model-meta" role="status" hidden>No matching models. Try another name.</p>
+      <select id="modelSelect" aria-label="Selected model" hidden></select>
+    </div>
+    <div id="customEffort">
+    <div class="speed-labels" aria-hidden="true"><span>Faster</span><span>Smarter</span></div>
+    <label for="effort" class="sr-only">Thinking effort <span id="effortValue">High</span></label>
+    <div class="energy" id="energy" data-level="2"><div class="energy-liquid" aria-hidden="true"></div><div class="stop-dots" id="stopDots" aria-hidden="true"></div><input id="effort" type="range" min="0" max="4" value="2" step="1" aria-label="Thinking effort" aria-valuetext="High"></div>
+    <div class="levels" id="effortLabels" aria-hidden="true"></div>
+    </div></div>
+  </section>
+  </div>
+  <p class="sheet-footnote">Switching to a different model mid-chat re-reads the whole thread, which uses more credits.</p>
+  <button class="dialog-done" id="doneModel">Done</button>
+</dialog>
+<dialog id="historyDialog" class="history-dialog" aria-labelledby="historyTitle">
+  <div class="dialog-head"><h2 id="historyTitle"><span class="mark" aria-hidden="true">V</span> Your workspace</h2><button id="closeHistory" class="icon-button" aria-label="Close side menu">×</button></div>
+  <button id="menuNew" class="menu-new" type="button">＋ New chat</button>
+  <nav class="menu-nav" aria-label="Places">
+    <a href="/"><span aria-hidden="true">▦</span> Dashboard</a>
+    <a href="/chat" aria-current="page"><span aria-hidden="true">◫</span> Chat</a>
+    <a href="/#settings"><span aria-hidden="true">⚙</span> Settings</a>
+    <button id="menuConnection" type="button"><span aria-hidden="true">◇</span> Viktor connection</button>
+  </nav>
+  <div class="history-head"><h3 class="eyebrow">Past chats</h3></div>
+  <div id="mobileHistory" class="history" aria-label="Past chats"></div>
+  <div class="menu-foot"><span class="small muted">Private to your workspace</span><button id="menuLock" type="button">Lock</button></div>
+</dialog>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id), levels = ["low","medium","high","xhigh","max"];
+  let authenticated = false, configured = false, catalog = [], selected = null, attachments = [];
+  let current = crypto.randomUUID(), messages = [], activeJob = null, busy = false, preparing = false, generation = 0, checking = false;
+  // Provider SVGs downloaded from @lobehub/icons-static-svg (MIT); see DESIGN.md.
+  const providerLogos = {"anthropic": "data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkNsYXVkZTwvdGl0bGU+PHBhdGggZD0iTTQuNzA5IDE1Ljk1NWw0LjcyLTIuNjQ3LjA4LS4yMy0uMDgtLjEyOEg5LjJsLS43OS0uMDQ4LTIuNjk4LS4wNzMtMi4zMzktLjA5Ny0yLjI2Ni0uMTIyLS41NzEtLjEyMUwwIDExLjc4NGwuMDU1LS4zNTIuNDgtLjMyMS42ODYuMDYgMS41Mi4xMDMgMi4yNzguMTU4IDEuNjUyLjA5NyAyLjQ0OS4yNTVoLjM4OWwuMDU1LS4xNTctLjEzNC0uMDk4LS4xMDMtLjA5Ny0yLjM1OC0xLjU5Ni0yLjU1Mi0xLjY4OC0xLjMzNi0uOTcyLS43MjQtLjQ5MS0uMzY0LS40NjItLjE1OC0xLjAwOC42NTYtLjcyMi44ODEuMDYuMjI1LjA2MS44OTMuNjg2IDEuOTA4IDEuNDc2IDIuNDkxIDEuODMzLjM2NS4zMDQuMTQ1LS4xMDMuMDE5LS4wNzMtLjE2NC0uMjc0LTEuMzU1LTIuNDQ2LTEuNDQ2LTIuNDktLjY0NC0xLjAzMi0uMTctLjYxOWEyLjk3IDIuOTcgMCAwMS0uMTA0LS43MjlMNi4yODMuMTM0IDYuNjk2IDBsLjk5Ni4xMzQuNDIuMzY0LjYyIDEuNDE0IDEuMDAyIDIuMjI5IDEuNTU1IDMuMDMuNDU2Ljg5OC4yNDMuODMyLjA5MS4yNTVoLjE1OFY5LjAxbC4xMjgtMS43MDYuMjM3LTIuMDk1LjIzLTIuNjk1LjA4LS43Ni4zNzYtLjkxLjc0Ny0uNDkyLjU4NC4yOC40OC42ODUtLjA2Ny40NDQtLjI4NiAxLjg1MS0uNTU5IDIuOTAzLS4zNjQgMS45NDJoLjIxMmwuMjQzLS4yNDIuOTg1LTEuMzA2IDEuNjUyLTIuMDY0LjczLS44Mi44NS0uOTA0LjU0Ny0uNDMxaDEuMDMzbC43NiAxLjEyOS0uMzQgMS4xNjYtMS4wNjQgMS4zNDctLjg4MSAxLjE0Mi0xLjI2NCAxLjctLjc5IDEuMzYuMDczLjExLjE4OC0uMDIgMi44NTYtLjYwNiAxLjU0My0uMjggMS44NDEtLjMxNS44MzMuMzg4LjA5MS4zOTUtLjMyOC44MDctMS45NjkuNDg2LTIuMzA5LjQ2Mi0zLjQzOS44MTMtLjA0Mi4wMy4wNDkuMDYxIDEuNTQ5LjE0Ni42NjIuMDM2aDEuNjIybDMuMDIuMjI1Ljc5LjUyMi40NzQuNjM4LS4wNzkuNDg1LTEuMjE1LjYyLTEuNjQtLjM4OS0zLjgyOS0uOTEtMS4zMTItLjMyOWgtLjE4MnYuMTFsMS4wOTMgMS4wNjggMi4wMDYgMS44MSAyLjUwOSAyLjMzLjEyNy41NzgtLjMyMi40NTUtLjM0LS4wNDktMi4yMDUtMS42NTctLjg1MS0uNzQ3LTEuOTI2LTEuNjJoLS4xMjh2LjE3bC40NDQuNjQ5IDIuMzQ1IDMuNTIxLjEyMiAxLjA4LS4xNy4zNTMtLjYwOC4yMTMtLjY2OC0uMTIyLTEuMzc0LTEuOTI1LTEuNDE1LTIuMTY3LTEuMTQzLTEuOTQzLS4xNC4wOC0uNjc0IDcuMjU0LS4zMTYuMzctLjcyOS4yOC0uNjA3LS40NjEtLjMyMi0uNzQ3LjMyMi0xLjQ3Ni4zODktMS45MjQuMzE1LTEuNTMuMjg2LTEuOS4xNy0uNjMyLS4wMTItLjA0Mi0uMTQuMDE4LTEuNDM0IDEuOTY3LTIuMTggMi45NDUtMS43MjYgMS44NDUtLjQxNC4xNjQtLjcxNy0uMzcuMDY3LS42NjIuNDAxLS41ODkgMi4zODgtMy4wMzYgMS40NC0xLjg4Mi45My0xLjA4Ni0uMDA2LS4xNThoLS4wNTVMNC4xMzIgMTguNTZsLTEuMTMuMTQ2LS40ODctLjQ1Ni4wNjEtLjc0Ni4yMzEtLjI0MyAxLjkwOC0xLjMxMi0uMDA2LjAwNnoiIGZpbGw9IiNEOTc3NTciIGZpbGwtcnVsZT0ibm9uemVybyI+PC9wYXRoPjwvc3ZnPg==", "openai": "data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZWVlZUY0IiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGhlaWdodD0iMWVtIiBzdHlsZT0iZmxleDpub25lO2xpbmUtaGVpZ2h0OjEiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjFlbSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+T3BlbkFJPC90aXRsZT48cGF0aCBkPSJNOS4yMDUgOC42NTh2LTIuMjZjMC0uMTkuMDcyLS4zMzMuMjM4LS40MjhsNC41NDMtMi42MTZjLjYxOS0uMzU3IDEuMzU2LS41MjMgMi4xMTctLjUyMyAyLjg1NCAwIDQuNjYyIDIuMjEyIDQuNjYyIDQuNTY2IDAgLjE2NyAwIC4zNTctLjAyNC41NDdsLTQuNzEtMi43NTlhLjc5Ny43OTcgMCAwMC0uODU2IDBsLTUuOTcgMy40NzN6bTEwLjYwOSA4LjhWMTIuMDZjMC0uMzMzLS4xNDMtLjU3LS40MjktLjczN2wtNS45Ny0zLjQ3MyAxLjk1LTEuMTE4YS40MzMuNDMzIDAgMDEuNDc2IDBsNC41NDMgMi42MTdjMS4zMDkuNzYgMi4xODkgMi4zNzggMi4xODkgMy45NDggMCAxLjgwOC0xLjA3IDMuNDczLTIuNzYgNC4xNjN6TTcuODAyIDEyLjcwM2wtMS45NS0xLjE0MmMtLjE2Ny0uMDk1LS4yMzktLjIzOC0uMjM5LS40MjhWNS44OTljMC0yLjU0NSAxLjk1LTQuNDcyIDQuNTkxLTQuNDcyIDEgMCAxLjkyNy4zMzMgMi43MTIuOTI4TDguMjMgNS4wNjdjLS4yODUuMTY2LS40MjguNDA0LS40MjguNzM3djYuODk4ek0xMiAxNS4xMjhsLTIuNzk1LTEuNTd2LTMuMzNMMTIgOC42NThsMi43OTUgMS41N3YzLjMzTDEyIDE1LjEyOHptMS43OTYgNy4yM2MtMSAwLTEuOTI3LS4zMzItMi43MTItLjkyN2w0LjY4Ni0yLjcxMmMuMjg1LS4xNjYuNDI4LS40MDQuNDI4LS43Mzd2LTYuODk4bDEuOTc0IDEuMTQyYy4xNjcuMDk1LjIzOC4yMzguMjM4LjQyOHY1LjIzM2MwIDIuNTQ1LTEuOTc0IDQuNDcyLTQuNjE0IDQuNDcyem0tNS42MzctNS4zMDNsLTQuNTQ0LTIuNjE3Yy0xLjMwOC0uNzYxLTIuMTg4LTIuMzc4LTIuMTg4LTMuOTQ4QTQuNDgyIDQuNDgyIDAgMDE0LjIxIDYuMzI3djUuNDIzYzAgLjMzMy4xNDMuNTcxLjQyOC43MzhsNS45NDcgMy40NDktMS45NSAxLjExOGEuNDMyLjQzMiAwIDAxLS40NzYgMHptLS4yNjIgMy45Yy0yLjY4OCAwLTQuNjYyLTIuMDIxLTQuNjYyLTQuNTE5IDAtLjE5LjAyNC0uMzguMDQ3LS41N2w0LjY4NiAyLjcxYy4yODYuMTY3LjU3MS4xNjcuODU2IDBsNS45Ny0zLjQ0OHYyLjI2YzAgLjE5LS4wNy4zMzMtLjIzNy40MjhsLTQuNTQzIDIuNjE2Yy0uNjE5LjM1Ny0xLjM1Ni41MjMtMi4xMTcuNTIzem01Ljg5OSAyLjgzYTUuOTQ3IDUuOTQ3IDAgMDA1LjgyNy00Ljc1NkMyMi4yODcgMTguMzM5IDI0IDE1Ljg0IDI0IDEzLjI5NmMwLTEuNjY1LS43MTMtMy4yODItMS45OTgtNC40NDguMTE5LS41LjE5LS45OTkuMTktMS40OTggMC0zLjQwMS0yLjc1OS01Ljk0Ny01Ljk0Ni01Ljk0Ny0uNjQyIDAtMS4yNi4wOTUtMS44OC4zMUE1Ljk2MiA1Ljk2MiAwIDAwMTAuMjA1IDBhNS45NDcgNS45NDcgMCAwMC01LjgyNyA0Ljc1N0MxLjcxMyA1LjQ0NyAwIDcuOTQ1IDAgMTAuNDljMCAxLjY2Ni43MTMgMy4yODMgMS45OTggNC40NDgtLjExOS41LS4xOSAxLS4xOSAxLjQ5OSAwIDMuNDAxIDIuNzU5IDUuOTQ2IDUuOTQ2IDUuOTQ2LjY0MiAwIDEuMjYtLjA5NSAxLjg4LS4zMDlhNS45NiA1Ljk2IDAgMDA0LjE2MiAxLjcxM3oiPjwvcGF0aD48L3N2Zz4=", "google": "data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkdlbWluaTwvdGl0bGU+PHBhdGggZD0iTTIwLjYxNiAxMC44MzVhMTQuMTQ3IDE0LjE0NyAwIDAxLTQuNDUtMy4wMDEgMTQuMTExIDE0LjExMSAwIDAxLTMuNjc4LTYuNDUyLjUwMy41MDMgMCAwMC0uOTc1IDAgMTQuMTM0IDE0LjEzNCAwIDAxLTMuNjc5IDYuNDUyIDE0LjE1NSAxNC4xNTUgMCAwMS00LjQ1IDMuMDAxYy0uNjUuMjgtMS4zMTguNTA1LTIuMDAyLjY3OGEuNTAyLjUwMiAwIDAwMCAuOTc1Yy42ODQuMTcyIDEuMzUuMzk3IDIuMDAyLjY3N2ExNC4xNDcgMTQuMTQ3IDAgMDE0LjQ1IDMuMDAxIDE0LjExMiAxNC4xMTIgMCAwMTMuNjc5IDYuNDUzLjUwMi41MDIgMCAwMC45NzUgMGMuMTcyLS42ODUuMzk3LTEuMzUxLjY3Ny0yLjAwM2ExNC4xNDUgMTQuMTQ1IDAgMDEzLjAwMS00LjQ1IDE0LjExMyAxNC4xMTMgMCAwMTYuNDUzLTMuNjc4LjUwMy41MDMgMCAwMDAtLjk3NSAxMy4yNDUgMTMuMjQ1IDAgMDEtMi4wMDMtLjY3OHoiIGZpbGw9IiMzMTg2RkYiPjwvcGF0aD48cGF0aCBkPSJNMjAuNjE2IDEwLjgzNWExNC4xNDcgMTQuMTQ3IDAgMDEtNC40NS0zLjAwMSAxNC4xMTEgMTQuMTExIDAgMDEtMy42NzgtNi40NTIuNTAzLjUwMyAwIDAwLS45NzUgMCAxNC4xMzQgMTQuMTM0IDAgMDEtMy42NzkgNi40NTIgMTQuMTU1IDE0LjE1NSAwIDAxLTQuNDUgMy4wMDFjLS42NS4yOC0xLjMxOC41MDUtMi4wMDIuNjc4YS41MDIuNTAyIDAgMDAwIC45NzVjLjY4NC4xNzIgMS4zNS4zOTcgMi4wMDIuNjc3YTE0LjE0NyAxNC4xNDcgMCAwMTQuNDUgMy4wMDEgMTQuMTEyIDE0LjExMiAwIDAxMy42NzkgNi40NTMuNTAyLjUwMiAwIDAwLjk3NSAwYy4xNzItLjY4NS4zOTctMS4zNTEuNjc3LTIuMDAzYTE0LjE0NSAxNC4xNDUgMCAwMTMuMDAxLTQuNDUgMTQuMTEzIDE0LjExMyAwIDAxNi40NTMtMy42NzguNTAzLjUwMyAwIDAwMC0uOTc1IDEzLjI0NSAxMy4yNDUgMCAwMS0yLjAwMy0uNjc4eiIgZmlsbD0idXJsKCNsb2JlLWljb25zLWdlbWluaS0wLV9SXzBfKSI+PC9wYXRoPjxwYXRoIGQ9Ik0yMC42MTYgMTAuODM1YTE0LjE0NyAxNC4xNDcgMCAwMS00LjQ1LTMuMDAxIDE0LjExMSAxNC4xMTEgMCAwMS0zLjY3OC02LjQ1Mi41MDMuNTAzIDAgMDAtLjk3NSAwIDE0LjEzNCAxNC4xMzQgMCAwMS0zLjY3OSA2LjQ1MiAxNC4xNTUgMTQuMTU1IDAgMDEtNC40NSAzLjAwMWMtLjY1LjI4LTEuMzE4LjUwNS0yLjAwMi42NzhhLjUwMi41MDIgMCAwMDAgLjk3NWMuNjg0LjE3MiAxLjM1LjM5NyAyLjAwMi42NzdhMTQuMTQ3IDE0LjE0NyAwIDAxNC40NSAzLjAwMSAxNC4xMTIgMTQuMTEyIDAgMDEzLjY3OSA2LjQ1My41MDIuNTAyIDAgMDAuOTc1IDBjLjE3Mi0uNjg1LjM5Ny0xLjM1MS42NzctMi4wMDNhMTQuMTQ1IDE0LjE0NSAwIDAxMy4wMDEtNC40NSAxNC4xMTMgMTQuMTEzIDAgMDE2LjQ1My0zLjY3OC41MDMuNTAzIDAgMDAwLS45NzUgMTMuMjQ1IDEzLjI0NSAwIDAxLTIuMDAzLS42Nzh6IiBmaWxsPSJ1cmwoI2xvYmUtaWNvbnMtZ2VtaW5pLTEtX1JfMF8pIj48L3BhdGg+PHBhdGggZD0iTTIwLjYxNiAxMC44MzVhMTQuMTQ3IDE0LjE0NyAwIDAxLTQuNDUtMy4wMDEgMTQuMTExIDE0LjExMSAwIDAxLTMuNjc4LTYuNDUyLjUwMy41MDMgMCAwMC0uOTc1IDAgMTQuMTM0IDE0LjEzNCAwIDAxLTMuNjc5IDYuNDUyIDE0LjE1NSAxNC4xNTUgMCAwMS00LjQ1IDMuMDAxYy0uNjUuMjgtMS4zMTguNTA1LTIuMDAyLjY3OGEuNTAyLjUwMiAwIDAwMCAuOTc1Yy42ODQuMTcyIDEuMzUuMzk3IDIuMDAyLjY3N2ExNC4xNDcgMTQuMTQ3IDAgMDE0LjQ1IDMuMDAxIDE0LjExMiAxNC4xMTIgMCAwMTMuNjc5IDYuNDUzLjUwMi41MDIgMCAwMC45NzUgMGMuMTcyLS42ODUuMzk3LTEuMzUxLjY3Ny0yLjAwM2ExNC4xNDUgMTQuMTQ1IDAgMDEzLjAwMS00LjQ1IDE0LjExMyAxNC4xMTMgMCAwMTYuNDUzLTMuNjc4LjUwMy41MDMgMCAwMDAtLjk3NSAxMy4yNDUgMTMuMjQ1IDAgMDEtMi4wMDMtLjY3OHoiIGZpbGw9InVybCgjbG9iZS1pY29ucy1nZW1pbmktMi1fUl8wXykiPjwvcGF0aD48ZGVmcz48bGluZWFyR3JhZGllbnQgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIGlkPSJsb2JlLWljb25zLWdlbWluaS0wLV9SXzBfIiB4MT0iNyIgeDI9IjExIiB5MT0iMTUuNSIgeTI9IjEyIj48c3RvcCBzdG9wLWNvbG9yPSIjMDhCOTYyIj48L3N0b3A+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDhCOTYyIiBzdG9wLW9wYWNpdHk9IjAiPjwvc3RvcD48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgaWQ9ImxvYmUtaWNvbnMtZ2VtaW5pLTEtX1JfMF8iIHgxPSI4IiB4Mj0iMTEuNSIgeTE9IjUuNSIgeTI9IjExIj48c3RvcCBzdG9wLWNvbG9yPSIjRjk0NTQzIj48L3N0b3A+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRjk0NTQzIiBzdG9wLW9wYWNpdHk9IjAiPjwvc3RvcD48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgaWQ9ImxvYmUtaWNvbnMtZ2VtaW5pLTItX1JfMF8iIHgxPSIzLjUiIHgyPSIxNy41IiB5MT0iMTMuNSIgeTI9IjEyIj48c3RvcCBzdG9wLWNvbG9yPSIjRkFCQzEyIj48L3N0b3A+PHN0b3Agb2Zmc2V0PSIuNDYiIHN0b3AtY29sb3I9IiNGQUJDMTIiIHN0b3Atb3BhY2l0eT0iMCI+PC9zdG9wPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjwvc3ZnPg==", "xai": "data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZWVlZUY0IiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGhlaWdodD0iMWVtIiBzdHlsZT0iZmxleDpub25lO2xpbmUtaGVpZ2h0OjEiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjFlbSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+R3JvazwvdGl0bGU+PHBhdGggZD0iTTkuMjcgMTUuMjlsNy45NzgtNS44OTdjLjM5MS0uMjkuOTUtLjE3NyAxLjEzNy4yNzIuOTggMi4zNjkuNTQyIDUuMjE1LTEuNDEgNy4xNjktMS45NTEgMS45NTQtNC42NjcgMi4zODItNy4xNDkgMS40MDZsLTIuNzExIDEuMjU3YzMuODg5IDIuNjYxIDguNjExIDIuMDAzIDExLjU2Mi0uOTUzIDIuMzQxLTIuMzQ0IDMuMDY2LTUuNTM5IDIuMzg4LTguNDJsLjAwNi4wMDdjLS45ODMtNC4yMzIuMjQyLTUuOTI0IDIuNzUtOS4zODMuMDYtLjA4Mi4xMi0uMTY0LjE3OS0uMjQ4bC0zLjMwMSAzLjMwNXYtLjAxTDkuMjY3IDE1LjI5Mk03LjYyMyAxNi43MjNjLTIuNzkyLTIuNjctMi4zMS02LjgwMS4wNzEtOS4xODQgMS43NjEtMS43NjMgNC42NDctMi40ODMgNy4xNjYtMS40MjVsMi43MDUtMS4yNWE3LjgwOCA3LjgwOCAwIDAwLTEuODI5LTFBOC45NzUgOC45NzUgMCAwMDUuOTg0IDUuODNjLTIuNTMzIDIuNTM2LTMuMzMgNi40MzYtMS45NjIgOS43NjQgMS4wMjIgMi40ODctLjY1MyA0LjI0Ni0yLjM0IDYuMDIyLS41OTkuNjMtMS4xOTkgMS4yNTktMS42ODIgMS45MjVsNy42Mi02LjgxNSI+PC9wYXRoPjwvc3ZnPg=="};
+  const providers = {anthropic:"Anthropic",openai:"OpenAI",google:"Google",xai:"xAI"};
+  const presets = {
+    balanced:{name:"Balanced",model:"gpt-6.1-sol",effort:"medium",description:"Lower cost — for routine, high-volume work."},
+    smart:{name:"Smart",model:"claude-opus-5-5",effort:"medium",description:"Strong on everyday tasks and most workflows."},
+    ultra:{name:"Ultra",model:"claude-opus-5-5",effort:"high",description:"Most capable — for complex, high-stakes work."}
+  };
+  let mode="custom", presetKey="smart", customChoice=null;
+  const chatPreferencesKey="viktor-router.chat-preferences";
+  let chatMode="basic", planning=false;
+  try {
+    const saved=JSON.parse(localStorage.getItem(chatPreferencesKey) || "{}");
+    if(saved?.mode==="basic" || saved?.mode==="viktor") chatMode=saved.mode;
+    planning=saved?.planning===true;
+  } catch { /* Blocked/corrupt browser storage must not block chat. */ }
+  function renderChatOptions() {
+    document.querySelectorAll("[data-chat-mode]").forEach(button=>{
+      button.setAttribute("aria-pressed",String(button.dataset.chatMode===chatMode));
+      button.disabled=busy || preparing;
+    });
+    $("planning").checked=planning; $("planning").disabled=busy || preparing;
+    $("chatModeHelp").textContent=(chatMode==="viktor" ?
+      "Viktor’s skills and workspace files. No outside changes or spending." :
+      "A direct model answer, through Viktor. Lower cost.") +
+      (planning ? " Includes a plan with the reply." : "");
+  }
+  function saveChatOptions() {
+    try { localStorage.setItem(chatPreferencesKey,JSON.stringify({mode:chatMode,planning})); }
+    catch { /* The current choice still works without browser storage. */ }
+    renderChatOptions();
+  }
+  document.querySelectorAll("[data-chat-mode]").forEach(button=>button.onclick=()=>{
+    if(busy || preparing) return;
+    chatMode=button.dataset.chatMode; saveChatOptions();
+  });
+  $("planning").onchange=()=>{ if(busy || preparing) return; planning=$("planning").checked; saveChatOptions(); };
+  renderChatOptions();
+  const SpeechInput=window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voiceHint=SpeechInput ? "Voice uses your browser’s speech service; audio may be sent to its provider." : "Speech input is unavailable here. Try Chrome on Android, or type your message.";
+  let speech=null;
+  $("voiceStatus").textContent=voiceHint;
+  function cancelSpeech() {
+    if(!speech) return;
+    const session=speech; speech=null; session.cancelled=true;
+    try { session.recognition.abort(); } catch { /* Already ended. */ }
+    $("voice").setAttribute("aria-pressed","false"); $("voice").setAttribute("aria-label","Start dictation");
+    $("voiceStatus").textContent=voiceHint;
+  }
+  $("voice").onclick=()=>{
+    if(speech) {
+      $("voiceStatus").textContent="Finishing dictation…";
+      try { speech.recognition.stop(); } catch { cancelSpeech(); updateControls(); }
+      return;
+    }
+    if(!SpeechInput || busy || preparing || !authenticated) return;
+    const session={recognition:new SpeechInput(),version:generation,chat:current,cancelled:false,committed:new Set(),failed:false};
+    const recognition=session.recognition;
+    const valid=()=>speech===session && !session.cancelled && authenticated && generation===session.version && current===session.chat;
+    recognition.lang=navigator.language || "en-US"; recognition.interimResults=true; recognition.continuous=false;
+    speech=session; updateControls();
+    $("voice").setAttribute("aria-pressed","true"); $("voice").setAttribute("aria-label","Stop dictation");
+    $("voiceStatus").textContent="Allow microphone access to dictate. Audio uses your browser’s speech service.";
+    recognition.onstart=()=>{if(valid()) $("voiceStatus").textContent="Listening… tap the microphone to stop. Audio uses your browser’s speech service.";};
+    recognition.onresult=event=>{
+      if(!valid()) return;
+      let interim="";
+      for(let i=event.resultIndex;i<event.results.length;i++) {
+        const result=event.results[i], text=result[0].transcript.trim();
+        if(result.isFinal && !session.committed.has(i)) {
+          session.committed.add(i);
+          if(text) { const draft=$("prompt").value; $("prompt").value=draft+(draft && !/\s$/.test(draft)?" ":"")+text; }
+        } else if(!result.isFinal) interim+=text+" ";
+      }
+      $("voiceStatus").textContent=interim ? "Hearing: "+interim.trim() : "Added to your draft. Tap the microphone to stop.";
+      updateControls();
+    };
+    recognition.onerror=event=>{
+      if(!valid()) return;
+      session.failed=true;
+      const help={
+        "not-allowed":"Microphone permission was denied. Allow microphone access in your browser’s site settings, then try again.",
+        "service-not-allowed":"Your browser’s speech service is unavailable or blocked. You can still type.",
+        "audio-capture":"No microphone is available. Check your device microphone, then try again.",
+        "no-speech":"No speech was heard. Tap the microphone to try again.",
+        "network":"Speech service could not connect. Check your connection, or type your message.",
+        "language-not-supported":"Your browser’s speech service does not support this device language. You can still type.",
+        "aborted":"Dictation stopped. Your draft is kept."
+      };
+      $("voiceStatus").textContent=help[event.error] || "Dictation could not finish. Your draft is kept; try again or type.";
+      speech=null; session.cancelled=true;
+      try { recognition.abort(); } catch { /* Nothing active. */ }
+      $("voice").setAttribute("aria-pressed","false"); $("voice").setAttribute("aria-label","Start dictation"); updateControls();
+    };
+    recognition.onend=()=>{
+      if(!valid()) return;
+      speech=null;
+      $("voice").setAttribute("aria-pressed","false"); $("voice").setAttribute("aria-label","Start dictation");
+      if(!session.failed) $("voiceStatus").textContent=session.committed.size?"Dictation added. Review your draft before sending.":"No speech was added. Tap the microphone to try again.";
+      updateControls();
+    };
+    try { recognition.start(); }
+    catch { speech=null; session.cancelled=true; $("voiceStatus").textContent="Could not start dictation. Check microphone access, or type your message."; $("voice").setAttribute("aria-pressed","false"); $("voice").setAttribute("aria-label","Start dictation"); updateControls(); }
+  };
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelSpeech();updateControls();}});
+  window.addEventListener("pagehide",cancelSpeech);
+  const selectedEffort = () => selected?.efforts?.[Number($("effort").value)] || "medium";
+  const error = text => { $("error").textContent = text; };
+  async function api(path, options = {}) {
+    const response = await fetch(path, options);
+    if (response.status === 401) { endSession(); throw Error("Your session ended. Sign in again on the dashboard."); }
+    let data;
+    try { data = await response.json(); } catch { throw Error("The server could not be reached. Try again when connected."); }
+    if (!response.ok) throw Error(data.error || "Request failed.");
+    return data;
+  }
+  const post = (path, body = {}) => api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  function endSession() {
+    cancelSpeech();
+    authenticated = false; generation++; activeJob = null; busy = false; preparing = false;
+    $("attachmentStatus").textContent=""; $("attachmentStatus").hidden=true;
+    $("app").hidden = true; $("locked").hidden = false;
+    messages = []; attachments = []; catalog = []; selected = null;
+    $("prompt").value = ""; $("messages").replaceChildren(); $("history").replaceChildren(); $("mobileHistory").replaceChildren();
+    $("modelSelect").replaceChildren(); $("attachments").replaceChildren();
+    document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  }
+
+  async function refreshConnection() {
+    const data = await api("/api/chat/status");
+    configured = data.configured;
+    $("noticeText").textContent = data.message;
+    $("noticeTitle").textContent = configured ? "Your Viktor workspace" : "Connect your workspace";
+    $("setupNotice").dataset.connected = String(configured);
+    $("openConnection").textContent = configured ? "Manage connection →" : "Connect Viktor →";
+    $("disconnectChat").hidden = !configured;
+    $("statusDot").classList.toggle("ready", configured);
+    $("connection").textContent = configured ? "Viktor connected" : "Not connected";
+    updateControls();
+  }
+  $("openConnection").onclick = $("manageConnection").onclick = () => { $("connectionUrl").value=""; $("connectionMessage").textContent=""; $("connectionDialog").showModal(); };
+  $("closeConnection").onclick = () => { $("connectionUrl").value=""; $("connectionDialog").close(); };
+  $("connectionDialog").addEventListener("close", () => { $("connectionUrl").value=""; });
+  $("connectionForm").onsubmit = async event => {
+    event.preventDefault();
+    let value=$("connectionUrl").value; $("connectionUrl").value=""; $("saveConnection").disabled=true;
+    try { await post("/api/chat/connection",{url:value}); value=""; if(!authenticated)return;
+      await refreshConnection(); $("connectionMessage").textContent="Saved. Your private link is never shown back."; }
+    catch(e) { $("connectionMessage").textContent=e.message; }
+    finally { value=""; $("saveConnection").disabled=false; }
+  };
+  $("disconnectChat").onclick = async () => {
+    if(!confirm("Disconnect chat? Existing Viktor runs may still finish and use credits."))return;
+    try { await api("/api/chat/connection",{method:"DELETE"}); await refreshConnection(); $("connectionMessage").textContent="Disconnected. Saved conversations are kept."; }
+    catch(e) { $("connectionMessage").textContent=e.message; }
+  };
+
+  function updateControls() {
+    renderChatOptions();
+    if(speech && (!authenticated || busy || preparing)) cancelSpeech();
+    $("voice").disabled=!SpeechInput || !authenticated || busy || preparing;
+    $("composer").dataset.busy = String(busy);
+    $("send").disabled = !configured || !selected || busy || preparing || !!speech || !authenticated || !$("prompt").value.trim();
+    $("send").hidden = busy; $("stop").hidden = !busy;
+    for (const id of ["attach","openModel","prompt","newChat","mobileNew","menuNew"]) $(id).disabled = busy || preparing;
+    $("pending").hidden = !busy; $("conversationActions").hidden = !messages.length || busy;
+  }
+  function renderAttachments() {
+    $("attachments").replaceChildren();
+    attachments.forEach((a,i) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = a.name + " ×";
+      if(a.type.startsWith("image/")) {
+        const img=document.createElement("img"); img.src="data:"+a.type+";base64,"+a.data_base64; img.alt="Attached photo preview";
+        b.prepend(img); b.classList.add("photo-attachment");
+        const info=document.createElement("small"); info.textContent="Ready · "+a.width+"×"+a.height+" · "+Math.ceil(a.size/1000)+" KB"; b.append(info);
+      }
+      b.setAttribute("aria-label","Remove " + a.name);
+      b.onclick = () => { attachments.splice(i,1); renderAttachments(); if(!attachments.length)$("attachmentStatus").hidden=true; }; $("attachments").append(b);
+    });
+  }
+  function renderMessages() {
+    $("welcome").hidden = messages.length > 0; $("messages").replaceChildren();
+    for (const m of messages) {
+      const article = document.createElement("article"); article.className = "message " + m.role;
+      const head = document.createElement("div"); head.className = "message-head";
+      head.textContent = m.role === "user" ? "YOU" : (m.mode==="viktor"?"Viktor":"Basic AI") + " · " + (catalog.find(c=>c.id===m.model)?.name || "VIKTOR") + (m.effort ? " · " + m.effort : "");
+      article.append(head);
+      if (m.plan) {
+        const details=document.createElement("details"), summary=document.createElement("summary"), pre=document.createElement("pre");
+        details.className="message-plan"; details.open=true; summary.textContent="Plan";
+        pre.textContent=m.plan; pre.tabIndex=0; pre.setAttribute("aria-label","Plan");
+        details.append(summary,pre); article.append(details);
+      }
+      if (m.reasoning) {
+        const details = document.createElement("details"), summary = document.createElement("summary"), pre = document.createElement("pre");
+        summary.textContent = "Reasoning summary"; pre.textContent = "Written by the agent after the run, not raw or live model thinking.\n\n" + m.reasoning;
+        details.append(summary,pre); article.append(details);
+      }
+      if(m.plan) { const title=document.createElement("h3"); title.className="answer-title"; title.textContent="Answer"; article.append(title); }
+      const body = document.createElement("div"); body.className = "message-body"; body.textContent = m.content; article.append(body);
+      for (const a of m.attachments || []) {
+        const label = document.createElement("p"); label.className = "small muted"; label.textContent = "Attached: " + a.name; article.append(label);
+        if (["image/png","image/jpeg","image/webp"].includes(a.type) && /^[A-Za-z0-9+/=]*$/.test(a.data_base64)) {
+          const img = document.createElement("img"); img.src = "data:" + a.type + ";base64," + a.data_base64; img.alt = a.name; article.append(img);
+        }
+      }
+      $("messages").append(article);
+    }
+    updateControls();
+  }
+  function applyThread(data, scroll = false) {
+    const changed = JSON.stringify(messages) !== JSON.stringify(data.messages);
+    messages = data.messages; activeJob = data.job;
+    busy = !!activeJob && ["sending","waiting"].includes(activeJob.status);
+    if (changed) renderMessages(); else updateControls();
+    if (activeJob?.error) error(activeJob.error);
+    if (changed && scroll) $("content").scrollTop = $("content").scrollHeight;
+  }
+  async function history() {
+    const version = generation, data = await api("/api/chat/threads");
+    if (!authenticated || version !== generation) return [];
+    for (const el of [$("history"),$("mobileHistory")]) {
+      el.replaceChildren();
+      if (!data.threads.length) { const p = document.createElement("p"); p.className = "history-empty"; p.textContent = "A fresh start. Your conversations will appear here."; el.append(p); }
+      for (const t of data.threads) {
+        const b = document.createElement("button"); b.textContent = (t.active_job ? "◌ " : "") + t.title; b.title = t.title;
+        b.setAttribute("aria-current",String(t.id === current)); b.disabled = busy;
+        b.onclick = () => openChat(t.id); el.append(b);
+      }
+    }
+    return data.threads;
+  }
+  async function openChat(id) {
+    if (busy || preparing) return;
+    cancelSpeech();
+    const version = ++generation;
+    try {
+      const data = await api("/api/chat/threads/" + id);
+      if (!authenticated || generation !== version) return;
+      current = id; window.history.replaceState(null,"","#"+id);
+      attachments = []; renderAttachments(); error(""); applyThread(data,true); closeDrawer();
+      await history();
+    } catch(e) { error(e.message); }
+  }
+  function newChat() {
+    if (busy || preparing) return;
+    cancelSpeech();
+    generation++; current = crypto.randomUUID(); messages = []; attachments = []; activeJob = null;
+    $("attachmentStatus").textContent=""; $("attachmentStatus").hidden=true;
+    window.history.replaceState(null,"",location.pathname);
+    $("prompt").value = ""; error(""); renderAttachments(); renderMessages();
+    history().catch(e=>error(e.message)); $("prompt").focus();
+  }
+  function updateEffort() {
+    const name = selectedEffort(), value = Math.max(0,levels.indexOf(name));
+    $("effortValue").textContent = name[0].toUpperCase()+name.slice(1); $("effort").setAttribute("aria-valuetext",name);
+    $("energy").dataset.level = value; $("energy").style.setProperty("--energy",String([.15,.5,.6,.75,.9][value]));
+    $("energy").style.setProperty("--speed",[9,5,4,3,2][value]+"s");
+    const recommended = !!selected?.default_effort && name === selected.default_effort;
+    $("energy").classList.toggle("recommended",recommended);
+    const count=selected?.efforts?.length || 1;
+    $("energy").style.setProperty("--progress",String(count>1?Number($("effort").value)/(count-1):0));
+  }
+  function pickModel() {
+    const previous = selected?.id; selected = catalog.find(m=>m.id===$("modelSelect").value) || null;
+    const options = selected?.efforts || [];
+    $("effort").max = Math.max(0,options.length-1);
+    if (previous !== selected?.id) $("effort").value = Math.max(0,options.indexOf(selected?.default_effort));
+    $("effortLabels").replaceChildren();
+    $("stopDots").replaceChildren();
+    for (const [index,name] of options.entries()) {
+      const span = document.createElement("span"); span.textContent=name==="xhigh"?"Extra high":name[0].toUpperCase()+name.slice(1);
+      span.classList.toggle("active",index===Number($("effort").value));
+      if(name===selected.default_effort) { const note=document.createElement("small"); note.className="recommended-label"; note.textContent="Recommended"; span.append(note); }
+      $("effortLabels").append(span);
+      const dot=document.createElement("i"); dot.classList.toggle("filled",index<=Number($("effort").value)); $("stopDots").append(dot);
+    }
+    $("selectedModelName").textContent=selected?.name || "Choose model";
+    $("selectedProviderLogo").src=providerLogos[selected?.provider] || "";
+    if(mode==="custom" && selected) customChoice={model:selected.id,effort:selectedEffort()};
+    renderModelList();
+
+    $("openModel").textContent = selected ? selected.name + " ⌄" : "Choose model ⌄";
+    $("effort").disabled = !options.length; $("energy").hidden = !options.length;
+    updateEffort(); updateControls();
+  }
+  function logo(model) {
+    const img=document.createElement("img"); img.className="provider-logo"; img.alt=""; img.src=providerLogos[model.provider]; return img;
+  }
+  function price(model) {
+    const el=document.createElement("span"); el.className="price-mark";
+    if(!model.price_tier) return el;
+    el.setAttribute("role","img"); el.setAttribute("aria-label","Relative price: "+model.price_tier+" of 4");
+    const active=document.createElement("span"), dim=document.createElement("span");
+    active.textContent="$".repeat(model.price_tier); dim.textContent="$".repeat(4-model.price_tier); dim.className="dim";
+    active.setAttribute("aria-hidden","true"); dim.setAttribute("aria-hidden","true"); el.append(active,dim); return el;
+  }
+  function renderModelList() {
+    const term=$("modelSearch").value.trim().toLowerCase(), matches=catalog.filter(m=>(m.name+" "+m.id+" "+providers[m.provider]).toLowerCase().includes(term));
+    $("modelList").replaceChildren(); $("modelEmpty").hidden=matches.length>0;
+    for(const [key,name] of Object.entries(providers)) {
+      const models=matches.filter(m=>m.provider===key); if(!models.length) continue;
+      const heading=document.createElement("h3"); heading.className="provider-heading"; heading.textContent=name; $("modelList").append(heading);
+      for(const model of models) {
+        const row=document.createElement("button"); row.type="button"; row.className="model-option"; row.dataset.model=model.id;
+        row.setAttribute("aria-pressed",String(selected?.id===model.id));
+        const label=document.createElement("span"); label.className="model-name"; label.textContent=model.name;
+        row.append(logo(model),label);
+        if(model.fast) {
+          const bolt=document.createElement("span"); bolt.className="fast-mark"; bolt.textContent="ϟ"; bolt.setAttribute("role","img"); bolt.setAttribute("aria-label","Fast"); row.append(bolt);
+        }
+        const check=document.createElement("span"); check.className="model-check"; check.textContent=selected?.id===model.id?"✓":""; check.setAttribute("aria-hidden","true");
+        row.append(price(model),check);
+        row.onclick=()=>{ $("modelSelect").value=model.id; pickModel(); closeModelList(); $("modelRow").focus(); };
+        $("modelList").append(row);
+      }
+    }
+  }
+  function filterModels() { renderModelList(); }
+  function closeModelList() {
+    $("modelOptions").hidden=true; $("modelRow").setAttribute("aria-expanded","false"); $("customEffort").hidden=false;
+  }
+  function setMode(next) {
+    mode=next; const preset=mode==="preset";
+    $("presetCard").dataset.active=String(preset); $("customCard").dataset.active=String(!preset);
+    $("presetMode").setAttribute("aria-expanded",String(preset)); $("customMode").setAttribute("aria-expanded",String(!preset));
+    $("presetContent").hidden=!preset; $("customContent").hidden=preset;
+    closeModelList();
+    const choice=preset?presets[presetKey]:customChoice;
+    if(choice) {
+      const model=catalog.find(m=>m.id===choice.model);
+      if(model?.efforts.includes(choice.effort)) {
+        $("modelSelect").value=model.id; pickModel();
+        $("effort").value=model.efforts.indexOf(choice.effort); pickModel();
+      }
+    }
+    if(preset) {
+      const choice=presets[presetKey];
+      $("presetName").textContent=choice.name; $("presetDescription").textContent=choice.description;
+      $("presetModel").replaceChildren();
+      const label=document.createElement("span"); label.textContent=selected.name+" ("+choice.effort[0].toUpperCase()+choice.effort.slice(1)+")";
+      $("presetModel").append(logo(selected),label,price(selected));
+    }
+    const index=Object.keys(presets).indexOf(presetKey);
+    $("presetRange").value=index; $("presetRange").setAttribute("aria-valuetext",presets[presetKey].name);
+    $("presetEnergy").dataset.level=index*2;
+    $("presetEnergy").style.setProperty("--progress",String(index/2));
+    $("presetEnergy").style.setProperty("--energy",String([.15,.6,.9][index]));
+    $("presetEnergy").style.setProperty("--speed",[9,4,2][index]+"s");
+    $("presetEnergy").querySelectorAll(".stop-dots i").forEach((dot,i)=>dot.classList.toggle("filled",i<=index));
+    document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.preset===presetKey)));
+  }
+  $("presetRange").oninput=()=>{presetKey=Object.keys(presets)[Number($("presetRange").value)];setMode("preset");};
+  $("presetMode").onclick=()=>setMode("preset"); $("customMode").onclick=()=>setMode("custom");
+  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{presetKey=b.dataset.preset;setMode("preset");});
+  $("openModel").onclick = () => { closeModelList(); $("modelDialog").showModal(); };
+  $("modelRow").onclick=()=>{ const open=$("modelOptions").hidden; $("modelOptions").hidden=!open; $("customEffort").hidden=open; $("modelRow").setAttribute("aria-expanded",String(open)); if(open) { $("modelSearch").value=""; renderModelList(); $("modelSearch").focus(); } };
+  $("modelSearch").onkeydown=e=>{if(e.key==="Escape") { e.preventDefault(); e.stopPropagation(); closeModelList(); $("modelRow").focus(); }};
+  $("closeModel").onclick = $("doneModel").onclick = () => { $("modelDialog").close(); $("openModel").focus(); };
+  $("modelSearch").oninput = filterModels; $("modelSelect").onchange = pickModel; $("effort").oninput = pickModel;
+  let drawerTimer;
+  function closeDrawer(after) {
+    const drawer=$("historyDialog");
+    if(!drawer.open){after?.();return;}
+    if(drawer.classList.contains("closing"))return;
+    const finish=()=>{clearTimeout(drawerTimer);drawer.classList.remove("closing");drawer.close();after?.();};
+    if(matchMedia("(prefers-reduced-motion:reduce)").matches){finish();return;}
+    drawer.classList.add("closing");drawerTimer=setTimeout(finish,260);
+  }
+  $("openHistory").onclick = () => { cancelSpeech(); $("historyDialog").classList.remove("closing"); $("historyDialog").showModal(); $("openHistory").setAttribute("aria-expanded","true"); };
+  $("closeHistory").onclick = () => closeDrawer();
+  $("historyDialog").addEventListener("cancel",e=>{e.preventDefault();closeDrawer();});
+  $("historyDialog").addEventListener("keydown",e=>{
+    if(e.key!=="Tab")return;
+    const items=[...$("historyDialog").querySelectorAll('button:not(:disabled),a[href],[tabindex="0"]')].filter(el=>el.getClientRects().length);
+    if(!items.length)return;
+    const index=items.indexOf(document.activeElement);
+    e.preventDefault();items[(index+(e.shiftKey?-1:1)+items.length)%items.length].focus();
+  });
+  $("historyDialog").addEventListener("close",()=>{clearTimeout(drawerTimer);$("historyDialog").classList.remove("closing");$("openHistory").setAttribute("aria-expanded","false");});
+  $("historyDialog").addEventListener("click",e=>{if(e.target!==$("historyDialog"))return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDrawer();});
+  $("menuNew").onclick=()=>{if(!busy&&!preparing)closeDrawer(newChat);};
+  $("menuConnection").onclick=()=>closeDrawer(()=>$("manageConnection").click());
+  $("menuLock").onclick=()=>$("lock").click();
+  $("newChat").onclick = $("mobileNew").onclick = newChat; $("prompt").oninput = updateControls;
+  $("prompt").onkeydown = e => { if(e.key==="Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); if (!$("send").disabled) $("composer").requestSubmit(); } };
+  document.querySelectorAll("[data-prompt]").forEach(b=>b.onclick=()=>{ $("prompt").value=b.dataset.prompt; updateControls(); $("prompt").focus(); });
+  $("attach").onclick = ()=>$("filePicker").click();
+  // ---- Photo preparation: local only; originals never leave the device ----
+  const isPhoto = file => ["image/png","image/jpeg","image/webp","image/avif","image/heic","image/heif"].includes(file.type) ||
+    (!file.type && /\.(jpe?g|png|webp|avif|heic|heif)$/i.test(file.name));
+  const fileData = blob => new Promise((resolve,reject)=>{
+    const reader=new FileReader(); reader.onload=()=>resolve(String(reader.result).split(",")[1]);
+    reader.onerror=()=>reject(Error("Could not read this file. Try choosing it again.")); reader.readAsDataURL(blob);
+  });
+  async function preparePhoto(file, budget) {
+    if(file.size>40000000) throw Error("This photo is too large to open safely on this device. Choose a smaller copy.");
+    if(budget<3000) throw Error("There is no room for another photo in this message. Remove a file and try again.");
+    let bitmap;
+    try { bitmap=await createImageBitmap(file,{imageOrientation:"from-image"}); }
+    catch { throw Error("This browser cannot open that photo. Choose a JPEG or PNG version from Photos."); }
+    try {
+      if(!bitmap.width || !bitmap.height || bitmap.width*bitmap.height>60000000)
+        throw Error("This photo is too large to open safely on this device. Choose a smaller copy.");
+      const canvas=document.createElement("canvas"),context=canvas.getContext("2d");
+      if(!context) throw Error("Photo preparation is unavailable in this browser. Try choosing a JPEG from Photos.");
+      let edge=Math.min(1280,Math.max(bitmap.width,bitmap.height));
+      while(edge>=160) {
+        const scale=edge/Math.max(bitmap.width,bitmap.height);
+        canvas.width=Math.max(1,Math.round(bitmap.width*scale)); canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+        context.fillStyle="#fff"; context.fillRect(0,0,canvas.width,canvas.height);
+        context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+        for(const quality of [.86,.72,.58,.44]) {
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",quality));
+          if(!blob) throw Error("Could not prepare this photo. Try choosing it again.");
+          if(blob.size<=budget) return {name:file.name.replace(/\.[^.]+$/,"").slice(0,110)+".jpg",
+            type:"image/jpeg",data_base64:await fileData(blob),size:blob.size,width:canvas.width,height:canvas.height};
+        }
+        edge=Math.floor(edge*.78);
+      }
+      throw Error("This photo still cannot fit after shrinking. Remove another attachment, or choose a less detailed photo.");
+    } finally { bitmap.close(); }
+  }
+  // ---- end Photo preparation -------------------------------------------
+  $("filePicker").onchange = async () => {
+    if(preparing || busy) return;
+    const version=generation, id=current, files=[...$("filePicker").files]; error("");
+    preparing=true; updateControls();
+    try {
+      for (let index=0;index<files.length;index++) {
+        const file=files[index];
+        if(attachments.length>=3) throw Error("Attach up to three files in one message.");
+        const image=isPhoto(file), text=file.type.startsWith("text/") || /\.(txt|md|csv|json|js|py|html|css)$/i.test(file.name);
+        if(!image && !text) throw Error("Choose a photo or a plain text/code file. PDFs and animated images are not supported yet.");
+        const remaining=100000-attachments.reduce((n,a)=>n+a.size,0);
+        let attachment;
+        if(image) {
+          $("attachmentStatus").hidden=false; $("attachmentStatus").textContent="Preparing your photo on this device…";
+          const rest=files.slice(index), count=rest.filter(isPhoto).length;
+          const reserved=rest.filter(f=>!isPhoto(f)).reduce((n,f)=>n+f.size,0);
+          attachment=await preparePhoto(file,Math.min(80000,Math.floor(Math.max(0,remaining-reserved)/count)));
+        } else {
+          if(file.size>remaining) throw Error("These files do not fit in one message. Keep text files under 100 KB total, or remove a file.");
+          attachment={name:file.name.slice(0,120),type:"text/plain",data_base64:await fileData(file),size:file.size};
+        }
+        if(version!==generation || id!==current || !authenticated) return;
+        attachments.push(attachment); renderAttachments();
+        $("attachmentStatus").hidden=false;
+        $("attachmentStatus").textContent=attachments.some(a=>a.type.startsWith("image/")) ?
+          "Photo ready. A smaller JPEG copy will be sent; your original stays on this device." : "File ready.";
+      }
+     } catch(e) { if(authenticated && version===generation) {
+      error(e.message || "Could not read that file.");
+      $("attachmentStatus").hidden=!attachments.length; $("attachmentStatus").textContent="Your attached files are ready.";
+    } }
+    finally { $("filePicker").value=""; preparing=false; updateControls(); }
+  };
+  $("composer").onsubmit = async e => {
+    e.preventDefault(); if($("send").disabled) return;
+    const version=generation; busy=true; error(""); updateControls();
+    try {
+      const data=await post("/api/chat/send",{id:current,text:$("prompt").value.trim(),model:selected.id,effort:selectedEffort(),mode:chatMode,planning,
+        attachments:attachments.map(({name,type,data_base64})=>({name,type,data_base64}))});
+      if(!authenticated || version!==generation) return;
+      $("prompt").value=""; attachments=[]; renderAttachments(); applyThread(data.thread,true);
+      window.history.replaceState(null,"","#"+current); await history();
+    } catch(e) {
+      if(authenticated && version===generation) {
+        busy=false; updateControls(); error(e.message);
+        // A lost HTTP response is not proof the webhook did not start.
+        try { const data=await api("/api/chat/threads/"+current); if(authenticated && version===generation && data.job && ["sending","waiting"].includes(data.job.status)) { applyThread(data,true); error("Submission was not confirmed, but a saved run is in progress. Waiting without resending."); } } catch { /* No persisted run: keep the draft. */ }
+      }
+    }
+  };
+  $("stop").onclick = async () => {
+    if(!activeJob || !confirm("Stop waiting? This cannot stop the Viktor run or refund credits. Its late answer will be ignored.")) return;
+    try { await post("/api/chat/jobs/"+activeJob.id+"/cancel"); await pollJob(); } catch(e) { error(e.message); }
+  };
+  $("deleteChat").onclick = async () => {
+    if(busy || !confirm("Delete this chat permanently?")) return;
+    try { await api("/api/chat/threads/"+current,{method:"DELETE"}); newChat(); } catch(e) { error(e.message); }
+  };
+  $("lock").onclick = async () => { cancelSpeech(); updateControls(); try { await post("/auth/logout"); endSession(); } catch(e) { error(e.message); } };
+  async function pollJob() {
+    if(!activeJob) return;
+    const version=generation, id=activeJob.id, data=await api("/api/chat/jobs/"+id);
+    if(!authenticated || version!==generation || activeJob?.id!==id) return;
+    if(data.thread) applyThread(data.thread,true);
+    if(!busy) { await history(); $("prompt").focus(); }
+  }
+  async function heartbeat() {
+    if(checking || !authenticated || document.hidden) return; checking=true;
+    try { const state=await api("/auth/status"); if(!state.authenticated) { endSession(); return; } if(busy) await pollJob(); }
+    catch(e) { if(authenticated) error("Connection interrupted. Your saved Viktor run is not resent; checking resumes when connected."); }
+    finally { checking=false; }
+  }
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) heartbeat(); });
+  window.addEventListener("online",heartbeat);
+  setInterval(heartbeat,3000);
+  async function init() {
+    try {
+      const state=await api("/auth/status"); if(!state.authenticated) { endSession(); return; }
+      authenticated=true; $("app").hidden=false;
+      const version=generation, status=await api("/api/chat/status");
+      if(!authenticated || version!==generation) return;
+      configured=status.configured; $("noticeTitle").textContent=configured?"Your Viktor workspace":"One connection away";
+      $("noticeText").textContent=status.message; $("statusDot").classList.toggle("ready",configured);
+      $("connection").textContent=configured?"Viktor webhook":"Not connected";
+      const data=await api("/api/chat/models"); if(!authenticated || version!==generation) return;
+      catalog=data.models;
+      $("modelSelect").replaceChildren();
+      catalog.forEach(m=>{const o=document.createElement("option");o.value=m.id;o.textContent=m.name;$("modelSelect").append(o);});
+      $("modelSelect").value="claude-fable-5-2"; pickModel(); setMode("custom"); await refreshConnection();
+      const threads=await history(), requested=location.hash.slice(1);
+      if(/^[a-f0-9-]{36}$/.test(requested)) await openChat(requested);
+      else { const pending=threads.find(t=>t.active_job); if(pending) await openChat(pending.id); }
+      updateControls();
+    } catch(e) {
+      if(authenticated) { error(e.message); $("noticeTitle").textContent="Connection needs attention"; $("noticeText").textContent="Reload to try again. The dashboard is unaffected. No message has been automatically resent."; }
+      else $("locked").hidden=false;
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>

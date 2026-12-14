@@ -1,87 +1,148 @@
 # Viktor Router
 
-A private credits dashboard with a large liquid orb and a smaller gradient number bubble. Chat is paused, not deleted. The dashboard and login need only the existing D1 binding `DB`: no Cloudflare Secrets.
+A private credits dashboard and a separate **Chat** tab backed by one webhook in your own Viktor workspace. Plain Cloudflare Worker + D1; no framework or install step. Main auto-deploys: review the pull request and its checks before merging.
 
-## First visit and one-device login
+## First visit: claim your workspace
 
-The page clearly says **No PIN is set yet** until the first visitor chooses and confirms a six-digit PIN. After setup it says **A PIN is already set**. Claim the lock yourself before sharing the URL: there is no way to identify the owner before that first setup. Existing setup cannot be overwritten from the page.
+Create and confirm your own **password of at least 8 characters**; letters, numbers, symbols and longer passphrases work. Use a unique randomly generated password and save it in your password manager. No default password is supplied or committed. **The first visitor can claim an unconfigured public address. Complete setup yourself immediately, before sharing it.** There is no public reset or email recovery. An explicitly approved operator recovery wipe must clear both `router_auth` and `router_sessions`; successful setup also atomically discards any orphaned remembered-device hashes.
 
-The PIN is never hardcoded or saved in localStorage. D1 `router_auth` holds a unique random salt and a PBKDF2-SHA-256 hash (10,000 iterations, to stay inside the Workers Free CPU limit per request), not the PIN. A random session token is kept in an HttpOnly, SameSite=Strict cookie, Secure on HTTPS, for up to 30 days. Only its SHA-256 hash is stored in D1. Old plaintext localStorage PINs are removed by the page.
+Passwords are NFC/whitespace-normalized, salted and hashed with PBKDF2-SHA-256 (10,000 iterations); plaintext is never stored, returned or logged. D1's existing `router_auth.pin_hash` column is retained for migration but holds the password hash for credential version 1. The existing 10,000-round cost is retained for Workers Free CPU headroom (100,000 rounds previously exceeded its 10 ms request budget). The shorter character-based rule makes a unique random, manager-generated password especially important; do not use a predictable sentence. This unchanged work factor is low by modern password-hashing standards. Actual deployed CPU still needs verification. Raising the cost requires a versioned migration and checking the hosting plan.
 
-There is one active session hash. Each successful login replaces it and immediately revokes the old token on every protected request. A signed-in, visible page checks every three seconds and shows the lock again when revoked (lock screens do not poll); suspended/offline/background pages detect it on their next successful check or on return. Tabs on the same browser share the same cookie and do not count as separate devices. Lock logs out the current session. An old device cannot log out a newer one.
+A random HttpOnly, SameSite=Lax cookie (Secure on HTTPS) remembers each browser for up to **400 days**, subject to browser cookie eviction. Up to **five devices/browsers** stay signed in together; a sixth signs out the oldest. Tabs share their browser's cookie. The latest session hash remains in `router_auth`; up to four earlier hashes live in `router_sessions`. Existing active cookies remain valid on upgrade. Authenticated status checks update old Strict cookies to Lax without extending their server-side expiry. Lax lets a normal top-level link into the site carry its cookie; every write still requires same-origin JSON. No password or bearer token is kept in JavaScript storage.
 
-Five failed PIN attempts trigger a shared one-minute lockout, including parallel guesses; a wrong attempt never signs out the active device. A six-digit PIN is still low-entropy, and a global lockout can temporarily block the owner too. Use HTTPS. If somebody else claims the first setup, only the owner/operator should reset the singleton `router_auth` row directly in D1 after confirming permission; there is no public reset route.
+Reloading does not ask again. **Lock** signs out only this browser; **Settings → Sign out everywhere** revokes all five. Clearing cookies, expiry, password changes, exceeding the five-browser limit, or opening in a different browser surface can require sign-in. Android in-app browsers may have a different cookie jar from Chrome: use the same Chrome browser for a remembered session. This code cannot share cookies between apps. Visible pages notice revocation on their next three-second check; signed-out screens do not poll.
 
-## Parked chat: one switch
+Existing PIN installations are **not reset or anonymously claimable**. An authenticated legacy owner chooses a password to upgrade, or enters the old code once to prove ownership first. The old code stops working after migration. The change-PIN action remains retired. Five failed credential checks share a one-minute lockout, including concurrent guesses and password-change proof; wrong guesses do not evict a signed-in owner.
 
-`const CHAT_ENABLED = false` in `worker.js` is the single production switch. It controls both the rendered UI and the `/run`, `/callback`, `/job/*` and `/memory/clear` routes, which return 503 while paused. No jobs are sent to any webhook. The add-on performs only an explicit HEAD check when saving a link. All orchestrator code, UI and tests remain.
+**Settings → Account & Security → Change password** requires the current password and a confirmed new one. It rotates this browser's cookie, keeps it signed in, and revokes all other browsers atomically. New/current password fields support password-manager generation, save and update; there is no public password reset or email recovery. An in-flight login or revoked password-change request cannot revive a superseded credential.
 
-To restore chat later, set the switch to `true` and supply `VIKTOR_WEBHOOK_URL` and `CALLBACK_SECRET` as Cloudflare **Secrets**. The webhook URL contains a token and must never be put in this public repository. No `ACCESS_PIN` Secret is used, even when chat returns: browser APIs use the D1-backed device session.
+Settings is reachable from the dashboard button or **`/#settings`**, including after sign-in. Account and connection controls work immediately. Advanced routing switches save preferences only for the parked pipeline and **do not control Chat**. The phone drawer has a bounded scroll region, stable close/save controls and password-manager-sized inputs.
 
-### Preserved modes
+The setup, sign-in and PIN-upgrade form uses a fixed `owner` account identity, named password fields, `new-password` / `current-password` autocomplete and a successful same-origin navigation for password-manager save/fill detection. No Google integration, credential storage in JavaScript, or extra username to remember. Existing long passwords keep the same normalization and hash. Google’s save/suggest prompts depend on Chrome settings and the Android environment; a signed-in-device check is still required.
 
-- **Auto** (default): trimmed prompts under 120 characters use Fast; 120 or more use Deep. Short multi-part prompts still use Fast: this deliberately follows the explicit length rule, without another classifier job.
-- **Fast**: one `:FAST` job receives the prompt and session context.
-- **Deep**: `:PLAN` returns strict `{"task_a":"...","task_b":"..."}` JSON (a code fence or sentence around the object is tolerated); independent `:A` and `:B` jobs launch in parallel with `Promise.all`; `:REVIEW` merges, verifies and polishes the drafts. Four webhook jobs across three stages.
+## Connect Chat inside the site
 
-`POST /run` returns 202 immediately; the page polls D1-backed progress. Malformed PLAN JSON, `ERROR:` stage results and webhook delivery failures terminate the pipeline with a clear error and no retry. Duplicate callbacks are acknowledged without overwriting results or dispatching another stage. D1 conditional updates claim each transition once, including concurrent A/B callbacks.
+1. Sign in and open **Chat ↗**, then **Connect Viktor**, or use **Settings → Your Viktor connection**.
+2. Paste the full tokenized link from the webhook setup page in **your own Viktor workspace**: `https://api.viktor.com/api/triggers/in/webhook/<slug>?token=<token>`.
+3. Save. The input clears immediately. The singleton connection is stored server-side in D1 `router_chat_connection`, never shown back in full. No Cloudflare Secret is needed for the new Chat tab. Replace it by pasting a new link, or disconnect it.
 
-## Shared memory and credits
+The browser necessarily handles the link while you paste/submit it; HTTPS and the signed-in session protect that transfer. It is **not** recoverable through the UI or browser API afterward. It remains readable to the Cloudflare/D1 operator and backups; this is not application-level encryption at rest. Never commit the link, put it in an issue, or send it to chat. Saving validates its exact HTTPS Viktor inbound-webhook host/path/token shape but deliberately makes **no network call or paid run**. A saved connection is not a successful live delivery test.
 
-The browser creates a session UUID in localStorage. Each completed pipeline appends a deterministic, concise topic/outcome excerpt (no additional AI call), retaining the last 2,000 characters. Completion and memory append share a D1 transaction. Failed outcomes are remembered too. Clear Session Memory deletes that session's scratchpad and rotates the browser session so a late old callback cannot refill the new topic.
+Only one chat webhook slot exists: no workspace pooling, provider fallback, OpenRouter keys or model-provider requests. Add-on and standby-backup URLs still block `viktor.com` and all its subdomains; the dedicated chat connection is a separate slot that intentionally accepts Viktor's inbound URL.
 
-Credits are `max(0, sum(saved_webhook_amounts) - completed_jobs * 85)` from D1. Each saved webhook has its own owner-entered, non-negative whole-number amount (up to JavaScript’s safe-integer limit per entry). Missing amounts default to 0; there is no fixed allocation or base credit amount. These are this app’s local credits, not credits granted by any outside service. Each callback-completed webhook job counts, including an `ERROR:` reply; a fully completed Deep pipeline uses 340 credits. Refused webhook sends do not count. Existing completed jobs remain included.
+Without a connection, Chat explains what is missing and disables sending. The dashboard, credits and Settings continue working. All browser chat routes require the same active session and same-origin protection as Settings.
 
-The Worker auto-creates `jobs`, `pipelines` and `session_memory` using `CREATE TABLE IF NOT EXISTS`. Legacy `workers` and `api_keys` remain untouched and unused.
+## Chat behavior and truthful limits
 
-## Credits add-on
+- Past chats are on the left on desktop and in the left slide-in menu on phones, alongside New chat, Dashboard, Chat, Settings, Viktor connection and Lock. Settings links to `/#settings` on the dashboard; the ⚙ on Chat manages only the Viktor connection and also links to all settings. The URL fragment remembers the opened chat across reload; messages, passwords, links and attachments are not saved in localStorage.
+- `chat-models.json` mirrors the actual Viktor webhook-handler configuration: **14 models / 67 exact model-effort pairs**. This is a checked-in handler catalog, not a live provider catalog. Update the handlers and this file together. Unsupported pairs are rejected rather than silently substituted.
+- The picker follows the supplied Viktor screenshots: neutral rounded composer, white circular send button, custom-model sheet layout with a dashboard-glass thinking rail with a smooth left-origin fill, swirling internal flow and travelling highlights (no orb handle). Four-stop models have no Max. Only documented recommendations are marked; the recommended setting gets a subtle halo. Other levels grow in animation intensity; reduced motion disables animations. Balanced / Smart / Ultra presets select exact supported model/effort pairs. The grouped, searchable model list uses bundled provider logos, relative price marks and fast flags from the references (not live pricing/speed guarantees). Search never changes the chosen model until a row is selected. Unsupported “Not recommended” models are omitted rather than offered as broken choices. The microphone now supports browser speech-to-text (Chrome on Android): tap to dictate, tap again to stop, review the words in your draft, then send. No audio goes to Viktor or the chat webhook. The browser may send audio to its speech-service provider; a visible note explains this before recording. HTTPS, microphone permission, a supported device language and a reachable browser speech service are required. Unsupported browsers retain typing and show a clear explanation. Recognition is single-utterance, not a background/continuous recorder; silence may end it automatically.
+- The native phone picker supplies Photos/Google Photos/Files where the device offers them. There is no Google Photos API. Normal multi-MB phone photos are prepared **on the device**: a smaller JPEG copy (at most 1,280 pixels on the longest edge, quality/dimensions reduced further as needed) is attached automatically with a preview. The original is unchanged and never uploaded. JPEG/PNG/WebP/AVIF and browser-decodable HEIC/HEIF are accepted; unsupported decoding gets a plain JPEG/PNG suggestion. Up to **three photos or plain-text/code files, 100 KB total after preparation** are sent conservatively while the real webhook body limit is unverified. A single photo targets at most 80 KB, reserving space for text/other files; simultaneous photos share the remaining allowance. This keeps base64 overhead around 134 KB plus JSON, under the existing 250 KB browser-request guard. Very large originals (>40 MB or >60 megapixels) are refused for device-memory safety. PDFs are not supported. The browser message JSON transport guard is 250 KB. These are attachment/request-safety bounds, not generation or usage allowances.
+- Every send saves a user message and job, returns **202**, and dispatches one webhook through `waitUntil`. The full conversation is replayed oldest first, with attachments on the newest message only. Prior plans and reasoning summaries are not replayed. A reload resumes polling without resending. One in-flight message per conversation preserves ordering; distinct chats are unrestricted.
+- Runs use **Viktor credits and Viktor's limits**. There are **no site rate/day/spending caps, output-token budgets, answer-length caps or conversation-message-count limits**. The site does not truncate answers. Answer content is chunked in D1 to avoid a single-value size ceiling. Recent 50 chats is a navigation window, not a creation cap; older data is retained until deleted.
+- This is asynchronous, **not token streaming**. Runs can take minutes, especially with high effort. The answer and optional **Reasoning summary** arrive together when the agent finishes. The summary is a short agent-written account, not raw or live model thinking. Answers are rendered safely as text; Markdown syntax is preserved but not interpreted.
+- No automatic resends/retries: uncertain webhook delivery remains waiting because another send could charge twice. Explicit non-2xx refusal becomes an error. The **15-second deadline is only webhook delivery**, not generation. Stop waiting cannot cancel/refund Viktor; it ignores late replies. Deleting a chat also ignores late replies.
+- Each message gets a random, one-message callback capability; only its SHA-256 hash is stored. Duplicate/concurrent callbacks acknowledge without rewriting. The token expires after **24 hours for security**, not as a model output budget. Completed-job metadata is pruned after its retention window on API access.
+- D1 chat tables retain titles, messages, plans, attachment data and summaries until deletion; operator backups may retain deleted data. Viktor retains webhook event payloads for **at least 14 days**. Deleting here cannot delete those Viktor files.
+- Choose **Basic AI** for a direct model answer through Viktor (the default, lower-cost option), or **Viktor** for the workspace's skills, files and allowed read access. Viktor mode does not send, spend or change things outside the workspace; that permission boundary is enforced by the workspace handler, not a browser tool runner. All models still come through the same Viktor webhook.
+- **Plan first** is available in **both** modes, independently of Balanced / Smart / Ultra (which remain model/effort shortcuts only). Planning starts off. The browser remembers the last mode and planning choices; only these preferences, never messages or attachments, go in localStorage. If storage is blocked, the current choices still work.
+- A returned **Plan** appears expanded above the answer and survives reload/history. It arrives with the completed reply, not as a live progress feed. Plans and reasoning are displayed as safe plain text, preserving Markdown syntax without interpreting HTML, and are not replayed as instructions in later messages. Plans are chunked in D1 like answers, without a new app length limit.
+- Saved advanced routing/memory/retry/timeout settings do **not** affect Chat.
 
-After PIN sign-in, add or remove any number of your own app’s HTTPS webhooks below the orb. Saving a webhook only stores and counts it; saved links are never used to send jobs, even if parked chat is restored. This does not pool Viktor workspaces or change another service’s credits.
+**No app caps does not mean an unlimited platform.** Workers Free CPU/request quotas, webhook payload limits, D1 storage/query/batch limits, browser memory and Viktor credits/model availability still apply. Very large threads or answers can hit those platform limits; high-volume/large-output load testing has not been done. A password holder can spend your Viktor credits without an added site spending cap.
 
-The server parses URLs and refuses credentials in URLs, non-HTTPS links, IP literals and local hostnames. Fragments are discarded; canonical duplicate URLs are refused. The database enforces URL uniqueness atomically even during concurrent adds. There is no application-level webhook cap.
+## Webhook and callback contract
 
-The one validation request is **HEAD**, manual redirects, with an abort/deadline at 900 ms. Any timely HTTP response below 500 (including 401/404/405) is a reachability answer; 5xx, network failures and timeouts are refused in plain words. No GET, OPTIONS, POST, retry or redirect follow is sent. This checks reachability, not webhook ownership or ability to accept a future job. It assumes targets honor HTTP’s safe HEAD semantics: no client can guarantee a third-party server will not charge or perform side effects on HEAD. The network check is bounded; database/network scheduling may add time to the overall save request.
+The single webhook receives:
 
-`addon_webhooks` auto-creates in existing D1, with ID, canonical full URL, measured latency in milliseconds and creation time. Full links never appear in API responses, application logs or page storage. A list shows only `host/…` (even the first path segment may be a token), measured latency and a Remove button. Links that the owner keeps private show as `Private link` instead of a host, in the saved list and in paste results. The multiline input accepts links separated by newlines, whitespace or commas and clears as soon as submitted. A link may be followed by its amount, for example `https://hooks.example.com/… 2,500`; an omitted amount is 0. Each saved link has an editable credit amount and Save button. Amounts are entered manually, never fetched from webhook targets. Existing tables are migrated with `ALTER TABLE ADD COLUMN credits INTEGER NOT NULL DEFAULT 0` only if the column is missing; old rows keep their links but start at 0 credits. Each link gets its own added/refused result with a masked host and reason. A refusal that comes back within 400 ms, before any network answer, is retried once with the same link written in upper case and once with a trailing dot on the host; a real network answer is never retried. Checks run sequentially, one link and at most one HEAD subrequest per authenticated API request, staying below Workers Free’s 50-subrequest limit. No job is sent. HTTPS protects the browser-to-Worker request. Credits, total, meter and orb bubble animate together for 600 ms on each accepted add/removal; reduced-motion uses immediate updates. The existing 30-second visible-page poll refreshes both totals and saved links to pick up changes in another tab/session; no timer was added. A second-device sign-in during validation prevents the old session from saving.
+```json
+{
+  "kind": "chat.message",
+  "job_id": "<message UUID>",
+  "model": "<exact catalog id>",
+  "effort": "high",
+  "mode": "basic",
+  "planning": false,
+  "messages": [{"role": "user", "content": "Hello"}],
+  "attachments": [{"name": "notes.txt", "type": "text/plain", "data_base64": "..."}],
+  "callback_url": "https://viktor-router.<account>.workers.dev/api/chat/callback/<UUID>?token=<one-message capability>"
+}
+```
+
+`mode` is `basic` or `viktor` (omitted means `basic`); `planning` is a boolean (omitted means `false`). Unknown modes and non-boolean planning values are rejected. Both choices apply per message, independently of model/effort. `attachments` is optional and newest-only. The tokenized **inbound webhook URL itself is never included in the event**, nor is any reusable callback secret. Handlers POST once, with safe duplicate retries, to the supplied callback:
+
+```json
+{"job_id":"<UUID>","status":"done","answer":"<Markdown text>","reasoning":"<short written summary>"}
+```
+
+The callback may also include an optional `"plan": "<Markdown string>"`; the handler returns it when planning was requested. It is validated, stored separately from the answer, and returned in history. Older callbacks without `plan` continue to work. `status` may be `error`. The new callback route is cookie-free, capability-authenticated and message-scoped. Callback origin must match `https://([a-z0-9]+-)?viktor-router.<account>.workers.dev`; optional version prefixes work for previews. Custom domains need coordinated handler/Worker changes before Chat works there. The localhost exception exists only under the explicit test-server fixture flag.
+
+## Settings
+
+**Your Viktor connection** and **Account & Security** apply immediately. Circle **(i)** buttons reveal plain-language explanations by tap or keyboard. Advanced routing is collapsed and clearly marked **saved only / not active**:
+
+- Execution: Auto/Fast/Deep, prompt-length threshold, merge strategy, timeout.
+- Memory: tier, pinned Core Goal and auto-summarize. Existing field-validation sizes remain, but no active Chat context is cut by them.
+- Reliability: stage retry and up to five own-app standby backup endpoints. Their HEAD checks measure reachability only; neither Chat nor the paused pipeline sends work to these slots.
+
+Save settings persists preferences in `router_settings`; it does not activate features. Disconnect/revoke controls are separate immediate actions.
+
+## Dashboard and paused legacy pipeline
+
+The dashboard and its liquid orb are preserved. Credits are local bookkeeping: `max(0, sum(saved add-on amounts) - completed legacy jobs × 85)`, not a live view of Viktor credits. Add-on links accept manual non-negative whole-number amounts. Only masked `host/…` labels are returned; a link whose host the owner keeps private shows as `Private link` in the saved list and in paste results. A refusal that comes back within 400 ms, before any network answer, is retried once with the same link written in upper case and once with a trailing dot on the host; a real network answer is never retried. Add/remove/update has no app-level link-count cap.
+
+The add-on and backup checker still do one manual-redirect **HEAD** with a 900 ms deadline; no POST, GET, job, retry or redirect-follow. Timely statuses below 500 are reachability answers, not proof of ownership. URL credentials and IP/local hostnames are refused, and a redirect response is never followed. Network/D1 scheduling can add elapsed time. Saved add-on/backup links are never used for Chat.
+
+`CHAT_ENABLED=false` continues to park only the **legacy** `/run`, `/callback`, `/job/*`, `/memory/clear` pipeline. Its production logic, old mode orchestration, context and credit accounting remain untouched. That old implementation still refers to `env.VIKTOR_WEBHOOK_URL` and `env.CALLBACK_SECRET`; the new Chat tab neither reads them nor needs them. Re-enabling the old pipeline is a separate change. Its old prompt/result bounds do not apply to the new chat.
 
 ## Routes
 
-| Route | Auth | What it does |
-| --- | --- | --- |
-| `GET /` | none (holds no secrets) | Dashboard shell and PIN setup/login. |
-| `GET /auth/status` | none | Whether a PIN is set and whether this cookie is active; no hashes/tokens returned. |
-| `POST /auth/setup` | first claim only | `{pin, confirm_pin}` sets the lock once and signs in. |
-| `POST /auth/login` | PIN + attempt limit | `{pin}` replaces the active device session. |
-| `POST /auth/logout` | current cookie | Clears this session without affecting a newer one. |
-| `GET /credits` | session cookie | D1 credit totals. |
-| `GET /webhooks` | session cookie | Masked labels, IDs, latency, creation time and each link’s credit amount (no cap). Never full URLs. |
-| `POST /webhooks` | session cookie + same-origin | `{url, credits?}` checks and stores one own-app webhook; returns masked metadata. |
-| `PATCH /webhooks/:id` | session cookie + same-origin | `{credits}` edits one link’s amount; no target request. |
-| `DELETE /webhooks/:id` | session cookie + same-origin | Removes one saved webhook and its local credit add-on. |
-| `POST /run` | paused | Retained `{prompt, session_id, mode?}` pipeline route. |
-| `GET /job/:pipeline_id` | paused | Retained pipeline status route. |
-| `POST /memory/clear` | paused | Retained scratchpad clearing route. |
-| `POST /callback?secret=` | paused | Retained authenticated Viktor callback route. |
+| Route | Protection / behavior |
+| --- | --- |
+| `GET /`, `/chat` | Public shells only, no secrets; actual data requires the session. |
+| `GET /auth/status` | Configured/authenticated/legacy-upgrade state; no hashes or tokens. |
+| `POST /auth/setup` | First claim only; `{password,confirm_password}`. |
+| `POST /auth/login` | `{password}`; legacy owner only may use `{legacy_pin}` to upgrade. |
+| `POST /auth/migrate` | Current legacy session + same-origin JSON; password replacement and session rotation. |
+| `POST /auth/logout` | Invalidates only the current session, not a newer device. |
+| `/credits`, `/webhooks`, `/settings` | Existing protected dashboard APIs; retired `change_pin` refuses with 410. |
+| `GET /api/chat/status`, `/models` | Protected connection status and configured exact catalog. |
+| `GET/POST/DELETE /api/chat/connection` | Protected singleton write-only connection. No full URL in responses. |
+| `GET /api/chat/threads`, `GET/DELETE /api/chat/threads/:id` | Protected history and deletion. |
+| `POST /api/chat/send` | Protected persisted asynchronous send. |
+| `GET /api/chat/jobs/:id`, `POST /api/chat/jobs/:id/cancel` | Protected polling / stop waiting. |
+| `POST /api/chat/callback/:id?token=...` | One-message capability; no session/origin required. |
+| Legacy `/run`, `/callback`, `/job/*`, `/memory/clear` | Paused / 503 unchanged. |
 
-Session IDs accept 1–100 letters, numbers, underscores and hyphens. Prompts are capped at 8,000 characters; callback results at 100,000. Stage job IDs are `${pipeline_id}:FAST`, `:PLAN`, `:A`, `:B`, `:REVIEW`. Webhook payloads stay `{job_id, prompt, callback_url}`.
+## Development and verification
 
-## Deployment
-
-Keep the existing D1 binding `DB`. Auth and credits tables auto-create. No Cloudflare Secret is needed with chat paused. `keep_vars: true` preserves existing dashboard variables; this change does not delete any dashboard settings.
-
-Main is auto-deployed by Cloudflare Workers Builds. Push only after tests pass. Do not deploy separately.
-
-## Develop
-
-Plain Node 22 with built-in `node:sqlite`; no install step.
+Node 22, built-in `node:sqlite`, no install step:
 
 ```sh
-node --test test/worker.test.mjs
+node --test test/chat.test.mjs
+node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs
+node --check worker.js && node --check webhook-chat.js
 node test/dev-server.mjs
+# Explicit local asynchronous webhook/callback fixture, never a paid agent:
+PREVIEW_WORKSPACE=1 PORT=8788 node test/dev-server.mjs
+# Playwright + Chromium installed outside this dependency-free repository:
+PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-chat.cjs
+PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-speech.cjs
+PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-modes.cjs
+npx --yes wrangler deploy --dry-run --outdir /tmp/router-build
 ```
 
-Preview: http://localhost:8787. Set a made-up six-digit PIN in the page; the in-memory SQLite/D1 harness resets when the server restarts. No default PIN exists. `PREVIEW_CHAT=1 node test/dev-server.mjs` exercises the parked chat with simulated Viktor; production remains paused. A prompt containing `preview-error` demonstrates failure. SQLite can print an experimental warning on Node 22. `PREVIEW_WEBHOOKS=1 node test/dev-server.mjs` stubs HEAD to `hooks.example.com` (accepted) and `dead.example.com` (network failure) for deterministic local screenshots without any target traffic. All other destinations use the normal checker.
+Local data resets on server restart. Use a made-up password of at least 8 characters. `PREVIEW_WEBHOOKS=1` stubs add-on HEAD checks; `PREVIEW_CHAT=1` separately exercises the paused legacy runner. Production has no simulated answer fallback.
 
-## Operational limits
+Browser tests walk real controls for password setup/login, remembered device, Settings explainers, write-only connection save/disconnect, missing-connection state, exact model/effort picks, attachment, queued send, reload before callback, answer/summary, history, delete and lock on desktop and phone. Fixtures are explicitly labelled; they are not evidence of paid model inference. A describe-only Fable 5.2 Low handler test succeeded in Viktor, but site-to-Viktor-to-site callback delivery, attachments and the other models still require live verification.
 
-The single webhook allows 10 jobs/minute and 200/day; Deep consumes four jobs. This change adds no pooling, rate-limit scheduler or retries. Delivery requests time out after 15 seconds. No callback means the pipeline remains pending; after ten minutes the page explains that it may still finish. Exactly-once outbound delivery cannot be guaranteed across a Worker interruption between a D1 stage claim and the webhook send; no recovery retry is attempted. `waitUntil` keeps short dispatch work alive, not the minute-long agent runs, which resume via callbacks.
+Keep the existing D1 binding `DB`; tables/migrations auto-create. `keep_vars:true` remains. A deploy dry-run does not verify Cloudflare's non-production `wrangler versions upload` build path. GitHub's full check history shows branch previews also failed on the previous PRs/Settings commits whose main builds succeeded minutes later. Preview failure is a known setup-specific branch-build issue, not evidence that this code causes it; its exact cause is unknown. A main build after an owner-approved merge, followed by the real signed-in workflow, is the deployment proof. This task does not merge or deploy.
+
+
+### Settings/session regression proof
+
+`node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs` covers five-device eviction, concurrent logins, expiry, logout/revoke-all, existing-cookie compatibility, password change/lockout and revoked in-flight requests. No live owner account or D1 data is used.
+
+Optional phone/browser base-vs-head driver (Playwright installed outside the repo):
+`PLAYWRIGHT_MODULE=/path/to/playwright PLAYWRIGHT_BROWSERS_PATH=/path/to/browsers node test/ui-settings.cjs <head-root> <base-root> <output-dir>`.
+It reproduces the old second-login eviction and missing Settings deep link, compares cross-site navigation cookies, changes a fixture password through Settings, checks two isolated browsers, saves a switch, reloads, and checks 320/375/390/430/768/1440 widths. It does not test real Google account prompts or a real Android app's browser surface.

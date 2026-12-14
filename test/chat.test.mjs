@@ -1,0 +1,374 @@
+import { test, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
+
+const ORIGIN = "https://viktor-router.fixture.workers.dev";
+const PASSWORD = "amber breeze canyon drift ember forest gentle harbor island jasmine kettle lantern meadow north ocean pebble";
+const ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+let worker, env, cookie, realFetch, sent, contexts, deliveryStatus, deliveryThrows;
+beforeEach(async () => {
+  worker = await loadWorker();
+  env = { DB: fakeDB(), VIKTOR_WEBHOOK_URL: "https://hooks.example.com/chat?token=fixture-private-webhook-token",
+    CALLBACK_SECRET: "fixture-legacy-secret-not-for-new-chat" };
+  sent = []; contexts = []; deliveryStatus = 202; deliveryThrows = false;
+  realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, init, payload: JSON.parse(init.body) });
+    if (deliveryThrows) throw new TypeError("fixture uncertain delivery");
+    return new Response("{}", { status: deliveryStatus });
+  };
+  const res = await call("/auth/setup", { method: "POST", body: { password: PASSWORD, confirm_password: PASSWORD }, session: "" });
+  cookie = res.headers.get("Set-Cookie").split(";")[0];
+  await call("/api/chat/connection",{method:"POST",body:{url:"https://api.viktor.com/api/triggers/in/webhook/fixture?token=fixture-private-webhook-token"}});
+
+});
+afterEach(() => { globalThis.fetch = realFetch; });
+function call(path, { method = "GET", body, raw, headers = {}, session = cookie, origin = ORIGIN } = {}) {
+  const ctx = executionContext(); contexts.push(ctx);
+  return worker.fetch(new Request(origin + path, { method,
+    headers: { Cookie: session || "", "Content-Type": "application/json", ...headers },
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+  }), env, ctx);
+}
+async function drain() { while(contexts.length) await Promise.all(contexts.splice(0).map(c=>c.drain())); }
+async function send(changes = {}, options = {}) {
+  const res = await call("/api/chat/send", { method:"POST", body:{
+    id:ID, text:"Help me plan", model:"claude-fable-5-2", effort:"high", attachments:[], ...changes,
+  }, ...options }); await drain(); return res;
+}
+async function callback(payload = sent.at(-1).payload, changes = {}, options = {}) {
+  const url = new URL(options.url || payload.callback_url);
+  return call(url.pathname+url.search,{method:"POST", session:"", headers:{Origin:"https://viktor.example",...options.headers},
+    body:{job_id:payload.job_id,status:"done",answer:"A useful answer.",reasoning:"Compared alternatives.\nChose a reversible first step.",...changes}});
+}
+const getThread = async () => (await call("/api/chat/threads/"+ID)).json();
+
+test("chat shell has no secrets, strict CSP, native picker and honest summary wording", async () => {
+  const res = await call("/chat",{session:""}), html = await res.text();
+  assert.equal(res.status,200); assert.match(res.headers.get("Content-Security-Policy"),/connect-src 'self'/);
+  for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","Reasoning summary","not raw or live model thinking","Viktor credits","at least 14 days","Stop waiting"])
+    assert.ok(html.includes(text),text);
+  for(const secret of [env.VIKTOR_WEBHOOK_URL,env.CALLBACK_SECRET]) assert.ok(!html.includes(secret));
+  assert.ok(!html.includes("OpenRouter")); assert.ok(!html.includes("OPENROUTER_API_KEY"));
+  assert.doesNotThrow(()=>new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]));
+  assert.match(await (await call("/")).text(),/href="\/chat"/);
+});
+test("browser routes require the current session and same origin, including reads",async()=>{
+  for(const [path,method] of [["/status","GET"],["/models","GET"],["/threads","GET"],["/threads/"+ID,"GET"],["/threads/"+ID,"DELETE"],["/jobs/"+ID,"GET"],["/jobs/"+ID+"/cancel","POST"],["/send","POST"]]) {
+    assert.equal((await call("/api/chat"+path,{method,session:"",body:method==="POST"?{}:undefined})).status,401);
+    assert.equal((await call("/api/chat"+path,{method,headers:{Origin:"https://evil.example"},body:method==="POST"?{}:undefined})).status,403);
+  }
+  await call("/auth/login",{method:"POST",body:{password:PASSWORD}});
+  assert.equal((await call("/api/chat/status")).status,200);
+  await call("/settings",{method:"POST",body:{action:"revoke_sessions"}});
+  assert.equal((await call("/api/chat/status")).status,401); assert.equal(sent.length,0);
+});
+test("missing or bare webhook URL is disconnected; catalog and dashboard still work; legacy chat stays parked",async()=>{
+  for(const value of [undefined,"https://hooks.example.com/chat","http://hooks.example.com/chat?token=x"]) {
+    await env.DB.prepare("DELETE FROM router_chat_connection").run();
+    if(value) await env.DB.prepare("INSERT INTO router_chat_connection VALUES (1, ?, ?)").bind(value,Date.now()).run();
+    const status=await (await call("/api/chat/status")).json();
+    assert.equal(status.configured,false); assert.match(status.message,/Paste your Viktor/);
+    assert.equal((await send()).status,503);
+    assert.equal((await call("/api/chat/models")).status,200);
+    assert.equal((await call("/credits")).status,200);
+    assert.equal((await call("/run",{method:"POST",body:{}})).status,503);
+  }
+  assert.equal(sent.length,0);
+});
+test("catalog matches the exact 14-model, 67-handler contract; unknown recommendations stay null",async()=>{
+  const data=await (await call("/api/chat/models")).json();
+  assert.equal(data.models.length,14); assert.equal(data.models.reduce((n,m)=>n+m.efforts.length,0),67);
+  assert.equal(data.models.find(m=>m.id==="claude-fable-5-2").default_effort,"high");
+  assert.equal(data.models.find(m=>m.id==="gpt-6.3-astra").default_effort,null);
+  assert.ok(!data.models.find(m=>m.id==="grok-4.7").efforts.includes("max"));
+  assert.equal(sent.length,0);
+});
+test("send returns 202 and dispatches exactly one whole-conversation webhook event with a scoped token",async()=>{
+  const res=await send(); assert.equal(res.status,202);
+  const data=await res.json(), p=sent[0].payload;
+  assert.equal(sent.length,1); assert.equal(sent[0].url,"https://api.viktor.com/api/triggers/in/webhook/fixture?token=fixture-private-webhook-token");
+  assert.equal(p.kind,"chat.message"); assert.equal(p.model,"claude-fable-5-2"); assert.equal(p.effort,"high");
+  assert.deepEqual(p.messages,[{role:"user",content:"Help me plan"}]);
+  assert.match(p.callback_url,/^https:\/\/viktor-router\.fixture\.workers\.dev\/api\/chat\/callback\//);
+  const token=new URL(p.callback_url).searchParams.get("token");
+  assert.match(token,/^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(p).includes(env.CALLBACK_SECRET)); assert.ok(!JSON.stringify(p).includes(env.VIKTOR_WEBHOOK_URL));
+  const row=env.DB.db.prepare("SELECT * FROM workspace_chat_jobs WHERE id=?").get(p.job_id);
+  assert.equal(row.callback_hash.length,64); assert.notEqual(row.callback_hash,token);
+  assert.ok(!JSON.stringify(data).includes(token)); assert.equal(data.thread.messages.length,1);
+  const saved=await getThread(); assert.equal(saved.job.status,"waiting");
+  assert.equal((await call("/api/chat/jobs/"+p.job_id)).status,200);
+});
+test("omitted options retain Basic AI and planning-off defaults",async()=>{
+  const response=await send(); assert.equal(response.status,202);
+  assert.equal(sent[0].payload.mode,"basic"); assert.equal(sent[0].payload.planning,false);
+  const user=(await getThread()).messages[0];
+  assert.equal(user.mode,"basic"); assert.equal(user.planning,false);
+  await callback();
+  const assistant=(await getThread()).messages[1];
+  assert.equal(assistant.mode,"basic"); assert.equal(assistant.planning,false);
+  assert.equal(assistant.plan,undefined);
+});
+test("both modes support planning on or off independently of the model preset",async()=>{
+  for(const mode of ["basic","viktor"]) for(const planning of [false,true]) {
+    const id=crypto.randomUUID();
+    const response=await send({id,mode,planning,model:"gpt-6.1-sol",effort:"medium"});
+    assert.equal(response.status,202);
+    const payload=sent.at(-1).payload;
+    assert.equal(payload.mode,mode);assert.equal(payload.planning,planning);
+    assert.equal(payload.model,"gpt-6.1-sol");assert.equal(payload.effort,"medium");
+    assert.equal((await callback(payload,planning?{plan:"## Plan\\n1. Understand.\\n2. Answer."}:{})).status,200);
+    const saved=await (await call("/api/chat/threads/"+id)).json();
+    assert.equal(saved.messages[0].mode,mode);assert.equal(saved.messages[0].planning,planning);
+    assert.equal(saved.messages[1].mode,mode);assert.equal(saved.messages[1].planning,planning);
+    assert.equal(saved.messages[1].plan,planning?"## Plan\\n1. Understand.\\n2. Answer.":undefined);
+  }
+});
+test("invalid mode or planning values are rejected, never coerced or dispatched",async()=>{
+  for(const mode of ["Viktor","Basic AI","unknown",null,1,{}]) assert.equal((await send({mode})).status,400);
+  for(const planning of ["true","false",null,0,1,[],{}]) assert.equal((await send({planning})).status,400);
+  assert.equal(sent.length,0);
+  assert.equal((await (await call("/api/chat/threads")).json()).threads.length,0);
+});
+test("optional plan is a string, persists across reads and is not replayed as an instruction",async()=>{
+  await send({mode:"viktor",planning:true});
+  for(const plan of [null,false,1,[],{}]) assert.equal((await callback(sent[0].payload,{plan})).status,400);
+  const plan="## Plan\\n- Keep this separate from conversation instructions.\\n<script>never execute</script>";
+  assert.equal((await callback(sent[0].payload,{plan})).status,200);
+  assert.equal((await getThread()).messages[1].plan,plan);
+  await callback(sent[0].payload,{plan:"Overwrite attempt"});
+  assert.equal((await getThread()).messages[1].plan,plan);
+  await send({text:"A follow-up",mode:"basic",planning:false});
+  assert.equal(sent[1].payload.mode,"basic");assert.equal(sent[1].payload.planning,false);
+  assert.ok(!JSON.stringify(sent[1].payload.messages).includes("conversation instructions"));
+  assert.ok(sent[1].payload.messages.every(m=>Object.keys(m).sort().join(",")==="content,role"));
+});
+test("long Unicode plans use chunked storage, are atomic and are deleted with their chat",async()=>{
+  await send({planning:true});
+  const plan="x".repeat(63999)+"🚀"+"y".repeat(70000);
+  await callback(sent[0].payload,{plan});
+  assert.equal((await getThread()).messages[1].plan,plan);
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM workspace_chat_plan_chunks").get().n,3);
+  const metadata=env.DB.db.prepare("SELECT metadata FROM workspace_chat_messages WHERE role='assistant'").get().metadata;
+  assert.ok(!metadata.includes("xxxx"),"plan is not squeezed into the D1 metadata value");
+  await call("/api/chat/threads/"+ID,{method:"DELETE"});
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM workspace_chat_plan_chunks").get().n,0);
+});
+test("concurrent callbacks cannot mix one plan with another answer",async()=>{
+  await send({mode:"viktor",planning:true});const payload=sent[0].payload;
+  await Promise.all([callback(payload,{answer:"First",plan:"First plan"}),callback(payload,{answer:"Second",plan:"Second plan"})]);
+  const saved=await getThread();assert.equal(saved.messages.length,2);
+  assert.equal(saved.messages[1].plan,saved.messages[1].content+" plan");
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM workspace_chat_plan_chunks").get().n,1);
+});
+test("adding the plan table keeps pre-existing chat messages readable",async()=>{
+  await send();await callback();
+  env.DB.db.exec("DROP TABLE workspace_chat_plan_chunks");
+  env.DB.db.prepare("UPDATE workspace_chat_messages SET metadata='{}'").run();
+  const saved=await getThread();
+  assert.equal(saved.messages.length,2);assert.equal(saved.messages[1].content,"A useful answer.");
+  assert.equal(saved.messages[1].plan,undefined);
+});
+test("callback needs no cookie, is idempotent, and reasoning is not replayed as an instruction",async()=>{
+  await send(); const p=sent[0].payload;
+  assert.equal((await callback(p)).status,200);
+  assert.equal((await callback(p,{answer:"Overwrite attempt"})).status,200);
+  let t=await getThread(); assert.equal(t.messages.length,2); assert.equal(t.messages[1].content,"A useful answer.");
+  assert.match(t.messages[1].reasoning,/Compared alternatives/); assert.equal(t.job.status,"done");
+  assert.equal((await send({text:"Follow up",effort:"max"})).status,202);
+  assert.equal(sent.length,2); assert.equal(sent[1].payload.messages.length,3);
+  assert.ok(!JSON.stringify(sent[1].payload.messages).includes("reasoning"));
+  assert.notEqual(sent[1].payload.callback_url,p.callback_url);
+});
+test("simultaneous callbacks append exactly one assistant message",async()=>{
+  await send(); const p=sent[0].payload;
+  await Promise.all([callback(p,{answer:"First"}),callback(p,{answer:"Second"})]);
+  const t=await getThread();
+  assert.equal(t.messages.length,2); assert.ok(["First","Second"].includes(t.messages[1].content));
+  await callback(p,{answer:"Late overwrite"}); assert.equal((await getThread()).messages[1].content,t.messages[1].content);
+});
+test("callback token cannot be used on another message, expired message or malformed callback",async()=>{
+  await send(); const p=sent[0].payload, url=new URL(p.callback_url);
+  url.searchParams.set("token","f".repeat(64)); assert.equal((await callback(p,{}, {url:url.href})).status,401);
+  url.pathname="/api/chat/callback/"+ID; assert.equal((await callback(p,{}, {url:url.href})).status,401);
+  assert.equal((await callback(p,{job_id:ID})).status,400);
+  assert.equal((await callback(p,{status:"running"})).status,400);
+  assert.equal((await callback(p,{answer:""})).status,400);
+  assert.equal((await callback(p,{}, {headers:{"Content-Type":"text/plain"}})).status,415);
+  env.DB.db.prepare("UPDATE workspace_chat_jobs SET expires_at=? WHERE id=?").run(Date.now()-1,p.job_id);
+  assert.equal((await callback(p)).status,410); assert.equal((await getThread()).messages.length,1);
+  assert.equal((await getThread()).job.status,"timed_out");
+});
+test("stop waiting discards late answers and releases the chat without resending",async()=>{
+  await send(); const p=sent[0].payload;
+  assert.equal((await call("/api/chat/jobs/"+p.job_id+"/cancel",{method:"POST",body:{}})).status,200);
+  await callback(p);
+  const t=await getThread(); assert.equal(t.messages.length,1); assert.equal(t.job.status,"cancelled");
+  assert.equal(sent.length,1); assert.equal((await send({text:"Another question"})).status,202);
+});
+test("deletion erases the transcript and makes late callbacks harmless",async()=>{
+  await send(); const p=sent[0].payload;
+  await call("/api/chat/threads/"+ID,{method:"DELETE"});
+  assert.equal((await callback(p)).status,200);
+  assert.equal((await call("/api/chat/threads/"+ID)).status,404);
+  assert.deepEqual((await (await call("/api/chat/threads")).json()).threads,[]);
+});
+test("agent errors become terminal answer-only messages with a summary",async()=>{
+  await send(); await callback(sent[0].payload,{status:"error",answer:"This model is unavailable."});
+  const t=await getThread(); assert.equal(t.job.status,"error");
+  assert.equal(t.messages[1].content,"This model is unavailable.");
+});
+test("same-chat concurrency permits one dispatch and refuses the competing request",async()=>{
+  const results=await Promise.all([send(),send()]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[202,409]); assert.equal(sent.length,1);
+});
+test("there is no site rate or daily quota and no output-token budget",async()=>{
+  const results=await Promise.all(Array.from({length:11},()=>send({id:crypto.randomUUID()})));
+  assert.equal(results.filter(r=>r.status===202).length,11); assert.equal(sent.length,11);
+  assert.equal(env.DB.db.prepare("SELECT name FROM sqlite_master WHERE name='workspace_chat_limits'").get(),undefined);
+  for(const {payload} of sent) for(const key of ["max_tokens","max_output_tokens","max_completion_tokens","daily_limit"])
+    assert.equal(payload[key],undefined);
+});
+test("answers above the former output limit are preserved in chunks without splitting emoji",async()=>{
+  await send(); const answer="x😀".repeat(360000);
+  assert.equal((await callback(sent[0].payload,{answer})).status,200);
+  assert.equal((await getThread()).messages[1].content,answer);
+  assert.ok(env.DB.db.prepare("SELECT COUNT(*) AS n FROM workspace_chat_chunks").get().n>2);
+});
+test("delivery refusals are safe; uncertain delivery remains pending and is never automatically retried",async()=>{
+  deliveryStatus=401; await send();
+  let t=await getThread(); assert.equal(t.job.status,"error"); assert.match(t.job.error,/token/);
+  deliveryThrows=true; await send({text:"Uncertain network"}); const p=sent.at(-1).payload;
+  t=await getThread(); assert.equal(t.job.status,"waiting"); assert.match(t.job.error,/not confirmed/);
+  assert.equal(sent.length,2); await callback(p); assert.equal((await getThread()).job.status,"done");
+});
+test("only approved workers.dev callback origins dispatch; preview prefix works, custom host fails closed",async()=>{
+  assert.equal((await send({}, {origin:"https://evil.example"})).status,503);
+  assert.equal(sent.length,0);
+  assert.equal((await send({}, {origin:"https://abc123-viktor-router.fixture.workers.dev"})).status,202);
+  assert.match(sent[0].payload.callback_url,/^https:\/\/abc123-viktor-router\.fixture\.workers\.dev\//);
+});
+test("attachments use the handler's MIME/base64 contract, newest message only",async()=>{
+  const a=[{name:"note.txt",type:"text/plain",data_base64:"YWJj"},{name:"photo.png",type:"image/png",data_base64:"YWJj"}];
+  assert.equal((await send({attachments:a})).status,202);
+  assert.deepEqual(sent[0].payload.attachments,a);
+  assert.equal(typeof sent[0].payload.messages[0].content,"string");
+  await callback(); await send({text:"Follow up"});
+  assert.equal(sent[1].payload.attachments,undefined);
+  assert.ok(!JSON.stringify(sent[1].payload.messages).includes("data_base64"));
+  assert.deepEqual((await getThread()).messages[0].attachments,a);
+});
+test("invalid pairs, unsafe attachments and oversized incoming request bodies cannot dispatch",async()=>{
+  for(const change of [{model:"not-configured"},{model:"grok-4.7",effort:"max"},{effort:"none"},{id:"bad"},{text:" "},{attachments:null},
+    {attachments:[{name:"a.svg",type:"image/svg+xml",data_base64:"YWJj"}]},
+    {attachments:[{name:"a.txt",type:"text/plain",data_base64:"https://internal.example"}]},
+    {attachments:[{name:"large.png",type:"image/png",data_base64:"YWJj".repeat(33334)}]}])
+    assert.equal((await send(change)).status,400);
+  assert.equal((await call("/api/chat/send",{method:"POST",raw:"{"})).status,400);
+  assert.equal((await call("/api/chat/send",{method:"POST",raw:"x".repeat(250001)})).status,413);
+  assert.equal((await send({}, {headers:{"Content-Type":"text/plain"}})).status,415); assert.equal(sent.length,0);
+});
+test("whole-thread replay has no application conversation-count cap",async()=>{
+  await send(); await callback();
+  const add=env.DB.db.prepare("INSERT INTO workspace_chat_messages (id,chat_id,role,metadata) VALUES (?,?,?,'{}')");
+  const part=env.DB.db.prepare("INSERT INTO workspace_chat_chunks (message_id,part,content) VALUES (?,0,'History')");
+  for(let i=0;i<60;i++) { const id=crypto.randomUUID(); add.run(id,ID,i%2?"assistant":"user"); part.run(id); }
+  assert.equal((await send()).status,202); assert.equal(sent[1].payload.messages.length,63);
+});
+test("model presentation metadata matches reference tiers without changing handler pairs",async()=>{
+  const {models}=await (await call("/api/chat/models")).json();
+  assert.deepEqual([...new Set(models.map(m=>m.provider))],["anthropic","openai","google","xai"]);
+  assert.equal(models.filter(m=>m.fast).length,8);
+  assert.equal(models.find(m=>m.id==="claude-fable-5-2").price_tier,3);
+  assert.equal(models.find(m=>m.id==="claude-opus-5-5").price_tier,2);
+  assert.equal(models.find(m=>m.id==="claude-sonnet-5-5").price_tier,1);
+  assert.ok(models.filter(m=>m.provider==="google"||m.provider==="xai").every(m=>m.price_tier===null));
+  for(const [id,effort] of [["gpt-6.1-sol","medium"],["claude-opus-5-5","medium"],["claude-opus-5-5","high"]])
+    assert.ok(models.find(m=>m.id===id).efforts.includes(effort));
+});
+test("script uses safe text rendering, scoped polling and no external provider path",()=>{
+  const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8");
+  assert.ok(!html.includes("innerHTML")); assert.match(html,/body.textContent = m.content/);
+  assert.match(html,/setInterval\(heartbeat,3000\)/);
+  assert.ok(!html.includes("Viktor agent handler"));
+  assert.ok(!html.includes("Only configured model/effort pairs are shown"));
+  assert.ok(!html.includes("openrouter.ai"));
+  assert.match(html,/pre.textContent=m.plan/);
+  assert.match(html,/chatMode="basic", planning=false/);
+});
+
+
+test("one in-app connection is write-only, validated, replaceable, removable and makes no network calls",async()=>{
+  sent.length=0;
+  const link="https://api.viktor.com/api/triggers/in/webhook/replaced?token=NEVER-ECHO-THIS-TOKEN";
+  for(const url of ["http://api.viktor.com/api/triggers/in/webhook/x?token=x","https://evil.example/chat?token=x","https://api.viktor.com/api/triggers/in/webhook/x","https://api.viktor.com.evil.example/api/triggers/in/webhook/x?token=x","https://user@api.viktor.com/api/triggers/in/webhook/x?token=x","https://api.viktor.com:444/api/triggers/in/webhook/x?token=x"]) {
+    assert.equal((await call("/api/chat/connection",{method:"POST",body:{url}})).status,400);
+  }
+  for(const method of ["GET","POST","DELETE"]){
+    assert.equal((await call("/api/chat/connection",{method,session:"",body:method==="POST"?{url:link}:undefined})).status,401);
+    assert.equal((await call("/api/chat/connection",{method,headers:{Origin:"https://evil.example"},body:method==="POST"?{url:link}:undefined})).status,403);
+  }
+  const saved=await call("/api/chat/connection",{method:"POST",body:{url:link}});
+  assert.equal(saved.status,200);assert.ok(!(await saved.text()).includes("NEVER-ECHO"));
+  for(const route of ["/api/chat/status","/api/chat/connection","/settings","/","/chat"])assert.ok(!(await (await call(route)).text()).includes("NEVER-ECHO"));
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM router_chat_connection").get().n,1);
+  assert.equal(sent.length,0,"saving must not start a paid run");
+  await send();assert.equal(sent[0].url,link);
+  assert.ok(!JSON.stringify(sent[0].payload).includes("NEVER-ECHO"));
+  assert.equal((await call("/api/chat/connection",{method:"DELETE"})).status,200);
+  assert.equal((await (await call("/api/chat/status")).json()).configured,false);
+});
+
+
+test("failed content persistence rolls back the job and active claim before any paid dispatch",async()=>{
+  await call("/api/chat/threads");
+  env.DB.db.exec("CREATE TEMP TRIGGER fixture_fail BEFORE INSERT ON workspace_chat_chunks BEGIN SELECT RAISE(ABORT, 'fixture storage failure'); END;");
+  await assert.rejects(send(),/fixture storage failure/);
+  assert.equal(sent.length,0);
+  assert.equal(env.DB.db.prepare("SELECT active_job FROM workspace_chats WHERE id=?").get(ID).active_job,null);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM workspace_chat_jobs").get().n,0);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM workspace_chat_messages").get().n,0);
+  env.DB.db.exec("DROP TRIGGER fixture_fail");
+  assert.equal((await send()).status,202);
+});
+
+
+function photoFixture({width=4032,height=3024,decodeFails=false,noCanvas=false}={}) {
+  const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8"), calls=[],state={closed:0};
+  const canvas={width:0,height:0,getContext:()=>noCanvas?null:{fillRect(){},drawImage(){}},
+    toBlob(done,type,quality){calls.push({width:canvas.width,height:canvas.height,type,quality});done({size:Math.ceil(canvas.width*canvas.height*quality*.5)});}};
+  class Reader { readAsDataURL(blob){this.result="data:image/jpeg;base64,"+Buffer.alloc(blob.size).toString("base64");this.onload();} }
+  const context=vm.createContext({FileReader:Reader,Math,Error,
+    createImageBitmap:async(file,options)=>{state.orientation=options.imageOrientation;if(decodeFails)throw Error("fixture decode");return{width,height,close(){state.closed++;}};},
+    document:{createElement:name=>{assert.equal(name,"canvas");return canvas;}}});
+  vm.runInContext(html.slice(html.indexOf("  // ---- Photo preparation:"),html.indexOf("  // ---- end Photo preparation")),context);
+  return {context,calls,state};
+}
+test("multi-MB phone photo is locally resized/re-encoded, orientation-aware and originals are not uploaded",async()=>{
+  const {context,calls,state}=photoFixture();
+  const source={name:"phone-photo.HEIC",type:"image/heic",size:6500000};
+  const result=await context.preparePhoto(source,80000);
+  assert.equal(result.type,"image/jpeg");assert.equal(result.name,"phone-photo.jpg");
+  assert.ok(result.size<=80000);assert.ok(Math.max(result.width,result.height)<=1280);
+  assert.equal(Buffer.from(result.data_base64,"base64").length,result.size);
+  assert.ok(calls.length>4,"quality and dimensions adapt until the transport target fits");
+  assert.ok(calls.every(c=>c.type==="image/jpeg"&&Math.max(c.width,c.height)<=1280));
+  assert.equal(state.closed,1);assert.equal(state.orientation,"from-image");assert.equal(source.size,6500000,"source is untouched");
+});
+test("three prepared photos share the existing transport allowance without changing usage/output caps",async()=>{
+  const {context,state}=photoFixture();let total=0;
+  for(let i=0;i<3;i++){const result=await context.preparePhoto({name:"photo.png",size:4000000},Math.floor((100000-total)/(3-i)));total+=result.size;}
+  assert.ok(total<=100000);assert.equal(state.closed,3);
+});
+test("photo preparation refuses unsafe/decode failures plainly and releases decoded resources",async()=>{
+  for(const [options,file,budget,pattern,closed]of [
+    [{},{name:"huge.jpg",size:40000001},80000,/too large to open safely/,0],
+    [{},{name:"photo.jpg",size:4000000},2000,/Remove a file/,0],
+    [{decodeFails:true},{name:"photo.heic",size:4000000},80000,/Choose a JPEG or PNG/,0],
+    [{width:10000,height:10000},{name:"photo.jpg",size:4000000},80000,/too large to open safely/,1],
+    [{noCanvas:true},{name:"photo.jpg",size:4000000},80000,/unavailable/,1],
+  ]) {const fixture=photoFixture(options);await assert.rejects(fixture.context.preparePhoto(file,budget),pattern);assert.equal(fixture.state.closed,closed);}
+});

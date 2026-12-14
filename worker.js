@@ -1,27 +1,44 @@
 // Parked single-workspace chat; add-on webhooks are stored and counted only.
 import PAGE from "./page.html";
+import CHAT_PAGE from "./chat.html";
+import { webhookChat, chatCallback } from "./webhook-chat.js";
 
-// One switch restores the parked chat UI and routes. Dashboard/login need only DB.
+// This switch controls only the legacy pipeline. The separate Chat tab needs DB.
 const CHAT_ENABLED = false;
 const WEBHOOK_CHECK_MS = 900;
-const SESSION_SECONDS = 30 * 24 * 60 * 60;
+const SESSION_SECONDS = 400 * 24 * 60 * 60;
 const COOKIE = "vr_session";
+const MAX_DEVICES = 5;
 const hex = (bytes) => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
 const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const digest = async (value) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-// Workers Free stops a request at about 10 ms of CPU; 100,000 rounds measured 13-16 ms, 10,000 about 1.5 ms.
-// A six-digit PIN is protected by the private D1 row and the attempt limit, not by hash cost.
-// Changing this number invalidates a PIN that is already set.
-const PIN_ITERATIONS = 10000;
-async function pinHash(pin, salt) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+// Version 1 is PBKDF2-SHA256, 10,000 rounds to preserve Workers Free CPU headroom.
+// Use a unique random password saved in a password manager, not a short PIN.
+// Legacy unversioned PIN hashes use 10,000 rounds solely for owner migration.
+const PASSWORD_VERSION = 1;
+const PASSWORD_ITERATIONS = 10000;
+const LEGACY_PIN_ITERATIONS = 10000;
+async function credentialHash(value, salt, iterations) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value), "PBKDF2", false, ["deriveBits"]);
   return hex(await crypto.subtle.deriveBits({
-    name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: PIN_ITERATIONS, hash: "SHA-256",
+    name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations, hash: "SHA-256",
   }, key, 256));
 }
+function normalizePassword(value) {
+  if (typeof value !== "string" || value.length > 4096) return null;
+  const normalized = value.normalize("NFC").trim().replace(/\s+/gu, " ");
+  const length = [...normalized].length;
+  return length >= 8 && length <= 1024 ? normalized : null;
+}
+const passwordError = () => json({ error: "Use 8 to 1,024 characters after normalization." }, 400);
+const rememberedDevice = {
+  remembered_device: true, remember_device_days: 400,
+  device_notice: "This browser is remembered for up to 400 days unless you sign out, clear cookies, change password, or exceed five remembered devices. Open links in the same Chrome browser; in-app browsers do not share cookies.",
+};
 function cookieHeader(url, token = "", age = SESSION_SECONDS) {
-  // localhost preview uses HTTP; production HTTPS always receives Secure.
-  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${url.protocol === "https:" ? "; Secure" : ""}`;
+  // Only loopback HTTP previews may omit Secure; a public HTTP URL must not weaken the cookie.
+  const insecurePreview = url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${insecurePreview ? "" : "; Secure"}`;
 }
 function sessionToken(request) {
   return (request.headers.get("Cookie") || "").split(";").map(s => s.trim())
@@ -31,14 +48,55 @@ async function authSchema(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_auth (
     id INTEGER PRIMARY KEY CHECK(id = 1), salt TEXT NOT NULL, pin_hash TEXT NOT NULL,
     session_hash TEXT, expires_at INTEGER NOT NULL DEFAULT 0,
-    failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0)`).run();
+    failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0,
+    credential_version INTEGER)`).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, session_hash TEXT UNIQUE NOT NULL, expires_at INTEGER NOT NULL
+  )`).run();
+  const hasVersion = async () => (await env.DB.prepare("PRAGMA table_info(router_auth)").all())
+    .results.some(column => column.name === "credential_version");
+  if (!await hasVersion()) {
+    try {
+      // Nullable: existing rows must remain legacy; never silently re-label a PIN hash.
+      await env.DB.prepare("ALTER TABLE router_auth ADD COLUMN credential_version INTEGER").run();
+    } catch (error) {
+      // Concurrent first requests can both observe the old schema. Suppress only a completed migration.
+      if (!await hasVersion()) throw error;
+    }
+  }
 }
 const authRow = (env) => env.DB.prepare("SELECT * FROM router_auth WHERE id = 1").first();
-async function signedIn(request, row) {
-  const token = sessionToken(request);
-  return !!(row?.session_hash && row.expires_at > Date.now() && /^[a-f0-9]{64}$/.test(token) &&
-    await safeEqual(await digest(token), row.session_hash));
+const legacyCredential = row => !!row && row.credential_version == null;
+// Every credential check reserves one shared attempt before hashing, including parallel guesses.
+async function checkCredential(env, row, value) {
+  const now = Date.now();
+  const attempt = await stmt(env, `UPDATE router_auth SET
+    failed_attempts = CASE WHEN locked_until > 0 THEN 1 ELSE failed_attempts + 1 END,
+    locked_until = CASE WHEN locked_until = 0 AND failed_attempts >= 4 THEN ? ELSE 0 END
+    WHERE id = 1 AND locked_until <= ?`, now + 60000, now).run();
+  if (!attempt.meta?.changes) {
+    const response = json({ error: "Too many attempts. Wait one minute, then try again." }, 429);
+    response.headers.set("Retry-After", "60"); return response;
+  }
+  const iterations = legacyCredential(row) ? LEGACY_PIN_ITERATIONS : PASSWORD_ITERATIONS;
+  return await safeEqual(await credentialHash(value, row.salt, iterations), row.pin_hash) ? "ok" : "wrong";
 }
+// The latest device stays in router_auth, preserving existing cookies without migration.
+// Up to four earlier devices live here; all tokens remain hash-only.
+async function deviceSession(request, row, env) {
+  const token = sessionToken(request);
+  if (!row || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const hash = await digest(token), now = Date.now();
+  if (row.expires_at > now && await safeEqual(hash, row.session_hash || "")) return { hash, expires_at: row.expires_at };
+  const saved = await stmt(env, "SELECT expires_at FROM router_sessions WHERE session_hash = ? AND expires_at > ?", hash, now).first();
+  return saved ? { hash, expires_at: saved.expires_at } : null;
+}
+async function signedIn(request, row, env) { return !!await deviceSession(request, row, env); }
+const credentialMatches = "id = 1 AND salt = ? AND pin_hash = ? AND credential_version IS ?";
+const sessionMatches = `(session_hash = ? AND expires_at > ? OR EXISTS
+  (SELECT 1 FROM router_sessions WHERE session_hash = ? AND expires_at > ?))`;
+const clearOtherDevices = (env, hash) => stmt(env, `DELETE FROM router_sessions
+  WHERE EXISTS (SELECT 1 FROM router_auth WHERE id = 1 AND session_hash = ?)`, hash);
 function sameOrigin(request, url) {
   const origin = request.headers.get("Origin");
   return (!origin || origin === url.origin) && request.headers.get("Sec-Fetch-Site") !== "cross-site";
@@ -47,53 +105,119 @@ async function auth(request, env, url) {
   await authSchema(env);
   const row = await authRow(env), path = url.pathname;
   if (request.method === "GET" && path === "/auth/status") {
-    const authenticated = await signedIn(request, row);
-    return json({ configured: !!row, authenticated, chat_enabled: CHAT_ENABLED,
-      reason: !authenticated && sessionToken(request) ? "session_ended" : null });
+    const device = await deviceSession(request, row, env), authenticated = !!device;
+    const response = json({ configured: !!row, authenticated, legacy_pin: legacyCredential(row), chat_enabled: CHAT_ENABLED,
+      ...rememberedDevice, reason: !authenticated && sessionToken(request) ? "session_ended" : null });
+    if (authenticated) {
+      // Upgrade pre-existing Strict cookies without asking the owner to sign in again.
+      // Never slide server expiry: a status poll cannot extend a stolen session.
+      response.headers.set("Set-Cookie", cookieHeader(url, sessionToken(request),
+        Math.max(0, Math.floor((device.expires_at - Date.now()) / 1000))));
+    }
+    return response;
   }
-  if (request.method !== "POST" || !["/auth/setup", "/auth/login", "/auth/logout"].includes(path))
+  if (request.method !== "POST" || !["/auth/setup", "/auth/login", "/auth/migrate", "/auth/logout", "/auth/change-password"].includes(path))
     return json({ error: "Not found" }, 404);
   if (!sameOrigin(request, url) || !request.headers.get("Content-Type")?.startsWith("application/json"))
     return json({ error: "Use a same-origin JSON request" }, 403);
   if (path === "/auth/logout") {
-    // A stale device cannot clear the current device's session.
-    if (await signedIn(request, row))
-      await stmt(env, "UPDATE router_auth SET session_hash = NULL, expires_at = 0 WHERE id = 1 AND session_hash = ?", row.session_hash).run();
+    const device = await deviceSession(request, row, env);
+    if (device) await env.DB.batch([
+      stmt(env, "UPDATE router_auth SET session_hash = NULL, expires_at = 0 WHERE id = 1 AND session_hash = ?", device.hash),
+      stmt(env, "DELETE FROM router_sessions WHERE session_hash = ?", device.hash),
+    ]);
     const response = json({ ok: true });
     response.headers.set("Set-Cookie", cookieHeader(url, "", 0));
     return response;
   }
+  if (path === "/auth/setup" && row)
+    return json({ error: "An owner credential is already set. Sign in first.", configured: true }, 409);
+  if (path === "/auth/login" && !row)
+    return json({ error: "No password is set yet. Set your password first.", configured: false }, 409);
+  const changing = path === "/auth/change-password";
+  const device = changing || path === "/auth/migrate" ? await deviceSession(request, row, env) : null;
+  if (changing) {
+    if (!device) return json({ error: "Sign in before changing your password." }, 401);
+    if (row.credential_version !== PASSWORD_VERSION) return json({ error: "Upgrade your old PIN first." }, 409);
+  }
+  if (path === "/auth/migrate") {
+    if (!await signedIn(request, row, env)) return json({ error: "Sign in with the existing owner credential first." }, 401);
+    if (!legacyCredential(row)) return json({ error: "This owner already uses a password." }, 409);
+  }
+  // Bound credential requests and never include their content in errors or logs.
+  const raw = await request.text();
+  if (raw.length > 16384) return json({ error: "That request is too large." }, 413);
   let data;
-  try { data = await request.json(); } catch { return json({ error: "Body must be JSON" }, 400); }
-  if (typeof data?.pin !== "string" || !/^\d{6}$/.test(data.pin))
-    return json({ error: "Enter exactly six digits" }, 400);
+  try { data = JSON.parse(raw); } catch { return json({ error: "Body must be JSON" }, 400); }
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    return json({ error: "Body must be a JSON object" }, 400);
+  if (Object.hasOwn(data, "pin") || Object.hasOwn(data, "confirm_pin"))
+    return json({ error: "PIN setup and sign-in are retired. Existing owners may use legacy_pin to migrate." }, 400);
+  const legacyLogin = path === "/auth/login" && legacyCredential(row);
+  let password;
+  if (legacyLogin) {
+    if (typeof data.legacy_pin !== "string" || !/^\d{6}$/.test(data.legacy_pin))
+      return json({ error: "Sign in with legacy_pin, then set your password at /auth/migrate.", legacy_pin: true }, 400);
+  } else {
+    if (Object.hasOwn(data, "legacy_pin")) return json({ error: "Legacy PIN sign-in is not available." }, 400);
+    if (path === "/auth/login" && row.credential_version !== PASSWORD_VERSION)
+      return json({ error: "Unsupported owner credential version." }, 409);
+    password = normalizePassword(data.password);
+    if (!password) return passwordError();
+    if (path !== "/auth/login" && normalizePassword(data.confirm_password) !== password)
+      return json({ error: "The two password entries do not match." }, 400);
+  }
+  if (changing) {
+    const current = normalizePassword(data.current_password);
+    if (!current) return json({ error: "Enter your current password." }, 400);
+    const check = await checkCredential(env, row, current);
+    if (check instanceof Response) return check;
+    if (check !== "ok") return json({ error: "Current password was not accepted." }, 401);
+  }
   const token = randomToken(), sessionHash = await digest(token), expires = Date.now() + SESSION_SECONDS * 1000;
   if (path === "/auth/setup") {
-    if (row) return json({ error: "A PIN is already set. Sign in with the existing PIN.", configured: true }, 409);
-    if (data.confirm_pin !== data.pin) return json({ error: "The two PIN entries do not match" }, 400);
-    const salt = randomToken(), hashed = await pinHash(data.pin, salt);
-    const result = await stmt(env, `INSERT OR IGNORE INTO router_auth
-      (id, salt, pin_hash, session_hash, expires_at) VALUES (1, ?, ?, ?, ?)`, salt, hashed, sessionHash, expires).run();
-    if (!result.meta?.changes) return json({ error: "A PIN was just set. Sign in with the existing PIN.", configured: true }, 409);
+    const salt = randomToken(), hashed = await credentialHash(password, salt, PASSWORD_ITERATIONS);
+    // pin_hash is a historical column name, not a PIN: credential_version selects its algorithm.
+    const results = await env.DB.batch([
+      stmt(env, `INSERT OR IGNORE INTO router_auth
+        (id, salt, pin_hash, session_hash, expires_at, credential_version) VALUES (1, ?, ?, ?, ?, ?)`,
+        salt, hashed, sessionHash, expires, PASSWORD_VERSION),
+      // A new owner must never inherit orphaned cookies after an operator recovery.
+      // A losing concurrent setup cannot clear the winning owner's devices.
+      clearOtherDevices(env, sessionHash),
+    ]);
+    if (!results[0].meta?.changes) return json({ error: "An owner credential was just set. Sign in first.", configured: true }, 409);
+  } else if (path === "/auth/migrate" || changing) {
+    const salt = randomToken(), hashed = await credentialHash(password, salt, PASSWORD_ITERATIONS), now = Date.now();
+    // Recheck both proof and credential after hashing; an in-flight revoked request cannot reset the owner.
+    const results = await env.DB.batch([
+      stmt(env, `UPDATE router_auth SET salt = ?, pin_hash = ?, credential_version = ?,
+        session_hash = ?, expires_at = ?, failed_attempts = 0, locked_until = 0
+        WHERE ${credentialMatches} AND ${sessionMatches}`,
+        salt, hashed, PASSWORD_VERSION, sessionHash, expires, row.salt, row.pin_hash, row.credential_version,
+        device.hash, now, device.hash, now),
+      clearOtherDevices(env, sessionHash),
+    ]);
+    if (!results[0].meta?.changes) return json({ error: "Your session or owner credential changed. Sign in again." }, 401);
   } else {
-    if (!row) return json({ error: "No PIN is set yet. Set your PIN first.", configured: false }, 409);
-    const now = Date.now();
-    // Reserve an attempt before hashing, atomically, so parallel guesses cannot bypass the limit.
-    const attempt = await stmt(env, `UPDATE router_auth SET
-      failed_attempts = CASE WHEN locked_until > 0 THEN 1 ELSE failed_attempts + 1 END,
-      locked_until = CASE WHEN locked_until = 0 AND failed_attempts >= 4 THEN ? ELSE 0 END
-      WHERE id = 1 AND locked_until <= ?`, now + 60000, now).run();
-    if (!attempt.meta?.changes) {
-      const response = json({ error: "Too many attempts. Wait one minute, then try again." }, 429);
-      response.headers.set("Retry-After", "60"); return response;
-    }
-    if (!await safeEqual(await pinHash(data.pin, row.salt), row.pin_hash))
-      return json({ error: "That PIN was not accepted." }, 401);
-    // The single session hash is replaced on every successful login.
-    await stmt(env, `UPDATE router_auth SET session_hash = ?, expires_at = ?,
-      failed_attempts = 0, locked_until = 0 WHERE id = 1`, sessionHash, expires).run();
+    const check = await checkCredential(env, row, legacyLogin ? data.legacy_pin : password);
+    if (check instanceof Response) return check;
+    if (check !== "ok") return json({ error: "That credential was not accepted." }, 401);
+    // Atomic archive/replace/cap: concurrent logins keep at most five valid devices.
+    const results = await env.DB.batch([
+      stmt(env, `INSERT OR IGNORE INTO router_sessions (session_hash, expires_at)
+        SELECT session_hash, expires_at FROM router_auth WHERE ${credentialMatches}
+        AND session_hash IS NOT NULL AND expires_at > ?`, row.salt, row.pin_hash, row.credential_version, Date.now()),
+      stmt(env, `UPDATE router_auth SET session_hash = ?, expires_at = ?,
+        failed_attempts = 0, locked_until = 0 WHERE ${credentialMatches}`,
+        sessionHash, expires, row.salt, row.pin_hash, row.credential_version),
+      stmt(env, `DELETE FROM router_sessions WHERE expires_at <= ? OR id NOT IN
+        (SELECT id FROM router_sessions ORDER BY id DESC LIMIT ?)`, Date.now(), MAX_DEVICES - 1),
+    ]);
+    if (!results[1].meta?.changes) return json({ error: "The owner credential changed. Sign in again." }, 401);
   }
-  const response = json({ ok: true, configured: true, authenticated: true });
+  const response = json({ ok: true, configured: true, authenticated: true,
+    legacy_pin: legacyLogin, ...rememberedDevice });
   response.headers.set("Set-Cookie", cookieHeader(url, token));
   return response;
 }
@@ -209,8 +333,8 @@ async function webhooks(request, env, url) {
     return json({ error: "That webhook is already saved." }, 409);
   let latency;
   try { latency = await checkWebhook(target); } catch (error) { return json({ error: error.message }, 422); }
-  // A second device may have signed in during the check.
-  if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again." }, 401);
+  // The device may have been revoked or expired during the network check.
+  if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again." }, 401);
   const id = crypto.randomUUID();
   // The unique URL constraint also protects simultaneous adds.
   const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at, credits)
@@ -218,6 +342,166 @@ async function webhooks(request, env, url) {
     id, target.href, latency, Date.now(), amount).run();
   if (!result.meta?.changes) return json({ error: "That webhook is already saved." }, 409);
   return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency, credits: amount }, 201);
+}
+// Settings & Controls: stored and shown only. The parked pipeline does not read them yet.
+const SETTINGS_DEFAULTS = Object.freeze({
+  default_mode: "auto", auto_threshold: 120, merge_strategy: "reviewer", job_timeout_s: 15,
+  memory_tier: "standard", pinned_objective: "", auto_summarize: false, stage_retry: false,
+});
+// The pinned Core Goal must fit every run of its tier: Auto-Boost keeps it at the 2,000-char Fast size.
+const PINNED_CAPS = Object.freeze({ standard: 2000, boosted: 32000, auto_boost: 2000 });
+const THRESHOLD = Object.freeze({ min: 20, max: 1000 });
+const BACKUP_SLOTS = 5;
+const SETTING_RULES = {
+  default_mode: v => ["auto", "fast", "deep"].includes(v) || "Default mode must be auto, fast or deep.",
+  auto_threshold: v => Number.isInteger(v) && v >= THRESHOLD.min && v <= THRESHOLD.max ||
+    `The auto-mode threshold must be a whole number from ${THRESHOLD.min} to ${THRESHOLD.max}.`,
+  merge_strategy: v => ["direct", "reviewer"].includes(v) || "Merge strategy must be direct or reviewer.",
+  job_timeout_s: v => [15, 30, 60].includes(v) || "Job timeout must be 15, 30 or 60 seconds.",
+  memory_tier: v => Object.hasOwn(PINNED_CAPS, v) || "Memory tier must be standard, boosted or auto_boost.",
+  pinned_objective: v => typeof v === "string" || "The pinned objective must be text.",
+  auto_summarize: v => typeof v === "boolean" || "Auto-summarize must be on or off.",
+  stage_retry: v => typeof v === "boolean" || "Stage retry must be on or off.",
+};
+async function settingsSchema(env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_settings (
+      id INTEGER PRIMARY KEY CHECK(id = 1), default_mode TEXT NOT NULL DEFAULT 'auto',
+      auto_threshold INTEGER NOT NULL DEFAULT 120, merge_strategy TEXT NOT NULL DEFAULT 'reviewer',
+      job_timeout_s INTEGER NOT NULL DEFAULT 15, memory_tier TEXT NOT NULL DEFAULT 'standard',
+      pinned_objective TEXT NOT NULL DEFAULT '', auto_summarize INTEGER NOT NULL DEFAULT 0,
+      stage_retry INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)`),
+    // Standby backups are config only: no job is ever sent to them.
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_backup_slots (
+      slot INTEGER PRIMARY KEY CHECK(slot BETWEEN 1 AND 5), url TEXT NOT NULL UNIQUE,
+      enabled INTEGER NOT NULL DEFAULT 1, latency_ms INTEGER, check_ok INTEGER NOT NULL DEFAULT 1,
+      checked_at INTEGER NOT NULL, created_at INTEGER NOT NULL)`),
+  ]);
+}
+async function currentSettings(env) {
+  const row = await env.DB.prepare("SELECT * FROM router_settings WHERE id = 1").first();
+  if (!row) return { ...SETTINGS_DEFAULTS, updated_at: 0 };
+  const out = { updated_at: row.updated_at };
+  for (const key of Object.keys(SETTINGS_DEFAULTS))
+    out[key] = typeof SETTINGS_DEFAULTS[key] === "boolean" ? !!row[key] : row[key];
+  return out;
+}
+async function backupList(env) {
+  const rows = (await env.DB.prepare("SELECT slot, url, enabled, latency_ms, check_ok, checked_at FROM router_backup_slots ORDER BY slot").all()).results;
+  let readyTaken = false;
+  // Ready = first enabled, reachable slot (next in line); Standby = other enabled slots; Disabled = off.
+  return rows.map(row => {
+    const status = !row.enabled ? "disabled" : (!readyTaken && row.check_ok ? "ready" : "standby");
+    if (status === "ready") readyTaken = true;
+    return { slot: row.slot, label: maskedWebhook(row.url), enabled: !!row.enabled, status,
+      latency_ms: row.latency_ms, last_check: row.check_ok ? "ok" : "failed", checked_at: row.checked_at };
+  });
+}
+const backupSlot = (value) => Number.isInteger(value) && value >= 1 && value <= BACKUP_SLOTS;
+async function settings(request, env, url) {
+  await settingsSchema(env);
+  const row = await authRow(env);
+  if (request.method === "GET") {
+    const device = await deviceSession(request, row, env);
+    const others = await stmt(env, "SELECT COUNT(*) AS n FROM router_sessions WHERE expires_at > ?", Date.now()).first();
+    return json({
+      settings: await currentSettings(env), defaults: SETTINGS_DEFAULTS, pinned_caps: PINNED_CAPS,
+      threshold: THRESHOLD, backups: await backupList(env), backup_limit: BACKUP_SLOTS, chat_enabled: CHAT_ENABLED,
+      session: { this_device: true, ...rememberedDevice, legacy_pin: legacyCredential(row), active_sessions: others.n + (row?.session_hash && row.expires_at > Date.now() ? 1 : 0), max_devices: MAX_DEVICES,
+        expires_at: device?.expires_at,
+        failed_attempts: row.failed_attempts, locked_until: row.locked_until > Date.now() ? row.locked_until : 0 },
+    });
+  }
+  if (!request.headers.get("Content-Type")?.startsWith("application/json"))
+    return json({ error: "Send settings as JSON." }, 400);
+  // A 32,000-char objective fits easily; bound the body before parsing.
+  const raw = await request.text();
+  if (raw.length > 200000) return json({ error: "That request is too large." }, 413);
+  let data;
+  try { data = JSON.parse(raw); } catch { return json({ error: "Body must be JSON" }, 400); }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "Body must be a JSON object" }, 400);
+  const action = data.action ?? "update";
+  if (action === "update") {
+    const changes = data.settings;
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) return json({ error: "Send a settings object." }, 400);
+    const next = await currentSettings(env);
+    for (const [key, value] of Object.entries(changes)) {
+      if (!Object.hasOwn(SETTING_RULES, key)) return json({ error: `Unknown setting: ${String(key).slice(0, 40)}` }, 400);
+      const valid = SETTING_RULES[key](value);
+      if (valid !== true) return json({ error: valid }, 400);
+      next[key] = value;
+    }
+    const cap = PINNED_CAPS[next.memory_tier];
+    if (next.pinned_objective.length > cap)
+      return json({ error: `The pinned objective is ${next.pinned_objective.length.toLocaleString("en-US")} characters; this memory tier allows ${cap.toLocaleString("en-US")}.` }, 400);
+    next.updated_at = Date.now();
+    await stmt(env, `INSERT INTO router_settings (id, default_mode, auto_threshold, merge_strategy, job_timeout_s,
+      memory_tier, pinned_objective, auto_summarize, stage_retry, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET default_mode = excluded.default_mode, auto_threshold = excluded.auto_threshold,
+      merge_strategy = excluded.merge_strategy, job_timeout_s = excluded.job_timeout_s, memory_tier = excluded.memory_tier,
+      pinned_objective = excluded.pinned_objective, auto_summarize = excluded.auto_summarize,
+      stage_retry = excluded.stage_retry, updated_at = excluded.updated_at`,
+      next.default_mode, next.auto_threshold, next.merge_strategy, next.job_timeout_s, next.memory_tier,
+      next.pinned_objective, next.auto_summarize ? 1 : 0, next.stage_retry ? 1 : 0, next.updated_at).run();
+    return json({ ok: true, settings: next });
+  }
+  if (action === "add_backup") {
+    let target;
+    try { target = webhookURL(data.url); } catch (error) { return json({ error: error.message }, 400); }
+    if (await stmt(env, "SELECT slot FROM router_backup_slots WHERE url = ?", target.href).first())
+      return json({ error: "That endpoint is already a backup slot." }, 409);
+    const used = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM router_backup_slots").first()).n);
+    if (used >= BACKUP_SLOTS) return json({ error: `All ${BACKUP_SLOTS} backup slots are in use. Remove one first.` }, 409);
+    let latency;
+    try { latency = await checkWebhook(target); } catch (error) { return json({ error: error.message }, 422); }
+    // The device may have been revoked or expired during the network check.
+    if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again." }, 401);
+    const now = Date.now();
+    // Take the lowest free slot in one statement, so simultaneous adds cannot share or exceed slots.
+    const result = await stmt(env, `INSERT OR IGNORE INTO router_backup_slots (slot, url, enabled, latency_ms, check_ok, checked_at, created_at)
+      SELECT s, ?, 1, ?, 1, ?, ? FROM (SELECT 1 AS s UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)
+      WHERE s NOT IN (SELECT slot FROM router_backup_slots) ORDER BY s LIMIT 1`, target.href, latency, now, now).run();
+    if (!result.meta?.changes) {
+      const duplicate = await stmt(env, "SELECT slot FROM router_backup_slots WHERE url = ?", target.href).first();
+      return json({ error: duplicate ? "That endpoint is already a backup slot." : `All ${BACKUP_SLOTS} backup slots are in use. Remove one first.` }, 409);
+    }
+    const saved = await stmt(env, "SELECT slot FROM router_backup_slots WHERE url = ?", target.href).first();
+    return json({ ok: true, slot: saved.slot, label: maskedWebhook(target.href), latency_ms: latency }, 201);
+  }
+  if (["set_backup", "check_backup", "remove_backup"].includes(action)) {
+    if (!backupSlot(data.slot)) return json({ error: `Choose a backup slot from 1 to ${BACKUP_SLOTS}.` }, 400);
+    const slot = await stmt(env, "SELECT * FROM router_backup_slots WHERE slot = ?", data.slot).first();
+    if (!slot) return json({ error: "That backup slot is empty." }, 404);
+    if (action === "remove_backup") {
+      await stmt(env, "DELETE FROM router_backup_slots WHERE slot = ? AND url = ?", data.slot, slot.url).run();
+      return json({ ok: true });
+    }
+    if (action === "set_backup") {
+      if (typeof data.enabled !== "boolean") return json({ error: "Send enabled as true or false." }, 400);
+      await stmt(env, "UPDATE router_backup_slots SET enabled = ? WHERE slot = ?", data.enabled ? 1 : 0, data.slot).run();
+      return json({ ok: true, enabled: data.enabled });
+    }
+    // Recheck: the same single HEAD reachability check as adding, never a job.
+    let latency = null, failure = null;
+    try { latency = await checkWebhook(new URL(slot.url)); } catch (error) { failure = error.message; }
+    if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again." }, 401);
+    await stmt(env, "UPDATE router_backup_slots SET latency_ms = ?, check_ok = ?, checked_at = ? WHERE slot = ? AND url = ?",
+      latency, failure ? 0 : 1, Date.now(), data.slot, slot.url).run();
+    return failure ? json({ error: failure }, 422) : json({ ok: true, latency_ms: latency });
+  }
+  if (action === "change_pin") {
+    return json({ error: "PIN changes are retired. Existing PIN owners must use /auth/migrate.", retired: true }, 410);
+  }
+  if (action === "revoke_sessions") {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE router_auth SET session_hash = NULL, expires_at = 0 WHERE id = 1"),
+      env.DB.prepare("DELETE FROM router_sessions"),
+    ]);
+    const response = json({ ok: true, revoked: true });
+    response.headers.set("Set-Cookie", cookieHeader(url, "", 0));
+    return response;
+  }
+  return json({ error: "Unknown settings action." }, 400);
 }
 async function schema(env) {
   await env.DB.batch([
@@ -329,12 +613,16 @@ async function callback(request, env, url, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, method = request.method;
-    if (method === "GET" && path === "/") return new Response(PAGE.replace("__CHAT_ENABLED__", String(CHAT_ENABLED)), { headers: {
+    if (method === "GET" && ["/", "/chat"].includes(path)) return new Response(path === "/chat" ? CHAT_PAGE : PAGE.replace("__CHAT_ENABLED__", String(CHAT_ENABLED)), { headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     } });
     if (path.startsWith("/auth/")) return auth(request, env, url);
+    // Agent replies authenticate with a random, expiring capability for this
+    // message only, not a browser cookie or the parked CALLBACK_SECRET.
+    if (method === "POST" && path.startsWith("/api/chat/callback/"))
+      return chatCallback(request, env, url);
     const chatRoute = path === "/callback" || path === "/run" || path === "/memory/clear" || path.startsWith("/job/");
     if (chatRoute && !CHAT_ENABLED) return json({ error: "Chat is paused. No jobs are being sent." }, 503);
     if (chatRoute && (!env.VIKTOR_WEBHOOK_URL || !env.CALLBACK_SECRET))
@@ -347,13 +635,19 @@ export default {
     }
     const webhookRoute = (path === "/webhooks" && ["GET", "POST"].includes(method)) ||
       (["DELETE", "PATCH"].includes(method) && /^\/webhooks\/[a-f0-9-]{36}$/.test(path));
-    const api = webhookRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
+    const settingsRoute = path === "/settings" && ["GET", "POST"].includes(method);
+    const workspaceChatRoute = path.startsWith("/api/chat/");
+    const api = workspaceChatRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
-    if (!await signedIn(request, await authRow(env))) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
+    if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    // Reads are private too. Do not loosen the parked webhook route switch.
+    if (workspaceChatRoute && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if (workspaceChatRoute) return webhookChat(request, env, url, ctx);
     if (webhookRoute) return webhooks(request, env, url);
+    if (settingsRoute) return settings(request, env, url);
     await schema(env);
     if (path === "/credits") {
       const completed = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'done'").first()).n);
