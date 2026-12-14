@@ -100,6 +100,76 @@ test("send returns 202 and dispatches exactly one whole-conversation webhook eve
   const saved=await getThread(); assert.equal(saved.job.status,"waiting");
   assert.equal((await call("/api/chat/jobs/"+p.job_id)).status,200);
 });
+test("omitted options retain Basic AI and planning-off defaults",async()=>{
+  const response=await send(); assert.equal(response.status,202);
+  assert.equal(sent[0].payload.mode,"basic"); assert.equal(sent[0].payload.planning,false);
+  const user=(await getThread()).messages[0];
+  assert.equal(user.mode,"basic"); assert.equal(user.planning,false);
+  await callback();
+  const assistant=(await getThread()).messages[1];
+  assert.equal(assistant.mode,"basic"); assert.equal(assistant.planning,false);
+  assert.equal(assistant.plan,undefined);
+});
+test("both modes support planning on or off independently of the model preset",async()=>{
+  for(const mode of ["basic","viktor"]) for(const planning of [false,true]) {
+    const id=crypto.randomUUID();
+    const response=await send({id,mode,planning,model:"gpt-6.1-sol",effort:"medium"});
+    assert.equal(response.status,202);
+    const payload=sent.at(-1).payload;
+    assert.equal(payload.mode,mode);assert.equal(payload.planning,planning);
+    assert.equal(payload.model,"gpt-6.1-sol");assert.equal(payload.effort,"medium");
+    assert.equal((await callback(payload,planning?{plan:"## Plan\\n1. Understand.\\n2. Answer."}:{})).status,200);
+    const saved=await (await call("/api/chat/threads/"+id)).json();
+    assert.equal(saved.messages[0].mode,mode);assert.equal(saved.messages[0].planning,planning);
+    assert.equal(saved.messages[1].mode,mode);assert.equal(saved.messages[1].planning,planning);
+    assert.equal(saved.messages[1].plan,planning?"## Plan\\n1. Understand.\\n2. Answer.":undefined);
+  }
+});
+test("invalid mode or planning values are rejected, never coerced or dispatched",async()=>{
+  for(const mode of ["Viktor","Basic AI","unknown",null,1,{}]) assert.equal((await send({mode})).status,400);
+  for(const planning of ["true","false",null,0,1,[],{}]) assert.equal((await send({planning})).status,400);
+  assert.equal(sent.length,0);
+  assert.equal((await (await call("/api/chat/threads")).json()).threads.length,0);
+});
+test("optional plan is a string, persists across reads and is not replayed as an instruction",async()=>{
+  await send({mode:"viktor",planning:true});
+  for(const plan of [null,false,1,[],{}]) assert.equal((await callback(sent[0].payload,{plan})).status,400);
+  const plan="## Plan\\n- Keep this separate from conversation instructions.\\n<script>never execute</script>";
+  assert.equal((await callback(sent[0].payload,{plan})).status,200);
+  assert.equal((await getThread()).messages[1].plan,plan);
+  await callback(sent[0].payload,{plan:"Overwrite attempt"});
+  assert.equal((await getThread()).messages[1].plan,plan);
+  await send({text:"A follow-up",mode:"basic",planning:false});
+  assert.equal(sent[1].payload.mode,"basic");assert.equal(sent[1].payload.planning,false);
+  assert.ok(!JSON.stringify(sent[1].payload.messages).includes("conversation instructions"));
+  assert.ok(sent[1].payload.messages.every(m=>Object.keys(m).sort().join(",")==="content,role"));
+});
+test("long Unicode plans use chunked storage, are atomic and are deleted with their chat",async()=>{
+  await send({planning:true});
+  const plan="x".repeat(63999)+"🚀"+"y".repeat(70000);
+  await callback(sent[0].payload,{plan});
+  assert.equal((await getThread()).messages[1].plan,plan);
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM workspace_chat_plan_chunks").get().n,3);
+  const metadata=env.DB.db.prepare("SELECT metadata FROM workspace_chat_messages WHERE role='assistant'").get().metadata;
+  assert.ok(!metadata.includes("xxxx"),"plan is not squeezed into the D1 metadata value");
+  await call("/api/chat/threads/"+ID,{method:"DELETE"});
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM workspace_chat_plan_chunks").get().n,0);
+});
+test("concurrent callbacks cannot mix one plan with another answer",async()=>{
+  await send({mode:"viktor",planning:true});const payload=sent[0].payload;
+  await Promise.all([callback(payload,{answer:"First",plan:"First plan"}),callback(payload,{answer:"Second",plan:"Second plan"})]);
+  const saved=await getThread();assert.equal(saved.messages.length,2);
+  assert.equal(saved.messages[1].plan,saved.messages[1].content+" plan");
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM workspace_chat_plan_chunks").get().n,1);
+});
+test("adding the plan table keeps pre-existing chat messages readable",async()=>{
+  await send();await callback();
+  env.DB.db.exec("DROP TABLE workspace_chat_plan_chunks");
+  env.DB.db.prepare("UPDATE workspace_chat_messages SET metadata='{}'").run();
+  const saved=await getThread();
+  assert.equal(saved.messages.length,2);assert.equal(saved.messages[1].content,"A useful answer.");
+  assert.equal(saved.messages[1].plan,undefined);
+});
 test("callback needs no cookie, is idempotent, and reasoning is not replayed as an instruction",async()=>{
   await send(); const p=sent[0].payload;
   assert.equal((await callback(p)).status,200);
@@ -224,6 +294,8 @@ test("script uses safe text rendering, scoped polling and no external provider p
   assert.ok(!html.includes("Viktor agent handler"));
   assert.ok(!html.includes("Only configured model/effort pairs are shown"));
   assert.ok(!html.includes("openrouter.ai"));
+  assert.match(html,/pre.textContent=m.plan/);
+  assert.match(html,/chatMode="basic", planning=false/);
 });
 
 

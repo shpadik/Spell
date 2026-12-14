@@ -77,6 +77,15 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
 .voice[aria-pressed=true]{color:#eee9ff;background:#8f7bff28;box-shadow:0 0 0 1px #c2b2ff77;animation:voicePulse 1.4s ease-in-out infinite alternate;border-radius:50%}
 @keyframes voicePulse{to{box-shadow:0 0 0 5px #8f7bff10}}
 @media(prefers-reduced-motion:reduce){.voice[aria-pressed=true]{animation:none}}
+.chat-options{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 4px}
+.chat-modes{display:inline-flex;padding:3px;gap:3px;background:#ffffff05;border:1px solid #ffffff18;border-radius:12px}
+.chat-modes button{min-height:36px;padding:7px 14px;font-size:12px;border:1px solid transparent;border-radius:9px;color:var(--muted);background:none}
+.chat-modes button[aria-pressed=true]{color:var(--text);border-color:#ffffff20;background:#ffffff0d;box-shadow:inset 0 1px #ffffff08}
+.planning-toggle{display:flex;align-items:center;gap:7px;min-height:44px;font-size:12px;color:#d0ccd8;cursor:pointer;white-space:nowrap}
+.planning-toggle input{width:16px;height:16px;margin:0;accent-color:#b5a5e6}.planning-toggle:has(input:disabled){opacity:.4;cursor:not-allowed}
+.chat-mode-help{font-size:11px;line-height:1.6;color:var(--muted);margin:8px 4px 13px;min-height:18px}
+.message-plan pre{color:#d2cddb}.answer-title{font-size:12px;font-weight:600;color:#c8c3d3;margin:16px 0 8px}
+@media(max-width:375px){.chat-modes button{padding:7px 10px}.chat-options{gap:6px}}
 </style>
 </head>
 <body>
@@ -87,7 +96,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     <button class="new" id="newChat">＋ &nbsp; New chat</button>
     <div class="history-head"><span class="eyebrow">Past chats</span><span class="small muted">↙</span></div>
     <div id="history" class="history"></div>
-    <div class="side-foot">Your space to think things through.<br>Chats are saved to your private dashboard.<br><br>GitHub tools are not connected.</div>
+    <div class="side-foot">Your space to think things through.<br>Chats are saved to your private dashboard.<br><br>All models run through your Viktor workspace.</div>
   </aside>
   <main class="workspace">
     <header class="topbar">
@@ -108,7 +117,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
       </section>
       <aside class="notice glass" id="setupNotice"><span class="notice-icon" aria-hidden="true">◇</span><div><strong id="noticeTitle">Connecting your workspace</strong><br><span id="noticeText">Checking the Viktor webhook connection…</span><br><button id="openConnection" type="button" class="connection-button">Connect Viktor →</button></div></aside>
       <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
-      <div class="messages pending" id="pending" role="status" hidden>Viktor is working. This can take minutes. Your answer and reasoning summary appear together when the run finishes. You can reload safely; do not resend.</div>
+      <div class="messages pending" id="pending" role="status" hidden>Viktor is working. This can take minutes. Your reply and any plan or reasoning summary appear when the run finishes. You can reload safely; do not resend.</div>
       <div class="conversation-actions" id="conversationActions" hidden><button id="deleteChat">Delete this chat</button></div>
     </div>
     <div class="compose-area">
@@ -117,12 +126,20 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
         <div id="attachments" class="attachments" aria-label="Attachments"></div><p id="attachmentStatus" class="attachment-status" role="status" aria-live="polite" hidden></p>
         <label for="prompt" class="eyebrow" hidden>Message</label>
         <textarea id="prompt" aria-label="Message" placeholder="Message Viktor…" rows="2"></textarea>
+        <div class="chat-options">
+          <div class="chat-modes" role="group" aria-label="Answer style" aria-describedby="chatModeHelp">
+            <button type="button" data-chat-mode="basic" aria-pressed="true">Basic AI</button>
+            <button type="button" data-chat-mode="viktor" aria-pressed="false">Viktor</button>
+          </div>
+          <label class="planning-toggle" for="planning"><input id="planning" type="checkbox">Plan first</label>
+        </div>
+        <p class="chat-mode-help" id="chatModeHelp">A direct model answer, through Viktor. Lower cost.</p>
         <div class="tools"><div class="tool-left"><button type="button" class="icon-button" id="attach" aria-label="Attach photos or text files" title="Photos or text files">＋</button><button type="button" class="model-button" id="openModel" aria-haspopup="dialog">Choose model ⌄</button></div><button class="voice" id="voice" type="button" disabled aria-label="Start dictation" aria-pressed="false" aria-describedby="voiceStatus" title="Dictate using your browser’s speech service"><svg viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="2" width="8" height="15" rx="4"/><path d="M4 12v2a8 8 0 0 0 16 0v-2M12 22v5M8 27h8"/></svg></button><button class="send" id="send" type="submit" aria-label="Send message" disabled>↑</button><button id="stop" type="button" hidden>Stop waiting</button></div>
         <p class="voice-status" id="voiceStatus" role="status" aria-live="polite">Checking speech input support…</p>
         <label for="filePicker" hidden>Choose photos or text files</label>
         <input type="file" id="filePicker" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif,.heic,.heif,text/plain,text/markdown,.txt,.md,.csv,.json,.js,.py,.html,.css" multiple hidden>
       </form>
-      <p class="footnote">Messages use your Viktor credits · retained by Viktor for at least 14 days.<br>Answer-only · no GitHub access · reasoning summary after completion.</p>
+      <p class="footnote">Messages use your Viktor credits · retained by Viktor for at least 14 days.<br>Any plan or reasoning summary arrives with the completed reply.</p>
     </div>
   </main>
 </div>
@@ -195,6 +212,35 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     ultra:{name:"Ultra",model:"claude-opus-5-5",effort:"high",description:"Most capable — for complex, high-stakes work."}
   };
   let mode="custom", presetKey="smart", customChoice=null;
+  const chatPreferencesKey="viktor-router.chat-preferences";
+  let chatMode="basic", planning=false;
+  try {
+    const saved=JSON.parse(localStorage.getItem(chatPreferencesKey) || "{}");
+    if(saved?.mode==="basic" || saved?.mode==="viktor") chatMode=saved.mode;
+    planning=saved?.planning===true;
+  } catch { /* Blocked/corrupt browser storage must not block chat. */ }
+  function renderChatOptions() {
+    document.querySelectorAll("[data-chat-mode]").forEach(button=>{
+      button.setAttribute("aria-pressed",String(button.dataset.chatMode===chatMode));
+      button.disabled=busy || preparing;
+    });
+    $("planning").checked=planning; $("planning").disabled=busy || preparing;
+    $("chatModeHelp").textContent=(chatMode==="viktor" ?
+      "Viktor’s skills and workspace files. No outside changes or spending." :
+      "A direct model answer, through Viktor. Lower cost.") +
+      (planning ? " Includes a plan with the reply." : "");
+  }
+  function saveChatOptions() {
+    try { localStorage.setItem(chatPreferencesKey,JSON.stringify({mode:chatMode,planning})); }
+    catch { /* The current choice still works without browser storage. */ }
+    renderChatOptions();
+  }
+  document.querySelectorAll("[data-chat-mode]").forEach(button=>button.onclick=()=>{
+    if(busy || preparing) return;
+    chatMode=button.dataset.chatMode; saveChatOptions();
+  });
+  $("planning").onchange=()=>{ if(busy || preparing) return; planning=$("planning").checked; saveChatOptions(); };
+  renderChatOptions();
   const SpeechInput=window.SpeechRecognition || window.webkitSpeechRecognition;
   const voiceHint=SpeechInput ? "Voice uses your browser’s speech service; audio may be sent to its provider." : "Speech input is unavailable here. Try Chrome on Android, or type your message.";
   let speech=null;
@@ -315,6 +361,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   };
 
   function updateControls() {
+    renderChatOptions();
     if(speech && (!authenticated || busy || preparing)) cancelSpeech();
     $("voice").disabled=!SpeechInput || !authenticated || busy || preparing;
     $("composer").dataset.busy = String(busy);
@@ -341,13 +388,20 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     for (const m of messages) {
       const article = document.createElement("article"); article.className = "message " + m.role;
       const head = document.createElement("div"); head.className = "message-head";
-      head.textContent = m.role === "user" ? "YOU" : (catalog.find(c=>c.id===m.model)?.name || "VIKTOR") + (m.effort ? " · " + m.effort : "");
+      head.textContent = m.role === "user" ? "YOU" : (m.mode==="viktor"?"Viktor":"Basic AI") + " · " + (catalog.find(c=>c.id===m.model)?.name || "VIKTOR") + (m.effort ? " · " + m.effort : "");
       article.append(head);
+      if (m.plan) {
+        const details=document.createElement("details"), summary=document.createElement("summary"), pre=document.createElement("pre");
+        details.className="message-plan"; details.open=true; summary.textContent="Plan";
+        pre.textContent=m.plan; pre.tabIndex=0; pre.setAttribute("aria-label","Plan");
+        details.append(summary,pre); article.append(details);
+      }
       if (m.reasoning) {
         const details = document.createElement("details"), summary = document.createElement("summary"), pre = document.createElement("pre");
         summary.textContent = "Reasoning summary"; pre.textContent = "Written by the agent after the run, not raw or live model thinking.\n\n" + m.reasoning;
         details.append(summary,pre); article.append(details);
       }
+      if(m.plan) { const title=document.createElement("h3"); title.className="answer-title"; title.textContent="Answer"; article.append(title); }
       const body = document.createElement("div"); body.className = "message-body"; body.textContent = m.content; article.append(body);
       for (const a of m.attachments || []) {
         const label = document.createElement("p"); label.className = "small muted"; label.textContent = "Attached: " + a.name; article.append(label);
@@ -587,7 +641,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     e.preventDefault(); if($("send").disabled) return;
     const version=generation; busy=true; error(""); updateControls();
     try {
-      const data=await post("/api/chat/send",{id:current,text:$("prompt").value.trim(),model:selected.id,effort:selectedEffort(),
+      const data=await post("/api/chat/send",{id:current,text:$("prompt").value.trim(),model:selected.id,effort:selectedEffort(),mode:chatMode,planning,
         attachments:attachments.map(({name,type,data_base64})=>({name,type,data_base64}))});
       if(!authenticated || version!==generation) return;
       $("prompt").value=""; attachments=[]; renderAttachments(); applyThread(data.thread,true);

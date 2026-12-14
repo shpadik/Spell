@@ -45,6 +45,7 @@ globalThis.fetch = async (url, init) => {
       dispatch(new Request(payload.callback_url, { method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({job_id:payload.job_id,status:"done",
           answer:"Start small, learn quickly.\n\n1. Choose one clear outcome for your first week.\n2. Build the smallest version that tests the idea.\n3. Share it with a few people and decide what comes next.\n\nLocal webhook fixture — no Viktor agent was called.",
+          ...(payload.planning ? {plan:"## A small, reversible start\n1. Clarify the outcome.\n2. Compare the options.\n3. Try one small step and review.\n\nLocal "+(payload.mode==="viktor"?"Viktor":"Basic AI")+" planning fixture — no agent was called."} : {}),
           reasoning:"Local fixture summary: compared a large launch with a smaller, reversible pilot.\nA focused first step makes feedback more useful."}) })).catch(console.error);
     }, 4000);
     return Response.json({accepted:true},{status:202});

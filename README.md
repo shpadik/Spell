@@ -32,13 +32,16 @@ Without a connection, Chat explains what is missing and disables sending. The da
 - `chat-models.json` mirrors the actual Viktor webhook-handler configuration: **14 models / 67 exact model-effort pairs**. This is a checked-in handler catalog, not a live provider catalog. Update the handlers and this file together. Unsupported pairs are rejected rather than silently substituted.
 - The picker follows the supplied Viktor screenshots: neutral rounded composer, white circular send button, custom-model sheet layout with a dashboard-glass/liquid-orb thinking rail. Four-stop models have no Max. Only documented recommendations are marked; the recommended setting gets a subtle halo. Other levels grow in animation intensity; reduced motion disables animations. Balanced / Smart / Ultra presets select exact supported model/effort pairs. The grouped, searchable model list uses bundled provider logos, relative price marks and fast flags from the references (not live pricing/speed guarantees). Search never changes the chosen model until a row is selected. Unsupported “Not recommended” models are omitted rather than offered as broken choices. The microphone now supports browser speech-to-text (Chrome on Android): tap to dictate, tap again to stop, review the words in your draft, then send. No audio goes to Viktor or the chat webhook. The browser may send audio to its speech-service provider; a visible note explains this before recording. HTTPS, microphone permission, a supported device language and a reachable browser speech service are required. Unsupported browsers retain typing and show a clear explanation. Recognition is single-utterance, not a background/continuous recorder; silence may end it automatically.
 - The native phone picker supplies Photos/Google Photos/Files where the device offers them. There is no Google Photos API. Normal multi-MB phone photos are prepared **on the device**: a smaller JPEG copy (at most 1,280 pixels on the longest edge, quality/dimensions reduced further as needed) is attached automatically with a preview. The original is unchanged and never uploaded. JPEG/PNG/WebP/AVIF and browser-decodable HEIC/HEIF are accepted; unsupported decoding gets a plain JPEG/PNG suggestion. Up to **three photos or plain-text/code files, 100 KB total after preparation** are sent conservatively while the real webhook body limit is unverified. A single photo targets at most 80 KB, reserving space for text/other files; simultaneous photos share the remaining allowance. This keeps base64 overhead around 134 KB plus JSON, under the existing 250 KB browser-request guard. Very large originals (>40 MB or >60 megapixels) are refused for device-memory safety. PDFs are not supported. The browser message JSON transport guard is 250 KB. These are attachment/request-safety bounds, not generation or usage allowances.
-- Every send saves a user message and job, returns **202**, and dispatches one webhook through `waitUntil`. The full conversation is replayed oldest first, with attachments on the newest message only. Prior reasoning summaries are not replayed. A reload resumes polling without resending. One in-flight message per conversation preserves ordering; distinct chats are unrestricted.
+- Every send saves a user message and job, returns **202**, and dispatches one webhook through `waitUntil`. The full conversation is replayed oldest first, with attachments on the newest message only. Prior plans and reasoning summaries are not replayed. A reload resumes polling without resending. One in-flight message per conversation preserves ordering; distinct chats are unrestricted.
 - Runs use **Viktor credits and Viktor's limits**. There are **no site rate/day/spending caps, output-token budgets, answer-length caps or conversation-message-count limits**. The site does not truncate answers. Answer content is chunked in D1 to avoid a single-value size ceiling. Recent 50 chats is a navigation window, not a creation cap; older data is retained until deleted.
 - This is asynchronous, **not token streaming**. Runs can take minutes, especially with high effort. The answer and optional **Reasoning summary** arrive together when the agent finishes. The summary is a short agent-written account, not raw or live model thinking. Answers are rendered safely as text; Markdown syntax is preserved but not interpreted.
 - No automatic resends/retries: uncertain webhook delivery remains waiting because another send could charge twice. Explicit non-2xx refusal becomes an error. The **15-second deadline is only webhook delivery**, not generation. Stop waiting cannot cancel/refund Viktor; it ignores late replies. Deleting a chat also ignores late replies.
 - Each message gets a random, one-message callback capability; only its SHA-256 hash is stored. Duplicate/concurrent callbacks acknowledge without rewriting. The token expires after **24 hours for security**, not as a model output budget. Completed-job metadata is pruned after its retention window on API access.
-- D1 chat tables retain titles, messages, attachment data and summaries until deletion; operator backups may retain deleted data. Viktor retains webhook event payloads for **at least 14 days**. Deleting here cannot delete those Viktor files.
-- This is answer-only. GitHub access, repository tools, writes and background actions are not included. Saved advanced routing/memory/retry/timeout settings do **not** affect Chat.
+- D1 chat tables retain titles, messages, plans, attachment data and summaries until deletion; operator backups may retain deleted data. Viktor retains webhook event payloads for **at least 14 days**. Deleting here cannot delete those Viktor files.
+- Choose **Basic AI** for a direct model answer through Viktor (the default, lower-cost option), or **Viktor** for the workspace's skills, files and allowed read access. Viktor mode does not send, spend or change things outside the workspace; that permission boundary is enforced by the workspace handler, not a browser tool runner. All models still come through the same Viktor webhook.
+- **Plan first** is available in **both** modes, independently of Balanced / Smart / Ultra (which remain model/effort shortcuts only). Planning starts off. The browser remembers the last mode and planning choices; only these preferences, never messages or attachments, go in localStorage. If storage is blocked, the current choices still work.
+- A returned **Plan** appears expanded above the answer and survives reload/history. It arrives with the completed reply, not as a live progress feed. Plans and reasoning are displayed as safe plain text, preserving Markdown syntax without interpreting HTML, and are not replayed as instructions in later messages. Plans are chunked in D1 like answers, without a new app length limit.
+- Saved advanced routing/memory/retry/timeout settings do **not** affect Chat.
 
 **No app caps does not mean an unlimited platform.** Workers Free CPU/request quotas, webhook payload limits, D1 storage/query/batch limits, browser memory and Viktor credits/model availability still apply. Very large threads or answers can hit those platform limits; high-volume/large-output load testing has not been done. A password holder can spend your Viktor credits without an added site spending cap.
 
@@ -52,19 +55,21 @@ The single webhook receives:
   "job_id": "<message UUID>",
   "model": "<exact catalog id>",
   "effort": "high",
+  "mode": "basic",
+  "planning": false,
   "messages": [{"role": "user", "content": "Hello"}],
   "attachments": [{"name": "notes.txt", "type": "text/plain", "data_base64": "..."}],
   "callback_url": "https://viktor-router.<account>.workers.dev/api/chat/callback/<UUID>?token=<one-message capability>"
 }
 ```
 
-`attachments` is optional and newest-only. The tokenized **inbound webhook URL itself is never included in the event**, nor is any reusable callback secret. Handlers POST once, with safe duplicate retries, to the supplied callback:
+`mode` is `basic` or `viktor` (omitted means `basic`); `planning` is a boolean (omitted means `false`). Unknown modes and non-boolean planning values are rejected. Both choices apply per message, independently of model/effort. `attachments` is optional and newest-only. The tokenized **inbound webhook URL itself is never included in the event**, nor is any reusable callback secret. Handlers POST once, with safe duplicate retries, to the supplied callback:
 
 ```json
 {"job_id":"<UUID>","status":"done","answer":"<Markdown text>","reasoning":"<short written summary>"}
 ```
 
-`status` may be `error`. The new callback route is cookie-free, capability-authenticated and message-scoped. Callback origin must match `https://([a-z0-9]+-)?viktor-router.<account>.workers.dev`; optional version prefixes work for previews. Custom domains need coordinated handler/Worker changes before Chat works there. The localhost exception exists only under the explicit test-server fixture flag.
+The callback may also include an optional `"plan": "<Markdown string>"`; the handler returns it when planning was requested. It is validated, stored separately from the answer, and returned in history. Older callbacks without `plan` continue to work. `status` may be `error`. The new callback route is cookie-free, capability-authenticated and message-scoped. Callback origin must match `https://([a-z0-9]+-)?viktor-router.<account>.workers.dev`; optional version prefixes work for previews. Custom domains need coordinated handler/Worker changes before Chat works there. The localhost exception exists only under the explicit test-server fixture flag.
 
 ## Settings
 
@@ -117,6 +122,7 @@ PREVIEW_WORKSPACE=1 PORT=8788 node test/dev-server.mjs
 # Playwright + Chromium installed outside this dependency-free repository:
 PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-chat.cjs
 PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-speech.cjs
+PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-modes.cjs
 npx --yes wrangler deploy --dry-run --outdir /tmp/router-build
 ```
 
