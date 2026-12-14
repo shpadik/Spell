@@ -63,6 +63,9 @@ async function schema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chat_chunks (
       message_id TEXT NOT NULL, part INTEGER NOT NULL, content TEXT NOT NULL,
       PRIMARY KEY(message_id, part))`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chat_plan_chunks (
+      message_id TEXT NOT NULL, part INTEGER NOT NULL, content TEXT NOT NULL,
+      PRIMARY KEY(message_id, part))`),
   ]);
 }
 async function expire(env) {
@@ -132,18 +135,28 @@ async function thread(env, id) {
     }
     byID.get(part.id).content += part.content;
   }
+  const plans = (await q(env, `SELECT m.id, c.content FROM workspace_chat_messages m
+    JOIN workspace_chat_plan_chunks c ON c.message_id = m.id WHERE m.chat_id = ? ORDER BY m.seq, c.part`, id).all()).results;
+  for (const part of plans) {
+    const message = byID.get(part.id);
+    if (message) message.plan = (message.plan || "") + part.content;
+  }
   return { id: row.id, title: row.title, messages, job: publicJob(latest) };
 }
-function contentStatements(env, id, content) {
+function contentStatements(env, id, content, kind = "answer") {
+  // Fixed SQL for each kind: callback input is never used as a SQL identifier.
+  const insert = kind === "plan" ?
+    `INSERT INTO workspace_chat_plan_chunks (message_id, part, content)
+      SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?)` :
+    `INSERT INTO workspace_chat_chunks (message_id, part, content)
+      SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?)`;
   const statements = [];
-  // Chunk storage avoids imposing D1's per-value ceiling on an entire answer.
+  // Chunk storage avoids imposing D1's per-value ceiling on an answer or plan.
   for (let start = 0, part = 0; start < content.length || part === 0; part++) {
     let end = Math.min(start + 64000, content.length);
     const code = content.charCodeAt(end - 1);
     if (end < content.length && code >= 0xD800 && code <= 0xDBFF) end--;
-    statements.push(q(env, `INSERT INTO workspace_chat_chunks (message_id, part, content)
-      SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?)`,
-    id, part, content.slice(start, end), id));
+    statements.push(q(env, insert, id, part, content.slice(start, end), id));
     start = end;
   }
   return statements;
@@ -188,10 +201,15 @@ export async function chatCallback(request, env, url) {
   const data = parsed.data;
   if (data?.job_id !== id || !["done", "error"].includes(data.status) || typeof data.answer !== "string" ||
       !data.answer.trim() ||
-      (data.reasoning !== undefined && typeof data.reasoning !== "string"))
+      (data.reasoning !== undefined && typeof data.reasoning !== "string") ||
+      (data.plan !== undefined && typeof data.plan !== "string"))
     return reply({ error: "Invalid callback body." }, 400);
-  const assistant = { reasoning: data.reasoning || "",
-    model: job.model, effort: job.effort };
+  // One in-flight message per chat: its last user message owns the request options.
+  // Old messages predate these fields and retain Basic AI / planning-off semantics.
+  const requestMessage = await q(env, "SELECT metadata FROM workspace_chat_messages WHERE chat_id = ? AND role = 'user' ORDER BY seq DESC LIMIT 1", job.chat_id).first();
+  const options = JSON.parse(requestMessage?.metadata || "{}");
+  const assistant = { reasoning: data.reasoning || "", mode: options.mode === "viktor" ? "viktor" : "basic",
+    planning: options.planning === true, model: job.model, effort: job.effort };
   const now = Date.now(), messageID = crypto.randomUUID();
   await env.DB.batch([
     q(env, `UPDATE workspace_chat_jobs SET status = ?, error = ?
@@ -202,6 +220,7 @@ export async function chatCallback(request, env, url) {
       AND EXISTS (SELECT 1 FROM workspace_chat_jobs WHERE id = ? AND status = ?)`,
     messageID, job.chat_id, JSON.stringify(assistant), job.chat_id, id, id, data.status),
     ...contentStatements(env, messageID, data.answer),
+    ...(data.plan ? contentStatements(env, messageID, data.plan, "plan") : []),
     q(env, `UPDATE workspace_chats SET active_job = NULL, updated_at = ? WHERE id = ? AND active_job = ?
       AND EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?)`, now, job.chat_id, id, messageID),
   ]);
@@ -252,6 +271,7 @@ export async function webhookChat(request, env, url, ctx) {
     if (method === "DELETE") {
       await env.DB.batch([
         q(env, "UPDATE workspace_chat_jobs SET status = 'cancelled', error = 'Chat deleted.' WHERE chat_id = ?", threadID),
+        q(env, "DELETE FROM workspace_chat_plan_chunks WHERE message_id IN (SELECT id FROM workspace_chat_messages WHERE chat_id = ?)", threadID),
         q(env, "DELETE FROM workspace_chat_chunks WHERE message_id IN (SELECT id FROM workspace_chat_messages WHERE chat_id = ?)", threadID),
         q(env, "DELETE FROM workspace_chat_messages WHERE chat_id = ?", threadID),
         q(env, "DELETE FROM workspace_chats WHERE id = ?", threadID),
@@ -281,9 +301,13 @@ export async function webhookChat(request, env, url, ctx) {
   if (parsed.response) return parsed.response;
   const data = parsed.data, model = CATALOG.find(m => m.id === data?.model);
   const attachments = attachmentsOf(data?.attachments);
+  if ((data?.mode !== undefined && !["basic", "viktor"].includes(data.mode)) ||
+      (data?.planning !== undefined && typeof data.planning !== "boolean"))
+    return reply({ error: "Choose Basic AI or Viktor, and turn planning on or off." }, 400);
   if (!idOK(data?.id) || typeof data.text !== "string" || !data.text.trim() ||
       !model || !model.efforts.includes(data.effort) || !attachments)
     return reply({ error: "Enter a message, a listed model/effort pair and valid attachments (100 KB total)." }, 400);
+  const mode = data.mode === undefined ? "basic" : data.mode, planning = data.planning === true;
   const now = Date.now(), id = crypto.randomUUID(), token = capability();
   await q(env, "INSERT OR IGNORE INTO workspace_chats (id, title, updated_at) VALUES (?, ?, ?)",
     data.id, data.text.trim().slice(0, 80), now).run();
@@ -298,12 +322,12 @@ export async function webhookChat(request, env, url, ctx) {
       id, data.id, model.id, data.effort, await hash(token), now + TTL, now, data.id, id),
     q(env, `INSERT INTO workspace_chat_messages (id, chat_id, role, metadata)
       SELECT ?, ?, 'user', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)`,
-      messageID, data.id, JSON.stringify(attachments.length ? { attachments } : {}), data.id, id),
+      messageID, data.id, JSON.stringify({ mode, planning, ...(attachments.length ? { attachments } : {}) }), data.id, id),
     ...contentStatements(env, messageID, data.text.trim()),
   ]);
   if (!claim[0].meta?.changes) return reply({ error: "This chat already has a message in progress. Reopen it to keep waiting." }, 409);
   const saved = await thread(env, data.id);
-  const payload = { kind: "chat.message", job_id: id, model: model.id, effort: data.effort,
+  const payload = { kind: "chat.message", job_id: id, model: model.id, effort: data.effort, mode, planning,
     messages: saved.messages.map(({ role, content }) => ({ role, content })),
     ...(attachments.length ? { attachments } : {}),
     callback_url: `${origin}/api/chat/callback/${id}?token=${token}` };
