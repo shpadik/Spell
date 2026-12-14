@@ -28,8 +28,11 @@ const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LA
    await page.locator("#connectCredits:not([disabled])").click();
    // Observe actual local script-shaped request -> capability callback -> cache.
    await page.waitForTimeout(450);await page.reload();
-   await page.locator("#remaining").filter({hasText:"4,200"}).waitFor();
-   assert.match(await page.locator("#creditPools").innerText(),/300.*80.*not summed/);
+   await page.locator("#billingPool").filter({hasText:"4,200"}).waitFor();
+   assert.equal(await page.locator("#remaining").innerText(),"Credit pools");
+   assert.equal(await page.locator("#rewardPool").innerText(),"80");
+   assert.equal(await page.locator("#topUpPool").innerText(),"300");
+   assert.match(await page.locator("#creditPoolHelp").innerText(),/not a combined spendable total/);
    assert.match(await page.locator("#jobs").innerText(),/600.*This month/);
    assert.match(await page.locator("#creditSource").innerText(),/Viktor account SDK/);
    await shots("connected");
@@ -51,7 +54,9 @@ const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LA
      pools:{top_up:metric(12),reward:metric(null)},
      bridge:{available:true,enabled:true,status:state==="error"?"error":state==="partial"?"partial":"connected",error:state==="error"?"No snapshot received before expiry.":state==="partial"?"Workspace snapshot is incomplete; unavailable fields are not zero.":""}};
     await page.reload();await page.waitForFunction(()=>!document.querySelector("#app").inert);
-    await page.locator("#remaining").filter({hasText:state==="zero"?"0":state==="stale"?"123":"—"}).waitFor();
+    await page.locator("#billingPool").filter({hasText:state==="zero"?"0":state==="stale"?"123":"—"}).waitFor();
+    assert.equal(await page.locator("#remaining").innerText(),"Credit pools");
+    assert.equal(await page.locator("#rewardPool").innerText(),"—");
     await shots(state);
    }
    await page.unroute("**/credits");

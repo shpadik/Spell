@@ -83,6 +83,16 @@ main {
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .count span { font-size: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.count[data-pools="true"] b { font-size: 26px; }
+.credit-pools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.credit-pools[hidden] { display: none; }
+.credit-pool { min-width: 0; padding: 12px; border: 1px solid var(--edge); border-radius: 14px; background: var(--glass); }
+.credit-pool span, .credit-pool small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.credit-pool strong { display: block; margin: 6px 0; font-size: 28px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.credit-pool small { color: var(--muted); }
+@media (max-width: 480px) {
+  .credit-pools { grid-template-columns: 1fr; }
+}
 .meter { margin-top: 14px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .meter i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); transform-origin: left; transform: scaleX(0); }
 .jobs { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -334,13 +344,18 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
       <span class="label">Viktor workspace credits</span>
       <span class="head-actions"><a class="linkbtn" href="/chat">Chat ↗</a><button class="linkbtn" id="openSettings" type="button" aria-haspopup="dialog">Settings</button><button class="linkbtn" id="lock" type="button">Lock</button></span>
     </div>
-    <div class="count" aria-live="polite">
+    <div class="count" id="creditCount" aria-live="polite">
       <b id="remaining">—</b><span id="total">Unavailable</span>
     </div>
     <div class="meter" role="progressbar" aria-label="Workspace credits remaining" id="meter" hidden><i id="meterFill"></i></div>
+    <div class="credit-pools" id="creditPools" aria-label="Reported workspace credit pools" aria-live="polite" hidden>
+      <div class="credit-pool"><span>Reward credits</span><strong id="rewardPool">—</strong><small id="rewardPoolStatus">Unavailable</small></div>
+      <div class="credit-pool"><span>Billing credits</span><strong id="billingPool">—</strong><small id="billingPoolStatus">Unavailable</small></div>
+      <div class="credit-pool"><span>Top-up credits</span><strong id="topUpPool">—</strong><small id="topUpPoolStatus">Unavailable</small></div>
+    </div>
+    <p class="jobs" id="creditPoolHelp" hidden>Rewards can fund work after the other pools. Shared-billing workspaces use the payer’s credits instead. Reported balances are not a combined spendable total.</p>
     <div class="row" style="margin-top:10px"><span class="jobs" id="jobs">Workspace usage unavailable · Per-webhook cost unavailable</span></div>
     <p class="jobs" id="creditSource">Source: not connected · Updated: never</p>
-    <p class="jobs" id="creditPools"></p>
     <p class="addon-help" id="creditConnection">Connect this workspace once using its approved Chat webhook. No API key or Cloudflare secret to enter.</p>
     <div class="row"><button class="linkbtn" id="connectCredits" type="button" disabled>Connect workspace credits</button>
       <button class="linkbtn" id="refreshCredits" type="button" hidden>Refresh credits</button>
@@ -627,7 +642,12 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     $("badge").style.scale = "1";
     $("total").textContent = "Unavailable";
     $("creditSource").textContent = "Source: not connected · Updated: never";
-    $("creditPools").textContent = $("creditMessage").textContent = "";
+    $("creditMessage").textContent = "";
+    $("creditPools").hidden = $("creditPoolHelp").hidden = true;
+    $("creditCount").dataset.pools = "false";
+    ["reward","billing","topUp"].forEach(function(pool) {
+      $(pool + "Pool").textContent = "—"; $(pool + "PoolStatus").textContent = "Unavailable";
+    });
     $("creditConnection").textContent = "Sign in to view this workspace’s credit connection.";
     $("connectCredits").disabled = true; $("refreshCredits").hidden = $("disconnectCredits").hidden = true;
     $("meterFill").style.transform = "scaleX(0)";
@@ -699,21 +719,28 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
         typeof metric.source === "string" && metric.source.length > 0 &&
         typeof metric.updated_at === "string" && Number.isFinite(Date.parse(metric.updated_at));
     }
-    var known = verified(balance), stale = balance.status === "stale";
-    $("remaining").textContent = known ? fmt(balance.value) : "—";
-    $("badge").textContent = known && !stale ? short(balance.value) : "—";
-    $("total").textContent = known ? (stale ? "Stale balance" : (balance.label || "Workspace credits remaining")) : "Unavailable";
+    var known = verified(balance), stale = balance.status === "stale", hasPools = !!c.pools;
+    // No billing-only zero or guessed sum may stand in for all spendable credits.
+    $("creditCount").dataset.pools = hasPools ? "true" : "false";
+    $("remaining").textContent = hasPools ? "Credit pools" : known ? fmt(balance.value) : "—";
+    $("badge").textContent = hasPools ? "Pools" : known && !stale ? short(balance.value) : "—";
+    $("total").textContent = hasPools ? "Reported separately" : known ? (stale ? "Stale balance" : (balance.label || "Workspace credits remaining")) : "Unavailable";
     $("meter").hidden = true; // No invented grant/denominator or progress percentage.
     $("meterFill").style.transform = "scaleX(0)";
     $("badge").style.scale = "1";
     $("jobs").textContent = verified(usage) ? (usage.status === "stale" ? "Stale · " : "") +
       fmt(usage.value) + " credits used · Workspace · " + (usage.period === "this_month" ? "This month" : ((usage.window || {}).start_time || "") + " – " + ((usage.window || {}).end_time || "")) : "Workspace usage unavailable · Per-webhook cost unavailable";
-    var sourceMetric = known ? balance : verified(usage) ? usage : null;
+    var pools = c.pools || {};
+    var sourceMetric = known ? balance : verified(pools.reward || {}) ? pools.reward :
+      verified(pools.top_up || {}) ? pools.top_up : verified(usage) ? usage : null;
     $("creditSource").textContent = sourceMetric ? "Source: " + sourceMetric.source + " · Updated: " +
       sourceMetric.updated_at + (sourceMetric.status === "stale" ? " · Stale; refresh to update" : "") : "Source: not connected · Updated: never";
-    var pools = c.pools || {};
-    function poolText(metric, label) { return label + ": " + (verified(metric || {}) ? fmt(metric.value) + (metric.status === "stale" ? " (stale)" : "") : "Unavailable"); }
-    $("creditPools").textContent = c.pools ? poolText(pools.top_up, "Top-up") + " · " + poolText(pools.reward, "Reward") + " · Reported separately, not summed" : "";
+    $("creditPools").hidden = $("creditPoolHelp").hidden = !hasPools;
+    [[pools.reward,"reward"],[balance,"billing"],[pools.top_up,"topUp"]].forEach(function(item) {
+      var metric = item[0] || {}, valid = verified(metric), id = item[1] + "Pool";
+      $(id).textContent = valid ? fmt(metric.value) : "—";
+      $(id + "Status").textContent = !valid ? "Unavailable" : metric.status === "stale" ? "Stale · refresh to update" : "Last reported";
+    });
     var bridge = c.bridge || {};
     $("connectCredits").disabled = !bridge.available || !!bridge.enabled;
     $("connectCredits").hidden = !!bridge.enabled || !!bridge.api_available;
@@ -734,8 +761,10 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     }).catch(function (error) {
       if (authenticated && request === creditRequest) {
         var previous = credits || {};
-        renderCredits({ balance: Object.assign({}, previous.balance, { status: "stale" }),
-          usage: Object.assign({}, previous.usage, { status: "stale" }) });
+        function staleMetric(metric) { return Object.assign({}, metric, {status:"stale"}); }
+        renderCredits(Object.assign({}, previous, {balance:staleMetric(previous.balance),
+          usage:staleMetric(previous.usage), ...(previous.pools ? {pools:{
+            reward:staleMetric(previous.pools.reward),top_up:staleMetric(previous.pools.top_up)}} : {})}));
       }
       throw error;
     });

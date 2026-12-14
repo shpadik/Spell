@@ -261,3 +261,18 @@ required; this branch does not export real billing data or deploy anything.
 Offline bridge checks: `node --test test/keyless-billing.test.mjs`.
 `PREVIEW_WORKSPACE=1` uses only invented snapshot values and local callbacks.
 No production D1, token or billing credential is needed for tests.
+
+
+### Displaying SDK credit pools
+
+Reward credits are permanent credits that can fund work after rollover/billing/
+top-up pools; they are not unusable points. Workspaces billed through another
+workspace spend that payer's credits instead. Reference:
+https://viktor.com/help/category/credits/how-credits-work and the verified Viktor
+account plans reference. The SDK exposes no rollover balance or documented
+formula defining the relationship of `credits_balance` and top-up/rollover.
+Do not invent an all-in total. The dashboard shows Reward, Billing and Top-up
+prominently with independent zero/unavailable/stale states and a shared-billing
+caveat. The orb is labelled Pools rather than repeating a billing-only zero.
+This display change does not alter the bridge/callback protocol, enable polling,
+request more account data, or change manual refresh.
