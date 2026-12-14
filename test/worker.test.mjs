@@ -629,7 +629,7 @@ test("sourced balance is separate from usage and becomes explicitly stale on ref
   await assert.rejects(ui.context.loadCredits(), /offline/);
   assert.equal(ui.$("remaining").textContent, "0");
   assert.equal(ui.$("total").textContent, "Stale balance");
-  assert.match(ui.$("creditSource").textContent, /Viktor.*2026.*Refresh failed/);
+  assert.match(ui.$("creditSource").textContent, /Viktor.*2026.*Stale; refresh/);
 });
 
 test("an ended session stops the rest of a pasted batch", async () => {
@@ -928,6 +928,11 @@ test("settings UI meter follows the tier cap, blocks an over-cap save, and rende
   assert.equal(ui.$("sessionCount").textContent, "1 (this device)");
 });
 
+// Explicit API refresh; dashboard GET is always cache-only.
+const refreshCall = () => dashboard.fetch(new Request("https://viktor-router.claudeiscool67.workers.dev/api/billing/refresh", {
+  method:"POST", headers: {Cookie:sessionCookie, "Content-Type":"application/json"}, body:"{}",
+}), env, executionContext());
+async function refreshedCredits() { await refreshCall(); return credits(); }
 // Optional billing integration: all keys/responses are invented fixtures; no network leaves tests.
 test("optional billing API is fixed-origin, authenticated, cached and workspace-scoped", async () => {
   env.VIKTOR_BILLING_API_KEY = "fixture-only-api-key";
@@ -936,7 +941,7 @@ test("optional billing API is fixed-origin, authenticated, cached and workspace-
     return Response.json(url.endsWith("/credits") ? {total_credits: 0} :
       {total_credits: 25, window: {start_time: "2026-12-01T00:00:00Z", end_time: "2027-01-01T00:00:00Z", timezone: "UTC"}});
   };
-  const c = await credits();
+  const c = await refreshedCredits();
   assert.equal(c.balance.value, 0);
   assert.equal(c.balance.status, "current");
   assert.equal(c.usage.value, 25);
@@ -950,9 +955,9 @@ test("optional billing API is fixed-origin, authenticated, cached and workspace-
     assert.equal(init.method, "GET");
   }
   assert.ok(!JSON.stringify(c).includes("fixture-only"));
-  await credits(); assert.equal(sent.length, 2, "cached without background polling");
+  await refreshedCredits(); assert.equal(sent.length, 2, "cached without background polling");
   delete env.VIKTOR_BILLING_API_KEY;
-  assert.equal((await credits()).balance.value, null);
+  assert.equal((await refreshedCredits()).balance.value, null);
 });
 test("billing auth failure, invalid numbers, redirect and malformed data are unavailable not zero", async () => {
   for (const fail of [() => new Response("private-error", {status:403}),
@@ -960,7 +965,7 @@ test("billing auth failure, invalid numbers, redirect and malformed data are una
       () => new Response("{bad")]) {
     env.VIKTOR_BILLING_API_KEY = "fixture-" + Math.random();
     globalThis.fetch = async () => fail();
-    const c = await credits();
+    const c = await refreshedCredits();
     assert.equal(c.balance.value, null);
     assert.equal(c.balance.status, "unavailable");
     assert.ok(!JSON.stringify(c).includes("private"));
@@ -973,16 +978,16 @@ test("billing retains last successful values only as stale and clears cache on k
   globalThis.fetch = async url => Response.json(url.endsWith("/credits") ? {total_credits: 123} :
     {total_credits: 12, window: {start_time:"2026-12-01", end_time:"2027-01-01", timezone:"UTC"}});
   try {
-    const current = await credits();
+    const current = await refreshedCredits();
     now += 61000;
     globalThis.fetch = async () => {throw Error("offline");};
-    const stale = await credits();
+    const stale = await refreshedCredits();
     assert.equal(stale.balance.value, 123);
     assert.equal(stale.balance.status, "stale");
     assert.equal(stale.balance.updated_at, current.balance.updated_at);
     assert.equal(stale.usage.status, "stale");
     env.VIKTOR_BILLING_API_KEY = "fixture-new-account";
-    assert.equal((await credits()).balance.value, null);
+    assert.equal((await refreshedCredits()).balance.value, null);
   } finally {Date.now = realNow;}
 });
 test("billing API is never contacted before dashboard authentication", async () => {
@@ -995,7 +1000,7 @@ test("billing fetch has a bounded timeout even when fetch ignores abort", async 
   env.VIKTOR_BILLING_API_KEY = "fixture-timeout";
   globalThis.fetch = async () => new Promise(() => {});
   const start = performance.now();
-  const c = await credits();
+  const c = await refreshedCredits();
   assert.equal(c.balance.value, null);
   assert.ok(performance.now() - start < 4500);
 });
@@ -1004,11 +1009,11 @@ test("billing honors Retry-After and bounds response bytes", async () => {
   try {
     env.VIKTOR_BILLING_API_KEY = "fixture-rate";
     globalThis.fetch = async () => {sent.push(1); return new Response(null, {status:429, headers:{"Retry-After":"120"}});};
-    await credits(); assert.equal(sent.length, 2);
-    now += 61000; await credits(); assert.equal(sent.length, 2);
+    await refreshedCredits(); assert.equal(sent.length, 2);
+    now += 61000; await refreshedCredits(); assert.equal(sent.length, 2);
     env.VIKTOR_BILLING_API_KEY = "fixture-too-big";
     globalThis.fetch = async () => new Response("x".repeat(65537));
-    assert.equal((await credits()).balance.value, null);
+    assert.equal((await refreshedCredits()).balance.value, null);
   } finally {Date.now = realNow;}
 });
 test("revocation while billing is loading prevents a billing response", async () => {
@@ -1017,5 +1022,5 @@ test("revocation while billing is loading prevents a billing response", async ()
     env.DB.db.prepare("UPDATE router_auth SET session_hash = NULL").run();
     return new Response(null, {status:403});
   };
-  assert.equal((await call("/credits", {}, dashboard)).status, 401);
+  assert.equal((await refreshCall()).status, 401);
 });

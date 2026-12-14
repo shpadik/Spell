@@ -3,7 +3,7 @@ import PAGE from "./page.html";
 import CHAT_PAGE from "./chat.html";
 import { webhookChat, chatCallback } from "./webhook-chat.js";
 import { webhookMetadata } from "./webhook-metadata.mjs";
-import { billingMetrics } from "./viktor-billing.mjs";
+import { readBridge, resetBridge, requestBridge, billingRoute, billingCallback } from "./keyless-billing.mjs";
 
 // This switch controls only the legacy pipeline. The separate Chat tab needs DB.
 const CHAT_ENABLED = false;
@@ -617,6 +617,8 @@ export default {
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     } });
     if (path.startsWith("/auth/")) return auth(request, env, url);
+    if (method === "POST" && path.startsWith("/api/billing/callback/"))
+      return billingCallback(request, env, url);
     // Agent replies authenticate with a random, expiring capability for this
     // message only, not a browser cookie or the parked CALLBACK_SECRET.
     if (method === "POST" && path.startsWith("/api/chat/callback/"))
@@ -635,7 +637,8 @@ export default {
       (["DELETE", "PATCH"].includes(method) && /^\/webhooks\/[a-f0-9-]{36}$/.test(path));
     const settingsRoute = path === "/settings" && ["GET", "POST"].includes(method);
     const workspaceChatRoute = path.startsWith("/api/chat/");
-    const api = workspaceChatRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
+    const bridgeRoute = path.startsWith("/api/billing/");
+    const api = workspaceChatRoute || bridgeRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
@@ -643,7 +646,22 @@ export default {
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // Reads are private too. Do not loosen the parked webhook route switch.
     if (workspaceChatRoute && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
-    if (workspaceChatRoute) return webhookChat(request, env, url, ctx);
+    if (bridgeRoute) {
+      const response = await billingRoute(request, env, url, ctx);
+      if (!await signedIn(request, await authRow(env), env))
+        return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
+      return response;
+    }
+    if (workspaceChatRoute) {
+      const response = await webhookChat(request, env, url, ctx);
+      if (path === "/api/chat/connection" && ["POST","DELETE"].includes(method) && response.ok) {
+        await resetBridge(env);
+        // This owner's specifically approved source auto-connects on normal save.
+        // Other Viktor URLs retain Chat only; no billing discovery/fetch is attempted.
+        if (method === "POST") await requestBridge(env, url, ctx, true);
+      }
+      return response;
+    }
     if (webhookRoute) return webhooks(request, env, url);
     if (settingsRoute) return settings(request, env, url);
     await schema(env);
@@ -651,7 +669,7 @@ export default {
       const completed = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'done'").first()).n);
       // Historical manual amounts remain in D1 for safe rollback, but are never
       // read as balances, summed, or converted into a fictional per-job charge.
-      const metrics = await billingMetrics(env);
+      const metrics = await readBridge(env);
       if (!await signedIn(request, await authRow(env), env))
         return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
       return json({ total: null, per_job: null, completed_jobs: completed, used: null, remaining: null, ...metrics });

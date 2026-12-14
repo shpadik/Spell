@@ -35,6 +35,15 @@ async function providerJSON(path, key, signal) {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 const validNumber = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+// Dashboard reads are cache-only. Explicit refresh is the only network entry.
+export function cachedBillingMetrics(env) {
+  const key = env.VIKTOR_BILLING_API_KEY, entry = cache.get(env);
+  if (typeof key !== "string" || !key.trim() || !entry || entry.key !== key) return unavailable();
+  if (Date.now() < entry.retry_at) return entry.data;
+  const stale = metric => metric?.value !== null && metric?.source ?
+    {...metric, status: "stale", reason: "Refresh to update the last reported value."} : metric;
+  return {balance: stale(entry.data.balance), usage: stale(entry.data.usage)};
+}
 export async function billingMetrics(env) {
   const key = env.VIKTOR_BILLING_API_KEY;
   if (typeof key !== "string" || !key.trim()) {cache.delete(env); return unavailable();}

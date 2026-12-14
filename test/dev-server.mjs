@@ -40,6 +40,16 @@ globalThis.fetch = async (url, init) => {
   }
   if (String(url) !== env.VIKTOR_WEBHOOK_URL) return realFetch(url, init);
   const payload = JSON.parse(init.body);
+  if (workspaceFixture && payload.purpose === "router.billing.snapshot.v1") {
+    // Explicit fabricated SDK-shaped snapshot; never contact a real workspace.
+    setTimeout(() => dispatch(new Request(payload.callback_url, {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({
+        request_id:payload.job_id, connection_id:payload.connection_id, observed_at:new Date().toISOString(),
+        billing_credits:4200, top_up_credits:300, reward_credits:80, usage_this_month:600, error:null,
+      })
+    })).catch(console.error), 300);
+    return Response.json({accepted:true},{status:202});
+  }
   if (workspaceFixture && payload.kind === "chat.message") {
     setTimeout(() => {
       dispatch(new Request(payload.callback_url, { method:"POST", headers:{"Content-Type":"application/json"},

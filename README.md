@@ -213,3 +213,51 @@ PLAYWRIGHT_MODULE=/tmp/router-browser/node_modules/playwright node test/ui-live-
 
 The synthetic fixture measures local click-to-echo, mock receipt, progress-to-DOM
 and final-callback-to-DOM timing. These are not production latency guarantees.
+
+
+## Keyless workspace credit bridge (reviewed activation required)
+
+This custom bridge is pinned to this owner's exact Viktor inbound source and exact
+production Router origin in `keyless-billing.mjs`. An arbitrary Viktor webhook does
+not expose billing. The owner has approved snapshot sharing to all shared-password
+viewers. Saving the approved Chat URL auto-connects; existing saves use **Connect
+workspace credits**. No user-managed API key or Cloudflare secret is required.
+
+Authenticated `POST /api/billing/connect`, `/refresh`, `/disconnect` control sharing.
+`GET /credits` and `GET /api/billing/status` only read cache, including the optional
+advanced API adapter. No timer initiates billing reads. Save/connect and explicit
+manual Refresh send a reserved deterministic script request (not a model task).
+They may use platform credits. Refreshes coalesce for 30 seconds / while pending.
+An explicit retry of a failed delivery after 30 seconds revokes the old capability.
+Pending requests expire after five minutes. The dashboard's existing 30-second
+reads only observe cache; account usage can post later, so this is a snapshot, not
+settled realtime or per-message cost.
+
+Only `model=router.billing`, `effort=snapshot`,
+`purpose=router.billing.snapshot.v1`, `kind=chat.message`, `messages=[]` is reserved.
+The existing unsupported-selection script handles this pair; none of the 67 agent
+subscriptions match. Existing Chat fields/callback behavior remain unchanged.
+Request includes UUID `job_id`, UUID `connection_id`, UTC `requested_at`/`expires_at`
+and a short-lived callback URL. This URL and the inbound token are secrets: never log
+them. Callback POST is a separate namespace `/api/billing/callback/<request-id>`,
+with a one-use random 256-bit capability stored SHA-256-hashed, exact origin,
+generation, expiry, bounded schema/body and atomic update/consume checks.
+
+Callback keys: `request_id`, `connection_id`, `observed_at`, `billing_credits`,
+`top_up_credits`, `reward_credits`, `usage_this_month`, `error`.
+Numbers are nullable nonnegative JS-safe integers; `error` is null or
+`billing_unavailable`. SDK pools are displayed separately, never summed. Monthly
+usage is workspace-wide `this_month`, not an inferred billing window. Valid partial
+fields update independently; missing fields remain unavailable. Total read failure
+retains the previous snapshot visibly stale; age >5 minutes is stale. Disconnect
+or replacing/removing Chat clears cache and invalidates pending generation.
+
+Workspace counterpart: `/work/viktor/bhaggu55pkgxhcyrkrsmha/viktor-router/billing_bridge.py`.
+It reads only supported account SDK calls and constructs the fixed snapshot, never
+copies inbound claimed balances. The workspace config remains **enabled:false**.
+App review/deployment and a separate deliberate workspace activation are still
+required; this branch does not export real billing data or deploy anything.
+
+Offline bridge checks: `node --test test/keyless-billing.test.mjs`.
+`PREVIEW_WORKSPACE=1` uses only invented snapshot values and local callbacks.
+No production D1, token or billing credential is needed for tests.
