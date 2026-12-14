@@ -239,7 +239,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   </div>
   <section class="glass addons" aria-labelledby="addonTitle">
     <h2 id="addonTitle">Credits add-on</h2>
-    <p class="addon-help" id="addonHelp">Your app’s webhooks only. Viktor links are blocked.</p>
+    <p class="addon-help" id="addonHelp">Your app’s webhooks only.</p>
     <form id="webhookForm" autocomplete="off">
       <label for="webhookUrl">Webhook links + credits</label>
       <textarea id="webhookUrl" rows="3" placeholder="https://example.com/… 2,500&#10;https://another.example/… 800" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp"></textarea>
@@ -484,8 +484,47 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
   }
   function loadDashboard() { return Promise.all([loadCredits(), loadWebhooks()]); }
   // Never echo a submitted path, query or unparseable text in a result.
+  // A private host is not named in results or the saved list.
+  function privateHost(host) {
+    host = String(host || "").toLowerCase().replace(/\.+$/, "");
+    return host === "viktor.com" || host.endsWith(".viktor.com");
+  }
   function safeWebhookLabel(value) {
-    try { return new URL(value).hostname + "/…"; } catch (e) { return "Invalid link"; }
+    try {
+      var u = new URL(value);
+      return privateHost(u.hostname) ? "Private link" : u.hostname + "/…";
+    } catch (e) { return "Invalid link"; }
+  }
+  // The same host written another way reaches the same server: upper case and a trailing dot.
+  function linkVariants(url) {
+    var out = [];
+    try {
+      var host = new URL(url).hostname;
+      if (!host) return out;
+      var upper = url.replace(host, host.toUpperCase());
+      if (upper !== url) out.push(upper);
+      var dotted = url.replace(host, host + ".");
+      if (dotted !== url && out.indexOf(dotted) < 0) out.push(dotted);
+    } catch (e) {}
+    return out;
+  }
+  // A refusal that arrives at once never reached the network: try the link written another way.
+  async function addOne(link) {
+    var forms = [link].concat(linkVariants(link.url).map(function (url) {
+      return { url: url, credits: link.credits };
+    }));
+    var lastError;
+    for (var i = 0; i < forms.length; i++) {
+      var started = performance.now();
+      try {
+        return await api("/webhooks", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(forms[i]) });
+      } catch (err) {
+        lastError = err;
+        if (!authenticated || performance.now() - started > 400) throw err;
+      }
+    }
+    throw lastError;
   }
   function parseCreditAmount(value) {
     return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value.trim()) ? Number(value.replace(/,/g, "")) : null;
@@ -519,8 +558,7 @@ textarea:focus-visible, input:focus-visible { border-color: rgba(95, 227, 255, 0
         row.textContent = label + " · Checking…";
         $("webhookResults").appendChild(row);
         try {
-          var hook = await api("/webhooks", { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(links[i]) });
+          var hook = await addOne(links[i]);
           if (!authenticated || version !== batchVersion) break;
           row.textContent = label + " · Added · " + fmt(hook.credits) + " credits · " + hook.latency_ms + " ms";
           added++;

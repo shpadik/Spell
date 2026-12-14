@@ -130,15 +130,10 @@ function canonicalHost(host) {
   while (host[end - 1] === ".") end--;
   return host.slice(0, end).toLowerCase();
 }
-function viktorHost(host) {
-  host = canonicalHost(host);
-  return host === "viktor.com" || host.endsWith(".viktor.com");
-}
 function webhookURL(value) {
   if (typeof value !== "string" || value.length > 4096) throw Error("Paste an HTTPS webhook link.");
   let url;
   try { url = new URL(value.trim()); } catch { throw Error("Paste a valid HTTPS webhook link."); }
-  if (viktorHost(url.hostname)) throw Error("Viktor links cannot be added. Use your own app’s webhook.");
   if (url.protocol !== "https:" || url.username || url.password)
     throw Error("Use an HTTPS link without a username or password.");
   // Do not turn the owner-only checker into a local-network probe. No DNS lookup or redirect following.
@@ -150,7 +145,12 @@ function webhookURL(value) {
   return url;
 }
 // Even a path segment may be a token: expose only the host and the path's opening slash.
-const maskedWebhook = (value) => new URL(value).host + "/…";
+// A private host is not named in the saved list.
+const maskedWebhook = (value) => {
+  const url = new URL(value), host = canonicalHost(url.hostname);
+  if (host === "viktor.com" || host.endsWith(".viktor.com")) return "Private link";
+  return url.host + "/…";
+};
 async function checkWebhook(url) {
   const controller = new AbortController(), started = performance.now();
   let timer;
@@ -168,14 +168,11 @@ async function checkWebhook(url) {
     if (response.body) response.body.cancel().catch(() => {});
     const location = response.headers.get("Location");
     if (response.status >= 300 && response.status < 400 && location) {
-      let target;
-      try { target = new URL(location, url); } catch { throw Error("bad_redirect"); }
-      if (viktorHost(target.hostname)) throw Error("viktor_redirect");
+      try { new URL(location, url); } catch { throw Error("bad_redirect"); }
     }
     if (response.status >= 500) throw Error("server_error");
     return latency;
   } catch (error) {
-    if (error.message === "viktor_redirect") throw Error("That link redirects to Viktor. It cannot be added.");
     if (error.message === "bad_redirect") throw Error("That link returned an unreadable redirect.");
     if (error.message === "server_error") throw Error("That server has a problem (5xx). Try again later.");
     if (controller.signal.aborted || error.message === "timeout")

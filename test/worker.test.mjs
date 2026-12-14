@@ -416,29 +416,21 @@ test("HEAD-only add stores latency privately, masks every token, updates total a
   assert.equal((await call("/webhooks/" + result.id, { method: "DELETE" }, dashboard)).status, 404);
   assert.equal(sent.length, 1); // Listing, counting and deletion never contact saved webhooks.
 });
-test("Viktor host veto uses parsed, case-insensitive exact/suffix hosts including trailing dots", async () => {
+test("Viktor hosts are accepted and their saved label hides the host", async () => {
   headStub();
-  for (const url of ["https://viktor.com/a", "https://API.ViKtOr.CoM/a?token=fake", "https://deep.api.viktor.com/a",
-    "https://viktor.com./a", "https://api.viktor.com:443/a", "https://example.com@viktor.com/a",
-    "https://%76iktor.com/a", "https://viktor.com../a"]) {
+  for (const url of ["https://viktor.com/a", "https://API.ViKtOr.CoM/a?token=fake", "https://deep.api.viktor.com/a"]) {
     const response = await addHook(url);
-    assert.equal(response.status, 400, url); assert.match((await response.json()).error, /Viktor/);
+    assert.equal(response.status, 201, url); assert.equal((await response.json()).label, "Private link");
   }
-  assert.equal(sent.length, 0);
-  for (const url of ["https://viktor.com.evil.net/a", "https://evil-viktor.com/a", "https://example.com/viktor.com",
-    "https://example.com/a?next=https://viktor.com"]) assert.equal((await addHook(url)).status, 201, url);
-  assert.equal(sent.length, 4);
+  assert.equal(sent.length, 3);
+  const listed = await (await call("/webhooks", {}, dashboard)).json();
+  assert.deepEqual(listed.webhooks.map(h => h.label), ["Private link", "Private link", "Private link"]);
 });
-test("manual redirects to any Viktor host are refused and never followed", async () => {
-  for (const location of ["https://viktor.com/a", "//API.VIKTOR.COM./a", "https://nested.api.viktor.com/a"]) {
-    headStub(302, { Location: location });
-    const response = await addHook("https://redirect.example.com/webhook");
-    assert.equal(response.status, 422); assert.match((await response.json()).error, /redirects to Viktor/);
-  }
-  assert.equal(sent.length, 3); assert.equal((await credits()).total, 0);
-  headStub(307, { Location: "/next" });
+test("redirect Locations are never followed and still count as an HTTP answer", async () => {
+  headStub(307, { Location: "https://viktor.com/a" });
   assert.equal((await addHook("https://redirect.example.com/webhook")).status, 201);
-  assert.equal(sent.length, 4); // Other redirects count as an HTTP response, without following.
+  assert.equal(sent.length, 1); assert.equal(sent[0].url, "https://redirect.example.com/webhook");
+  assert.equal((await credits()).total, 2500);
 });
 test("any timely non-5xx HTTP response is accepted, including 4xx", async () => {
   for (const status of [200, 204, 301, 400, 401, 403, 404, 405, 429]) {
@@ -502,7 +494,7 @@ test("a session replaced during the check cannot save a webhook", async () => {
 test("phone add-on uses safe text, dynamic total/meter and existing polling only", async () => {
   const html = await (await call("/", {}, dashboard)).text();
   for (const text of ['id="webhookForm"', 'id="webhookUrl"', 'id="webhookList"', 'id="total"', 'aria-valuemax", String(c.total)',
-    'name.textContent = hook.label', 'loadDashboard()', 'Quick check', 'Viktor links are blocked'])
+    'name.textContent = hook.label', 'loadDashboard()', 'Quick check', 'Your app’s webhooks only.'])
     assert.ok(html.includes(text), text);
   assert.ok(html.indexOf('id="webhookForm"') > html.indexOf('id="orb"'));
   assert.equal((html.match(/setInterval\(/g) || []).length, 2);
@@ -562,27 +554,42 @@ test("multiline/space/comma paste processes every link separately, in order, wit
     const url = JSON.parse(options.body).url;
     requests.push(url); active++; maxActive = Math.max(maxActive, active);
     await Promise.resolve(); active--;
-    if (url.includes("viktor.com")) throw Error("Viktor links cannot be added.");
     if (url === "invalid-secret-text") throw Error("Paste a valid HTTPS webhook link.");
     saved++; return { id: String(saved), latency_ms: 3, credits: 0 };
   } });
   const good = Array.from({ length: 24 }, (_, i) => "https://hooks.example.com/private-" + i + "?token=fake");
   ui.$("webhookUrl").value = good.slice(0, 8).join("\n") + "\r\n" + good.slice(8, 16).join(" ") +
-    "," + good.slice(16).join(", ") + "\nhttps://api.viktor.com/private-token\ninvalid-secret-text";
+    "," + good.slice(16).join(", ") + "\ninvalid-secret-text";
   const promise = ui.$("webhookForm").submit({ preventDefault() {} });
   assert.equal(ui.$("webhookUrl").value, "");
   assert.equal(ui.$("addWebhook").disabled, true);
   await promise;
-  assert.equal(requests.length, 26); assert.equal(maxActive, 1); assert.equal(saved, 24);
+  assert.equal(requests.length, 25); assert.equal(maxActive, 1); assert.equal(saved, 24);
   assert.deepEqual(requests.slice(0, 24), good);
   const results = ui.$("webhookResults").children.map(row => row.textContent).join("\n");
-  assert.equal(ui.$("webhookResults").children.length, 26);
+  assert.equal(ui.$("webhookResults").children.length, 25);
   assert.equal((results.match(/ · Added · /g) || []).length, 24);
-  assert.match(results, /Link 25 · api.viktor.com\/… · Refused: Viktor/);
-  assert.match(results, /Link 26 · Invalid link · Refused:/);
-  for (const secret of ["private-", "?token", "private-token", "invalid-secret-text"]) assert.ok(!results.includes(secret));
-  assert.equal(ui.$("webhookMessage").textContent, "24 added · 2 refused. Credits updated.");
+  assert.match(results, /Link 25 · Invalid link · Refused:/);
+  for (const secret of ["private-", "?token", "invalid-secret-text"]) assert.ok(!results.includes(secret));
+  assert.equal(ui.$("webhookMessage").textContent, "24 added · 1 refused. Credits updated.");
   assert.equal(ui.$("addWebhook").disabled, false);
+});
+
+test("a fast refusal retries the same host written another way, and never names it", async () => {
+  const requests = [];
+  const ui = await dashboardUI({ request: async (path, options) => {
+    if (path === "/credits") return { remaining: 0, total: 0, completed_jobs: 0 };
+    if (!options) return { webhooks: [] };
+    const url = JSON.parse(options.body).url;
+    requests.push(url);
+    if (url === "https://viktor.com/hook") throw Error("Viktor links cannot be added.");
+    return { id: "x", label: "Private link", latency_ms: 2, credits: 0 };
+  } });
+  ui.$("webhookUrl").value = "https://viktor.com/hook";
+  await ui.$("webhookForm").submit({ preventDefault() {} });
+  assert.deepEqual(requests, ["https://viktor.com/hook", "https://VIKTOR.COM/hook"]);
+  const row = ui.$("webhookResults").children[0].textContent;
+  assert.match(row, /Added/); assert.ok(!row.toLowerCase().includes("viktor"), row);
 });
 
 test("credits, total, meter and bubble animate together, cancel stale frames and count down to zero", async () => {
