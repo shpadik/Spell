@@ -17,13 +17,12 @@ function server(port, cwd, fixture=false, legacy=false) {
   return new Promise((resolve,reject) => { child.stdout.on("data", b => { if(String(b).includes("http://")) resolve(); }); child.stderr.on("data",b => process.stderr.write(b)); child.on("error",reject); child.on("exit",code => { if(code) reject(Error("Preview exited "+code)); }); });
 }
 const PASSWORD=require("node:crypto").randomBytes(11).toString("base64url"); // 15-character manager-shaped fixture; never a real credential.
-// Signed in and usable: chat hides #app until then, the dashboard keeps it inert.
+// Signed in and usable: the page keeps #app hidden until the session is confirmed.
 const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
-// Chat is the home page; the dashboard and its Settings are one link away from it.
+// One page: credits and Settings are the sheet behind ⚙.
 async function openDashboard(page){
- const tab=page.locator('.tabs a[href="/dashboard"]');
- if(await tab.isVisible())await tab.click();else{await page.locator("#openHistory").click();await page.locator('#historyDialog a[href="/dashboard"]').click();}
- await page.waitForURL("**/dashboard");await appReady(page);
+ if(!await page.locator("#settingsDialog[open]").count())await page.locator("#openSettings").click();
+ await page.locator("#settingsDialog[open]").waitFor();
 }
 async function phonePhotoFixture(page) {
   const data=await page.evaluate(()=>{
@@ -87,22 +86,26 @@ async function login(page,url,capture) {
       await appReady(page);
       assert.equal(await page.locator("#locked").isVisible(),false,"device remembered without entering password twice");
       await openDashboard(page);
-      await page.locator("#openSettings").click();
-      await page.locator("#settingsDialog[open]").waitFor();
       await page.getByRole("button",{name:"About Your Viktor connection",exact:true}).click();
       assert.equal(await page.locator("#settingHelp0").isVisible(),true);
       assert.equal(await page.locator("#pinForm").count(),0);
       await page.screenshot({path:path.join(out,`settings-after-${name}.png`)});
-      await page.locator("#chatWebhookUrl").fill("https://api.viktor.com/api/triggers/in/webhook/ui-fixture?token=WRITE-ONLY-UI-FIXTURE");
-      await page.locator("#saveChatWebhook").click();
-      await page.locator("#chatWebhookState").filter({hasText:"Connected"}).waitFor();
-      assert.equal(await page.locator("#chatWebhookUrl").inputValue(),"");
+      // The one webhook form: the connection sheet, opened on top of Settings.
+      await page.locator("#settingsConnection").click();await page.locator("#connectionDialog[open]").waitFor();
+      await page.locator("#connectionUrl").fill("https://api.viktor.com/api/triggers/in/webhook/ui-fixture?token=WRITE-ONLY-UI-FIXTURE");
+      await page.locator("#saveConnection").click();
+      await page.locator("#connectionMessage").filter({hasText:"Saved."}).waitFor();
+      assert.equal(await page.locator("#connectionUrl").inputValue(),"");
+      await page.locator("#closeConnection").click();
+      await page.locator("#chatWebhookState").filter({hasText:"connected for Chat"}).waitFor();
       assert.ok(!(await page.locator("#settingsDialog").innerText()).includes("WRITE-ONLY-UI-FIXTURE"));
+      await page.locator("#settingsConnection").click();await page.locator("#connectionDialog[open]").waitFor();
       page.once("dialog",d=>d.accept());
-      await page.locator("#removeChatWebhook").click();
+      await page.locator("#disconnectChat").click();
+      await page.locator("#connectionMessage").filter({hasText:"Disconnected."}).waitFor();
+      await page.locator("#closeConnection").click();
       await page.locator("#chatWebhookState").filter({hasText:"Not connected"}).waitFor();
       await page.locator("#closeSettings").click();
-      await page.getByRole("link",{name:"Chat ↗"}).click();
       await page.getByText("Connect your workspace",{exact:true}).waitFor();
       assert.match(await page.locator("#noticeText").innerText(),/Paste your Viktor/);
       await page.locator("#prompt").fill("A no-key test");
@@ -133,10 +136,11 @@ async function login(page,url,capture) {
       await page.locator("#modelRow").click();
       assert.equal(await page.locator(".model-option").count(),14);
       assert.deepEqual(await page.locator(".provider-heading").allTextContents(),["Anthropic","OpenAI","Google","xAI"]);
-      assert.equal(await page.locator(".model-option .provider-logo").evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0)),true);
-      for(const [id,title] of [["claude-fable-5-2","Claude"],["gpt-6-astra","OpenAI"],["gemini-4-hydrogen","Gemini"],["grok-4.7","Grok"]]) {
-        const src=await page.locator(`[data-model="${id}"] img`).getAttribute("src");
-        assert.ok(Buffer.from(src.split(",")[1],"base64").toString().includes("<title>"+title+"</title>"),"model-family logo, not a company mark: "+id);
+      // Provider marks are the page's inline symbols (the preview's own icons), never a fetched image.
+      assert.equal(await page.locator(".model-option img").count(),0);
+      for(const [id,provider] of [["claude-fable-5-2","anthropic"],["gpt-6-astra","openai"],["gemini-4-hydrogen","google"],["grok-4.7","xai"]]) {
+        assert.equal(await page.locator(`[data-model="${id}"] svg.pi use`).getAttribute("href"),"#p-"+provider,id);
+        assert.equal(await page.locator("#p-"+provider).count(),1);
       }
       assert.equal(await page.locator(".model-option .fast-mark").count(),8);
       await page.screenshot({path:path.join(out,`model-list-${name}-fixture.png`)});
@@ -154,13 +158,14 @@ async function login(page,url,capture) {
       // Native range keyboard semantics, and preserve a custom model/effort across presets.
       await page.locator("#effort").focus(); await page.keyboard.press("End");
       assert.equal(await page.locator("#effort").inputValue(),"3");
-      await page.locator("#presetMode").click();
-      assert.equal(await page.locator("#presetRange").getAttribute("max"),"2");
-      await page.locator("#presetRange").focus(); await page.keyboard.press("End");
-      assert.equal(await page.locator("#presetRange").getAttribute("aria-valuetext"),"Ultra");
-      await page.keyboard.press("ArrowLeft");
-      assert.equal(await page.locator("#presetRange").getAttribute("aria-valuetext"),"Smart");
-      const presetBoxes=await page.evaluate(()=>["presetDescription","presetModel","presetEnergy","presetRange"].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,y:r.y};}));
+      // Presets: the preview's aura slider (role=slider, arrow keys) and its three labelled stops.
+      await page.locator('[data-preset="ultra"]').click();
+      assert.equal(await page.locator("#aura").getAttribute("aria-valuemax"),"2");
+      assert.match(await page.locator("#aura").getAttribute("aria-valuetext"),/^Ultra/);
+      await page.locator("#aura").focus(); await page.keyboard.press("ArrowLeft");
+      assert.match(await page.locator("#aura").getAttribute("aria-valuetext"),/^Smart/);
+      assert.equal(await page.locator("#chipName").innerText(),"Smart");
+      const presetBoxes=await page.evaluate(()=>["presetDescription","presetModel","aura","stops"].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,y:r.y};}));
       assert.ok(presetBoxes[0].y<presetBoxes[1].y && presetBoxes[1].y<presetBoxes[2].y,"description and model/price precede the three-stop rail");
       await page.screenshot({path:path.join(out,`preset-smart-${name}-fixture.png`)});
       await page.locator("#customMode").click();
@@ -204,12 +209,10 @@ async function login(page,url,capture) {
       await page.getByText("Reasoning summary",{exact:true}).click();
       await page.screenshot({path:path.join(out,`conversation-${name}-fixture.png`)});
       const oldTitle = await page.locator(".message.user .message-body").innerText();
-      await page.locator(name==="phone"?"#mobileNew":"#newChat").click();
+      await page.locator("#openHistory").click();await page.locator("#menuNew").click();await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
       assert.equal(await page.locator("#messages .message").count(),0); // The public-progress row also carries .message.
-      if(name==="phone") {
-        await page.locator("#openHistory").click();
-        await page.locator("#mobileHistory button").filter({hasText:"Help me turn"}).first().click();
-      } else await page.locator("#history button").filter({hasText:"Help me turn"}).first().click();
+      await page.locator("#openHistory").click();
+      await page.locator("#history button").filter({hasText:"Help me turn"}).first().click();
       await page.locator(".message.assistant").waitFor();
       assert.equal(await page.locator(".message.user .message-body").innerText(),oldTitle);
       await page.reload();
@@ -220,7 +223,7 @@ async function login(page,url,capture) {
       await page.waitForFunction(()=>document.querySelectorAll("#messages .message").length===0);
       // Every preset is a real exact pair sent through the existing asynchronous path.
       for(const [key,model,effort] of [["balanced","gpt-6.1-sol","medium"],["smart","claude-opus-5-5","medium"],["ultra","claude-opus-5-5","high"]]) {
-        await page.locator("#openModel").click(); await page.locator("#presetMode").click();
+        await page.locator("#openModel").click();
         await page.locator(`[data-preset="${key}"]`).click();
         assert.equal(await page.locator(`[data-preset="${key}"]`).getAttribute("aria-pressed"),"true");
         assert.equal(await page.locator("#customContent").isVisible(),false);
@@ -230,10 +233,10 @@ async function login(page,url,capture) {
         await page.locator("#send").click(); const payload=(await request).postDataJSON();
         assert.equal(payload.model,model); assert.equal(payload.effort,effort);
         await page.locator(".message.assistant").waitFor();
-        await page.locator(name==="phone"?"#mobileNew":"#newChat").click();
+        await page.locator("#openHistory").click();await page.locator("#menuNew").click();await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
       }
       console.log(`${name}: PASS all three presets delivered exact model/effort pairs via local callback fixture`);
-      await page.locator("#lock").click();
+      await page.evaluate(()=>document.getElementById("lock").click()); // Lock lives in Settings and the side menu.
       await page.locator("#locked:not([hidden])").waitFor();
       assert.equal(await page.locator("#messages").innerText(),"");
       await context.close();

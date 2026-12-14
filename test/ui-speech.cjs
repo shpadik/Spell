@@ -70,13 +70,13 @@ async function fixture() {
       await page.evaluate(()=>window.SpeechRecognition.prototype.start=function(){this.onstart?.();});
       await page.locator("#voice").click();
       await page.evaluate(()=>window.lateSpeech=window.testSpeech);
-      await page.locator(name==="phone"?"#mobileNew":"#newChat").click();
+      await page.locator("#openHistory").click();await page.locator("#menuNew").click();await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
       await page.evaluate(()=>window.lateSpeech.result("Must not leak."));
       assert.equal(await page.locator("#prompt").inputValue(),"");
       assert.equal(await page.evaluate(()=>window.lateSpeech.aborted),true);
       // Sign-out stops the microphone before the network round trip.
       await page.locator("#voice").click();
-      await page.locator("#lock").click();
+      await page.evaluate(()=>document.getElementById("lock").click()); // Lock lives in Settings and the side menu.
       await page.locator("#locked:not([hidden])").waitFor();
       assert.equal(await page.evaluate(()=>window.testSpeech.aborted),true);
       assert.deepEqual(errors,[]);

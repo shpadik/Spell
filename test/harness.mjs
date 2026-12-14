@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-// Loads worker.js under plain Node with page.html inlined and an in-memory stand-in for D1.
+// Loads worker.js under plain Node with the one page (chat.html) inlined and an in-memory stand-in for D1.
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -8,13 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export async function loadWorker({ chatEnabled } = {}) {
-  const page = readFileSync(join(root, "page.html"), "utf8");
-  let src = readFileSync(join(root, "worker.js"), "utf8").replace(
-    'import PAGE from "./page.html";',
-    `const PAGE = ${JSON.stringify(page)};`
-  );
-  src = src.replace('import CHAT_PAGE from "./chat.html";',
-    `const CHAT_PAGE = ${JSON.stringify(readFileSync(join(root, "chat.html"), "utf8"))};`);
+  let src = readFileSync(join(root, "worker.js"), "utf8").replace('import APP_PAGE from "./chat.html";',
+    `const APP_PAGE = ${JSON.stringify(readFileSync(join(root, "chat.html"), "utf8"))};`);
   const adapter = join(mkdtempSync(join(tmpdir(), "vr-chat-")), "webhook-chat.mjs");
   const catalog = readFileSync(join(root, "chat-models.json"), "utf8");
   writeFileSync(adapter, readFileSync(join(root, "webhook-chat.js"), "utf8")

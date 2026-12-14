@@ -6,7 +6,7 @@ const args=process.argv.slice(2), [head,base,out]=args.length>2?args:[args[0],nu
 const generated=()=>require("node:crypto").randomBytes(11).toString("base64url");
 const PASSWORD=generated(), NEXT=generated();
 fs.mkdirSync(out,{recursive:true});
-// Signed in and usable: chat hides #app until then, the dashboard keeps it inert.
+// Signed in and usable: the page keeps #app hidden until the session is confirmed.
 const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
 async function serve(root,port) {
  const child=spawn(process.execPath,["test/dev-server.mjs"],{cwd:root,env:{...process.env,PORT:String(port)},stdio:["ignore","pipe","inherit"]});children.push(child);
@@ -25,8 +25,8 @@ async function serve(root,port) {
   await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
   await page.locator("#password").fill(PASSWORD);await page.locator("#confirmPassword").fill(PASSWORD);
   await page.locator("#unlock").click();
-  // Sign-in is on the chat home page; a Settings link survives it and lands in Settings on the dashboard.
-  if(label==="after")await page.waitForURL(url+"/dashboard#settings");
+  // Sign-in and Settings share the one page; a Settings link survives the sign-in and opens the sheet.
+  if(label==="after")await page.waitForURL(url+"/#settings");
   await appReady(page).catch(async e=>{await page.screenshot({path:path.join(out,`error-${label}.png`)});console.log(await page.locator("body").innerText());throw e});
   await page.waitForTimeout(150);
   results[label]={deepLinkOpened:await page.locator("#settingsDialog").evaluate(el=>el.open)};
@@ -34,7 +34,7 @@ async function serve(root,port) {
   if(!results[label].deepLinkOpened)await page.locator("#openSettings").click();
   await page.locator("#sessionCount").filter({hasText:/1/}).waitFor();
   results[label].phone=await page.evaluate(()=>{
-   const drawer=document.querySelector("#settingsDialog"),scroll=document.querySelector("#settingsScroll"),foot=document.querySelector(".drawer-foot");
+   const drawer=document.querySelector("#settingsDialog"),scroll=document.querySelector("#settingsScroll"),foot=document.querySelector(".settings-foot");
    return {drawerWidth:drawer.clientWidth,scrollWidth:scroll.scrollWidth,scrollClient:scroll.clientWidth,footerBottom:foot.getBoundingClientRect().bottom,viewport:innerHeight};
   });
   await page.screenshot({path:path.join(out,`settings-${label}-phone.png`)});
@@ -68,27 +68,27 @@ async function serve(root,port) {
    assert.equal((await(await context.request.get(url+"/auth/status")).json()).authenticated,true);
    assert.equal((await(await other.request.get(url+"/auth/status")).json()).authenticated,false);
    await page.locator("#closeSettings").click();
-   await page.reload();await page.waitForFunction(()=>!document.querySelector("#app").inert);
+   await page.reload();await appReady(page);
    // Actual phone taps on settings switches and save; reload proves persistence.
-   await page.locator("#openSettings").click();await page.locator(".advanced-settings summary").click();
+   await page.locator("#openSettings").click();await page.locator(".advanced summary").click();
    const toggle=page.locator("#autoSummarize"),prior=await toggle.isChecked();
    await toggle.locator("..").click();assert.equal(await toggle.isChecked(),!prior);
    await page.locator("#saveSettings").click();await page.locator("#settingsStatus").filter({hasText:"Saved"}).waitFor();
-   await page.locator("#closeSettings").click();await page.reload();await page.waitForFunction(()=>!document.querySelector("#app").inert);
-   await page.locator("#openSettings").click();await page.locator(".advanced-settings summary").click();await page.waitForTimeout(100);
+   await page.locator("#closeSettings").click();await page.reload();await appReady(page);
+   await page.locator("#openSettings").click();await page.locator(".advanced summary").click();await page.waitForTimeout(100);
    assert.equal(await toggle.isChecked(),!prior);
    await page.locator("#closeSettings").click();
    for(const width of [320,375,430,768,1440]){
     await page.setViewportSize({width,height:844});await page.locator("#openSettings").click();
-    assert.ok(await page.locator(".drawer-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth),`overflow ${width}`);
+    assert.ok(await page.locator(".settings-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth),`overflow ${width}`);
     await page.locator("#closeSettings").click();
    }
    // Signed-out #settings survives the successful login navigation.
-   await page.locator("#lock").click();await page.locator("#locked").waitFor({state:"visible"});
+   await page.locator("#openSettings").click();await page.locator("#lock").click();await page.locator("#locked").waitFor({state:"visible"});
    await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
    await page.locator("#password").fill(NEXT);await page.locator("#unlock").click();
    await page.locator("#settingsDialog[open]").waitFor();
-   assert.equal(new URL(page.url()).pathname,"/dashboard");
+   assert.equal(new URL(page.url()).pathname,"/");
    await page.locator("#closeSettings").click();await page.locator("#openSettings").click();
   } else {
    assert.equal(results[label].deepLinkOpened,false);assert.equal(results[label].firstStillSignedIn,false);

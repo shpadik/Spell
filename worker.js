@@ -1,6 +1,6 @@
 // Parked single-workspace chat; add-on webhooks are stored and counted only.
-import PAGE from "./page.html";
-import CHAT_PAGE from "./chat.html";
+// The one page: chat, credits, webhooks and settings (Settings is a sheet, not a route).
+import APP_PAGE from "./chat.html";
 import { webhookChat, chatCallback } from "./webhook-chat.js";
 import { webhookMetadata } from "./webhook-metadata.mjs";
 import { readBridge, resetBridge, requestBridge, billingRoute, billingCallback } from "./keyless-billing.mjs";
@@ -611,11 +611,16 @@ async function callback(request, env, url, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, method = request.method;
-    // Chat is the home page and holds the sign-in. /chat is the old address: the
-    // browser keeps any #chat-id across this redirect, so bookmarks still open.
-    if (method === "GET" && path === "/chat") return new Response(null, { status: 302, headers: {
-      Location: "/" + url.search, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
-    if (method === "GET" && ["/", "/dashboard"].includes(path)) return new Response(path === "/" ? CHAT_PAGE : PAGE.replace("__CHAT_ENABLED__", String(CHAT_ENABLED)), { headers: {
+    // One page holds chat, sign-in, credits and settings. Old addresses land on it:
+    // /chat keeps any #chat-id (the browser carries it across the redirect), while
+    // /dashboard and a browser visit to /settings open the Settings sheet. The
+    // /settings JSON API used by that sheet is unchanged.
+    const browserVisit = request.headers.get("Sec-Fetch-Mode") === "navigate" ||
+      /text\/html/.test(request.headers.get("Accept") || "");
+    const oldPage = path === "/chat" ? "/" + url.search : path === "/dashboard" || (path === "/settings" && browserVisit) ? "/#settings" : null;
+    if (method === "GET" && oldPage) return new Response(null, { status: 302, headers: {
+      Location: oldPage, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+    if (method === "GET" && path === "/") return new Response(APP_PAGE.replace("__CHAT_ENABLED__", String(CHAT_ENABLED)), { headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

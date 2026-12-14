@@ -48,10 +48,10 @@ async function deep() {
   await cb(p.job_id + ":PLAN", plan); return p;
 }
 
-test("page preserves lock, glass orb, safe text rendering, mode and memory controls", async () => {
-  const res = await call("/dashboard"), html = await res.text();
+test("one page preserves lock, credits, safe text rendering, mode and memory controls", async () => {
+  const res = await call("/"), html = await res.text();
   assert.equal(res.status, 200);
-  for (const text of ["Viktor workspace credits", 'id="orb"', "localStorage", 'value="auto" checked', "Deep (3-Stage)", "Clear Session Memory", "Executing A &amp; B", "body.textContent"]) assert.ok(html.includes(text), text);
+  for (const text of ["Viktor workspace credits", 'id="settingsDialog"', "localStorage", 'value="auto" checked', "Deep (3-Stage)", "Clear Session Memory", "Executing A &amp; B", "body.textContent"]) assert.ok(html.includes(text), text);
   for (const secret of [PASSWORD, env.CALLBACK_SECRET, env.VIKTOR_WEBHOOK_URL]) assert.ok(!html.includes(secret));
   assert.match(res.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
 });
@@ -66,7 +66,7 @@ test("dashboard needs no secrets; restored chat still fails closed without its t
     const value = env[name]; delete env[name];
     assert.equal((await call("/credits")).status, 200);
     assert.equal((await call("/callback", { method: "POST", body: {} })).status, 503);
-    assert.equal((await call("/dashboard")).status, 200); env[name] = value;
+    assert.equal((await call("/")).status, 200); env[name] = value;
   }
 });
 test("auto-creates exact pipeline/memory columns without touching legacy tables", async () => {
@@ -266,11 +266,10 @@ test("delivery refusal at each Deep dispatch point ends without retries", async 
 
 test("deployed default is a no-secret dashboard and all chat entry points are paused", async () => {
   env = { DB: fakeDB() }; await setup(dashboard);
-  const page = await (await call("/dashboard", {}, dashboard)).text();
+  const page = await (await call("/", {}, dashboard)).text();
   assert.match(page, /data-chat-enabled="false"/);
+  assert.match(page, /\[data-chat-enabled=false\] #runner\{display:none\}/);
   assert.match(page, /linear-gradient\(120deg/);
-  assert.match(page, /r = size \* 0\.43/);
-  assert.match(page, /font-size: 16px; font-weight: 700/);
   assert.ok(page.includes('id="runner"'), "Chat remains in source");
   assert.equal((await call("/credits", {}, dashboard)).status, 200);
   for (const [path, method] of [["/run", "POST"], ["/callback", "POST"], ["/job/old", "GET"], ["/memory/clear", "POST"]]) {
@@ -293,7 +292,7 @@ test("first-visit status, password setup and remembered cookie work with DB only
   assert.match(db.pin_hash, /^[a-f0-9]{64}$/); assert.match(db.salt, /^[a-f0-9]{64}$/);
   assert.notEqual(db.pin_hash, PASSWORD); assert.ok(!JSON.stringify(db).includes(PASSWORD));
   assert.notEqual(db.session_hash, sessionCookie.split("=")[1]);
-  const html = await (await call("/dashboard", {}, dashboard)).text();
+  const html = await (await call("/", {}, dashboard)).text();
   assert.ok(!html.includes(PASSWORD)); assert.ok(!html.includes(db.pin_hash)); assert.ok(!html.includes(db.salt));
   assert.ok(!html.includes("localStorage.setItem(KEY, pin)"));
 });
@@ -376,13 +375,15 @@ test("auth endpoints validate passwords, JSON, same-origin writes and route meth
 test("password hashing uses Workers-supported rounds and the session heartbeat stays bounded", async () => {
   const { readFileSync } = await import("node:fs");
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  const page = readFileSync(new URL("../page.html", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../chat.html", import.meta.url), "utf8");
   const rounds = Number(worker.match(/const PASSWORD_ITERATIONS = (\d+);/)?.[1]);
   assert.equal(rounds, 10000);
   assert.match(worker, /PASSWORD_ITERATIONS/);
-  const beat = Number(page.match(/var HEARTBEAT_MS = (\d+);/)?.[1]);
+  // One heartbeat for the whole page: the chat script's, every 3 s while idle and visible.
+  const beat = Number(page.match(/setInterval\(\(\)=>\{ if\(!busy\) heartbeat\(\); \},(\d+)\)/)?.[1]);
   assert.ok(beat >= 2000 && beat <= 5000, `heartbeat ${beat} ms`);
-  assert.match(page, /if \(authenticated && !document\.hidden\) checkSession\(\); \}, HEARTBEAT_MS\)/);
+  assert.match(page, /if\(checking \|\| !authenticated \|\| document\.hidden\) return;/);
+  assert.ok(!page.includes("checkSession"), "Settings adds no second session poll");
 });
 
 
@@ -506,33 +507,34 @@ test("a session replaced during the check cannot save a webhook", async () => {
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM addon_webhooks").get().n, 0);
 });
 test("phone add-on uses safe text, dynamic total/meter and existing polling only", async () => {
-  const html = await (await call("/dashboard", {}, dashboard)).text();
+  const html = await (await call("/", {}, dashboard)).text();
   for (const text of ['id="webhookForm"', 'id="webhookUrl"', 'id="webhookList"', 'id="total"', '$("meter").hidden = true',
     'name.textContent = hook.label', 'loadDashboard()', 'Credit access is a separate connection.'])
     assert.ok(html.includes(text), text);
-  assert.ok(html.indexOf('id="webhookForm"') > html.indexOf('id="orb"'));
-  assert.equal((html.match(/setInterval\(/g) || []).length, 2);
+  assert.ok(html.indexOf('id="webhookForm"') > html.indexOf('id="creditCount"'));
+  assert.equal((settingsScript(html).match(/setInterval\(/g) || []).length, 1, "Settings polls only while its sheet is open");
   assert.equal((await call("/run", { method: "POST", body: {} }, dashboard)).status, 503);
 });
 
 test("zero webhooks starts unavailable, including the initial shell", async () => {
   const c = await credits();
   assert.equal(c.total, null); assert.equal(c.remaining, null); assert.equal(c.used, null);
-  const html = await (await call("/dashboard", {}, dashboard)).text();
+  const html = await (await call("/", {}, dashboard)).text();
   assert.match(html, /id="remaining">—</);
   assert.match(html, /id="total">Unavailable</);
-  assert.match(html, /id="badge">—</);
-  assert.match(html, /<textarea id="webhookUrl"/);
+  assert.match(html, /<textarea class="field-input" id="webhookUrl"/);
   assert.ok(!html.includes("MAX_WEBHOOKS"));
-  assert.match(html, /!document\.hidden\) loadDashboard\(\)\.catch\(function \(\) \{\}\); \}, 30000\)/);
+  assert.match(html, /settingsDialog\.open && !document\.hidden\) loadDashboard\(\)\.catch\(function \(\) \{\}\); \}, 30000\)/);
 });
 
+// The Settings sheet's own script (credits, webhooks, account), the second of the page's three.
+function settingsScript(html) { return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][1][1]; }
 // Execute the real dashboard functions with a minimal DOM and deterministic animation clock.
 // No browser package, external network, real PIN or webhook is needed.
 async function dashboardUI({ reduced = false, request } = {}) {
   const { readFileSync } = await import("node:fs");
   const { runInNewContext } = await import("node:vm");
-  const html = readFileSync(new URL("../page.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../chat.html", import.meta.url), "utf8");
   const nodes = new Map(), frames = new Map();
   let time = 0, frame = 0;
   function node() {
@@ -553,7 +555,7 @@ async function dashboardUI({ reduced = false, request } = {}) {
     api: request || (async path => path === "/credits"
       ? { remaining: 0, total: 0, completed_jobs: 0 } : { webhooks: [] }),
   };
-  runInNewContext(html.slice(html.indexOf("  function renderCredits(c)"), html.indexOf("  function setState(")), context);
+  runInNewContext(html.slice(html.indexOf("  function renderCredits(c)"), html.indexOf("  // ---- Parked pipeline runner")), context);
   return { $, context, frames, tick(ms) {
     time = ms; const pending = [...frames.values()]; frames.clear(); pending.forEach(cb => cb(ms));
   } };
@@ -688,7 +690,7 @@ test("paste accepts only link fields, not credit assignments", async () => {
   const result = ui.context.pastedWebhooks("https://hooks.example.com/a, https://hooks.example.com/b");
   assert.equal(JSON.stringify(result), JSON.stringify([
     {url: "https://hooks.example.com/a"}, {url: "https://hooks.example.com/b"}]));
-  assert.ok(!/webhook-edit|parseCreditAmount/.test(await (await call("/dashboard", {}, dashboard)).text()));
+  assert.ok(!/webhook-edit|parseCreditAmount/.test(await (await call("/", {}, dashboard)).text()));
 });
 test("provider detection is parsed, exact, pure and does not reveal secrets", async () => {
   const {webhookProvider, webhookMetadata} = await import("../webhook-metadata.mjs");
@@ -864,16 +866,16 @@ test("Revoke All Sessions clears the active session hash and signs this device o
   assert.equal(status.authenticated, false); assert.equal(status.configured, true);
   assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { password: PASSWORD } }, dashboard)).status, 200, "the password still works");
 });
-test("settings drawer has every control, adds no timer and keeps parked chat UI intact", async () => {
-  const html = await (await call("/dashboard", {}, dashboard)).text();
-  for (const text of ['id="openSettings"', '<dialog class="drawer" id="settingsDialog"', "Execution &amp; Speed", 'name="default_mode" value="auto"',
-    "Fast (1x)", "Deep (Parallel Split)", 'id="autoThreshold" min="20" max="1000" step="10" value="120"', "Zero-Credit Direct Merge", "0 extra jobs",
+test("settings sheet has every control, adds no timer and keeps parked chat UI intact", async () => {
+  const html = await (await call("/", {}, dashboard)).text();
+  for (const text of ['id="openSettings"', '<dialog id="settingsDialog" class="sheet settings"', "Execution &amp; Speed", 'name="default_mode" value="auto"',
+    "Fast (1x)", "Deep (Split)", 'id="autoThreshold" min="20" max="1000" step="10" value="120"', "Zero-Credit Direct Merge", "0 extra jobs",
     "AI Reviewer", "+1 job", 'name="job_timeout_s" value="15"', 'value="30"', 'value="60"', "Elastic Shared Memory", "Standard<small>2,000 chars",
     "Boosted<small>32,000 chars", "Auto-Boost", 'id="pinnedObjective"', "0 / 2,000 chars", 'id="autoSummarize"', 'id="stageRetry"',
     "Standby backups", 'id="backupList"', "Your own HTTPS endpoints only", "Sign out everywhere",
     'action: "revoke_sessions"', "main.textContent = hook.label", "resetSettings();"])
     assert.ok(html.includes(text), text);
-  assert.equal((html.match(/setInterval\(/g) || []).length, 2);
+  assert.equal((settingsScript(html).match(/setInterval\(/g) || []).length, 1);
   assert.ok(!html.includes(".innerHTML"));
   assert.ok(!html.includes("Viktor links are blocked"));
 });
@@ -882,7 +884,7 @@ test("settings drawer has every control, adds no timer and keeps parked chat UI 
 async function settingsUI(request) {
   const { readFileSync } = await import("node:fs");
   const { runInNewContext } = await import("node:vm");
-  const html = readFileSync(new URL("../page.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../chat.html", import.meta.url), "utf8");
   const nodes = new Map(), radios = {};
   function node(extra = {}) {
     return { textContent: "", value: "", disabled: false, checked: false, style: {}, dataset: {}, children: [], attrs: {},
@@ -1035,7 +1037,7 @@ test("reward credits are prominent independently of a genuine billing zero", asy
   assert.equal(ui.$("rewardPool").textContent,"2,468");
   assert.equal(ui.$("billingPool").textContent,"0");
   assert.equal(ui.$("topUpPool").textContent,"0");
-  assert.equal(ui.$("badge").textContent,"Pools","orb must not repeat a misleading zero or invented sum");
+  assert.equal(ui.$("remaining").textContent,"Credit pools","the headline must not repeat a misleading zero or invented sum");
   assert.equal(ui.$("creditPools").hidden,false);
 });
 test("unknown and stale pools retain independent truthful states",async()=>{

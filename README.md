@@ -1,6 +1,6 @@
 # Viktor Router
 
-A private **Chat** backed by one webhook in your own Viktor workspace, with its credits dashboard one link away. The site opens in Chat and you sign in on that same screen; `/chat` redirects to `/` and the dashboard lives at `/dashboard`. Plain Cloudflare Worker + D1; no framework or install step. Main auto-deploys: review the pull request and its checks before merging.
+A private **Chat** backed by one webhook in your own Viktor workspace, with credits, saved webhooks, account and routing settings on the same page. Everything lives at `/`: you sign in on that screen, ☰ opens your chats, and ⚙ opens the Settings sheet (credits first). There are no separate dashboard or settings pages: `/chat` redirects to `/`, while `/dashboard` and a browser visit to `/settings` redirect to `/#settings`. The look is the pearl “viktor-router-look” preview, copied 1:1 (tokens, background image, sheets, aura slider). Plain Cloudflare Worker + D1; no framework or install step. Main auto-deploys: review the pull request and its checks before merging.
 
 ## First visit: claim your workspace
 
@@ -16,13 +16,13 @@ Existing PIN installations are **not reset or anonymously claimable**. An authen
 
 **Settings → Account & Security → Change password** requires the current password and a confirmed new one. It rotates this browser's cookie, keeps it signed in, and revokes all other browsers atomically. New/current password fields support password-manager generation, save and update; there is no public password reset or email recovery. An in-flight login or revoked password-change request cannot revive a superseded credential.
 
-Settings is reachable from Chat's **Settings** link, the dashboard button, **`/dashboard#settings`** or the older **`/#settings`**, including after sign-in. Account and connection controls work immediately. Advanced routing switches save preferences only for the parked pipeline and **do not control Chat**. The phone drawer has a bounded scroll region, stable close/save controls and password-manager-sized inputs.
+Settings is the ⚙ sheet on the one page, also reachable from **☰ → Credits & settings**, **`/#settings`** and the old **`/dashboard`** / **`/dashboard#settings`** links, including after sign-in. Account and connection controls work immediately. Advanced routing switches save preferences only for the parked pipeline and **do not control Chat**. The Settings sheet has a bounded scroll region, stable close/save controls and password-manager-sized inputs.
 
-The setup, sign-in and PIN-upgrade form is on the Chat home page (`/`); the dashboard has none and sends a signed-out visitor there. It uses a fixed `owner` account identity, named password fields, `new-password` / `current-password` autocomplete and a successful same-origin navigation for password-manager save/fill detection. No Google integration, credential storage in JavaScript, or extra username to remember. Existing long passwords keep the same normalization and hash. Google’s save/suggest prompts depend on Chrome settings and the Android environment; a signed-in-device check is still required.
+The setup, sign-in and PIN-upgrade form is on the one page (`/`); Settings has none of its own and a signed-out visitor sees the sign-in. It uses a fixed `owner` account identity, named password fields, `new-password` / `current-password` autocomplete and a successful same-origin navigation for password-manager save/fill detection. No Google integration, credential storage in JavaScript, or extra username to remember. Existing long passwords keep the same normalization and hash. Google’s save/suggest prompts depend on Chrome settings and the Android environment; a signed-in-device check is still required.
 
 ## Connect Chat inside the site
 
-1. Sign in (you land in Chat), then **Connect Viktor**, or use **Settings → Your Viktor connection**.
+1. Sign in (you land in Chat), then **Connect Viktor**, or use **⚙ Settings → Your Viktor connection → Chat webhook link** (the same connection sheet).
 2. Paste the full tokenized link from the webhook setup page in **your own Viktor workspace**: `https://api.viktor.com/api/triggers/in/webhook/<slug>?token=<token>`.
 3. Save. The input clears immediately. The singleton connection is stored server-side in D1 `router_chat_connection`, never shown back in full. No Cloudflare Secret is needed for the new Chat tab. Replace it by pasting a new link, or disconnect it.
 
@@ -30,13 +30,13 @@ The browser necessarily handles the link while you paste/submit it; HTTPS and th
 
 Only one chat webhook slot exists: no workspace pooling, provider fallback, OpenRouter keys or model-provider requests. Add-on and standby-backup URLs still block `viktor.com` and all its subdomains; the dedicated chat connection is a separate slot that intentionally accepts Viktor's inbound URL.
 
-Without a connection, Chat explains what is missing and disables sending. The dashboard, credits and Settings continue working. All browser chat routes require the same active session and same-origin protection as Settings.
+Without a connection, Chat explains what is missing and disables sending. Credits and Settings continue working. All browser chat routes require the same active session and same-origin protection as Settings.
 
 ## Chat behavior and truthful limits
 
-- Past chats are on the left on desktop and in the left slide-in menu on phones, alongside New chat, Dashboard, Chat, Settings, Viktor connection and Lock. Settings links to `/dashboard#settings`; the ⚙ on Chat manages only the Viktor connection and also links to all settings. The URL fragment remembers the opened chat across reload; messages, passwords, links and attachments are not saved in localStorage.
+- Past chats are in the ☰ slide-in menu at every width, alongside New chat, Credits & settings, Viktor connection and Lock. The ⚙ opens the Settings sheet (credits, connection, saved webhooks, account, advanced routing, Lock). The URL fragment remembers the opened chat across reload; messages, passwords, links and attachments are not saved in localStorage.
 - `chat-models.json` mirrors the actual Viktor webhook-handler configuration: **14 models / 67 exact model-effort pairs**. This is a checked-in handler catalog, not a live provider catalog. Update the handlers and this file together. Unsupported pairs are rejected rather than silently substituted.
-- The picker follows the supplied Viktor screenshots: neutral rounded composer, white circular send button, custom-model sheet layout with a dashboard-glass thinking rail with a smooth left-origin fill, swirling internal flow and travelling highlights (no orb handle). Four-stop models have no Max. Only documented recommendations are marked; the recommended setting gets a subtle halo. Other levels grow in animation intensity; reduced motion disables animations. Balanced / Smart / Ultra presets select exact supported model/effort pairs. The grouped, searchable model list uses bundled provider logos, relative price marks and fast flags from the references (not live pricing/speed guarantees). Search never changes the chosen model until a row is selected. Unsupported “Not recommended” models are omitted rather than offered as broken choices. The microphone now supports browser speech-to-text (Chrome on Android): tap to dictate, tap again to stop, review the words in your draft, then send. No audio goes to Viktor or the chat webhook. The browser may send audio to its speech-service provider; a visible note explains this before recording. HTTPS, microphone permission, a supported device language and a reachable browser speech service are required. Unsupported browsers retain typing and show a clear explanation. Recognition is single-utterance, not a background/continuous recorder; silence may end it automatically.
+- The picker follows the pearl preview: glass message box with plus, model chip and iridescent send; a Model sheet with the preview's WebGL aura slider (Helix) for Balanced / Smart / Ultra, Answer style (Basic AI / Viktor, Plan first), Custom model and a pearl effort track (the preview's still slider on a native range). Four-stop models have no Max. Only documented recommendations are marked; the recommended setting gets a subtle halo. Other levels grow in animation intensity; reduced motion disables animations. Balanced / Smart / Ultra presets select exact supported model/effort pairs. The grouped, searchable model list uses bundled provider logos, relative price marks and fast flags from the references (not live pricing/speed guarantees). Search never changes the chosen model until a row is selected. Unsupported “Not recommended” models are omitted rather than offered as broken choices. The microphone now supports browser speech-to-text (Chrome on Android): tap to dictate, tap again to stop, review the words in your draft, then send. No audio goes to Viktor or the chat webhook. The browser may send audio to its speech-service provider; a visible note explains this before recording. HTTPS, microphone permission, a supported device language and a reachable browser speech service are required. Unsupported browsers retain typing and show a clear explanation. Recognition is single-utterance, not a background/continuous recorder; silence may end it automatically.
 - The native phone picker supplies Photos/Google Photos/Files where the device offers them. There is no Google Photos API. Normal multi-MB phone photos are prepared **on the device**: a smaller JPEG copy (at most 1,280 pixels on the longest edge, quality/dimensions reduced further as needed) is attached automatically with a preview. The original is unchanged and never uploaded. JPEG/PNG/WebP/AVIF and browser-decodable HEIC/HEIF are accepted; unsupported decoding gets a plain JPEG/PNG suggestion. Up to **three photos or plain-text/code files, 100 KB total after preparation** are sent conservatively while the real webhook body limit is unverified. A single photo targets at most 80 KB, reserving space for text/other files; simultaneous photos share the remaining allowance. This keeps base64 overhead around 134 KB plus JSON, under the existing 250 KB browser-request guard. Very large originals (>40 MB or >60 megapixels) are refused for device-memory safety. PDFs are not supported. The browser message JSON transport guard is 250 KB. These are attachment/request-safety bounds, not generation or usage allowances.
 - Every send saves a user message and job, returns **202**, and dispatches one webhook through `waitUntil`. The full conversation is replayed oldest first, with attachments on the newest message only. Prior plans and reasoning summaries are not replayed. A reload resumes polling without resending. One in-flight message per conversation preserves ordering; distinct chats are unrestricted.
 - Runs use **Viktor credits and Viktor's limits**. There are **no site rate/day/spending caps, output-token budgets, answer-length caps or conversation-message-count limits**. The site does not truncate answers. Answer content is chunked in D1 to avoid a single-value size ceiling. Recent 50 chats is a navigation window, not a creation cap; older data is retained until deleted.
@@ -109,14 +109,15 @@ The add-on and backup checker still do one manual-redirect **HEAD** with a 900 m
 
 | Route | Protection / behavior |
 | --- | --- |
-| `GET /`, `/dashboard` | Public shells only (Chat with the sign-in, and the dashboard), no secrets; actual data requires the session. |
+| `GET /` | The one public shell (sign-in, chat, Settings sheet), no secrets; actual data requires the session. |
+| `GET /dashboard`, browser `GET /settings` | Old pages: `302` to `/#settings` (the Settings sheet). |
 | `GET /chat` | Old Chat address: `302` to `/`, query kept; the browser keeps the `#chat-id`. |
 | `GET /auth/status` | Configured/authenticated/legacy-upgrade state; no hashes or tokens. |
 | `POST /auth/setup` | First claim only; `{password,confirm_password}`. |
 | `POST /auth/login` | `{password}`; legacy owner only may use `{legacy_pin}` to upgrade. |
 | `POST /auth/migrate` | Current legacy session + same-origin JSON; password replacement and session rotation. |
 | `POST /auth/logout` | Invalidates only the current session, not a newer device. |
-| `/credits`, `/webhooks`, `/settings` | Existing protected dashboard APIs; retired `change_pin` refuses with 410. |
+| `/credits`, `/webhooks`, `/settings` (fetch) | Existing protected JSON APIs used by the Settings sheet; retired `change_pin` refuses with 410. |
 | `GET /api/chat/status`, `/models` | Protected connection status and configured exact catalog. |
 | `GET/POST/DELETE /api/chat/connection` | Protected singleton write-only connection. No full URL in responses. |
 | `GET /api/chat/threads`, `GET/DELETE /api/chat/threads/:id` | Protected history and deletion. |
@@ -231,8 +232,8 @@ advanced API adapter. No timer initiates billing reads. Save/connect and explici
 manual Refresh send a reserved deterministic script request (not a model task).
 They may use platform credits. Refreshes coalesce for 30 seconds / while pending.
 An explicit retry of a failed delivery after 30 seconds revokes the old capability.
-Pending requests expire after five minutes. The dashboard's existing 30-second
-reads only observe cache; account usage can post later, so this is a snapshot, not
+Pending requests expire after five minutes. The Settings sheet's 30-second
+reads (only while it is open) observe cache; account usage can post later, so this is a snapshot, not
 settled realtime or per-message cost.
 
 Only `model=router.billing`, `effort=snapshot`,

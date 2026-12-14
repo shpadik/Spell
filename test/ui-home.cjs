@@ -8,7 +8,9 @@ const made=()=>require("node:crypto").randomBytes(12).toString("base64url"),pass
 async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,name+".png")});}}
 const signIn=page=>page.locator("#locked #unlock:not([disabled])").waitFor();
 const inChat=page=>page.locator("#app:not([hidden]) #composer").waitFor();
-const credits=page=>page.locator("header.credits").count();
+// The credits panel is part of the page but only visible inside the signed-in Settings sheet.
+const credits=page=>page.locator("#creditCount:visible").count();
+const lockFromMenu=async page=>{await page.locator("#openHistory").click();await page.locator("#menuLock").click();};
 (async()=>{
  const server=spawn(process.execPath,["test/dev-server.mjs"],{cwd:root,env:{...process.env,PORT:"8811",PREVIEW_WORKSPACE:"1",PREVIEW_WEBHOOKS:"1"},stdio:["ignore","pipe","pipe"]});
  let browser;
@@ -58,21 +60,16 @@ const credits=page=>page.locator("header.credits").count();
    await page.reload();await inChat(page);
    assert.equal(await page.locator("#locked").isVisible(),false,"remembered: no second sign-in");
 
-   // 3. Everything the dashboard offers is one link from chat, and links back.
-   await page.locator('.tabs a[href="/dashboard"]').click();await page.waitForURL(base+"/dashboard");
-   await page.locator("header.credits").waitFor();
-   for(const id of ["connectCredits","webhookForm","openSettings","lock"])assert.equal(await page.locator("#"+id).isVisible(),true,id);
-   assert.equal(await page.locator("#gateForm, #password, #unlock").count(),0,"the dashboard has no sign-in of its own");
+   // 3. Credits, webhooks and Settings are a sheet on this same page: ⚙ or the side menu, no other address.
+   assert.equal(await page.locator('a[href^="/dashboard"], a[href^="/settings"]').count(),0,"no links to old pages");
    await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();
-   for(const id of ["passwordSettings","revokeAll","chatWebhookForm","saveSettings"])assert.equal(await page.locator("#"+id).isVisible(),true,id);
-   await page.locator("#closeSettings").click();
-   await page.getByRole("link",{name:"Chat ↗"}).click();await page.waitForURL(base+"/");await inChat(page);
-   if(name==="phone"){
-    await page.locator("#openHistory").click();
-    assert.equal(await page.locator('#historyDialog a[href="/dashboard"]').isVisible(),true);
-    assert.equal(await page.locator('#historyDialog a[href="/dashboard#settings"]').isVisible(),true);
-    await page.locator("#closeHistory").click();
-   }
+   assert.equal(page.url(),base+"/#settings");
+   for(const id of ["creditCount","connectCredits","webhookForm","settingsConnection","passwordSettings","lock","revokeAll","saveSettings"]){
+    await page.locator("#"+id).scrollIntoViewIfNeeded();assert.equal(await page.locator("#"+id).isVisible(),true,id);}
+   assert.equal(await page.locator("#settingsDialog #gateForm, #settingsDialog #password, #settingsDialog #unlock").count(),0,"Settings has no sign-in of its own");
+   await page.locator("#closeSettings").click();assert.equal(page.url(),base+"/");await inChat(page);
+   await page.locator("#openHistory").click();await page.locator("#menuSettings").click();
+   await page.locator("#settingsDialog[open]").waitFor();await page.locator("#closeSettings").click();
 
    // 4. Old addresses: /chat, a saved chat under /chat, and the Settings link.
    await page.locator("#prompt").fill("Chat-first home fixture "+name);await page.locator("#send").click();
@@ -84,23 +81,25 @@ const credits=page=>page.locator("header.credits").count();
    await page.goto(base+"/chat#"+id);await page.waitForURL(base+"/#"+id);
    await page.locator("#messages .message.assistant").waitFor();
    assert.equal(await page.locator("#messages .message.user .message-body").innerText(),sent);
-   // Same tab, only the fragment changes: still reaches Settings.
+   // Same tab, only the fragment changes: Settings opens on this page.
    await page.evaluate(()=>{location.hash="#settings";});
-   await page.waitForURL(base+"/dashboard#settings");await page.locator("#settingsDialog[open]").waitFor();
-   // A fresh open, like a bookmark.
-   await page.goto("about:blank");await page.goto(base+"/#settings");
-   await page.waitForURL(base+"/dashboard#settings");await page.locator("#settingsDialog[open]").waitFor();
+   await page.locator("#settingsDialog[open]").waitFor();assert.equal(page.url(),base+"/#settings");
+   // A fresh open, like a bookmark, and the old dashboard addresses.
+   for(const old of ["/#settings","/dashboard","/dashboard#settings"]){
+    await page.goto("about:blank");await page.goto(base+old);
+    await page.waitForURL(base+"/#settings");await page.locator("#settingsDialog[open]").waitFor();
+   }
 
-   // 5. Signed out again, sign-in is always the chat home page.
-   await page.locator("#closeSettings").click();await page.locator("#lock").click();
-   await page.waitForURL(base+"/");await signIn(page);
+   // 5. Signed out again, sign-in is always the chat home page. Lock sits in Settings.
+   await page.locator("#lock").click();await signIn(page);
+   await page.goto(base+"/");await signIn(page);
    assert.equal(await page.locator("#gateTitle").innerText(),"Welcome back");assert.equal(await page.locator("#gateErr").innerText(),"");
-   await page.goto(base+"/dashboard");await page.waitForURL(base+"/");await signIn(page);
+   await page.goto(base+"/dashboard");await page.waitForURL(base+"/#settings");await signIn(page);
    assert.equal(await credits(page),0,"a signed-out dashboard address shows the sign-in, not the dashboard");
    // A Settings link opened signed out survives the sign-in.
    await page.goto(base+"/dashboard#settings");await page.waitForURL(base+"/#settings");await signIn(page);
    await page.locator("#password").fill(password);await page.locator("#unlock").click();
-   await page.waitForURL(base+"/dashboard#settings");await page.locator("#settingsDialog[open]").waitFor();
+   await page.waitForURL(base+"/#settings");await page.locator("#settingsDialog[open]").waitFor();
    // Sign out everywhere: back on the sign-in, which says why (once).
    page.once("dialog",d=>d.accept());await page.locator("#revokeAll").click();
    await page.waitForURL(base+"/#settings");await signIn(page);
@@ -114,8 +113,8 @@ const credits=page=>page.locator("header.credits").count();
    assert.equal(page.url(),base+"/#"+id);
    assert.equal(await page.locator("#messages .message.user .message-body").innerText(),sent);
 
-   // 6. Lock in chat stays on the same screen; signing in elsewhere is noticed on return to the tab.
-   await page.locator("#lock").click();await signIn(page);
+   // 6. Lock from the side menu stays on the same screen; signing in elsewhere is noticed on return to the tab.
+   await lockFromMenu(page);await signIn(page);
    assert.equal(page.url(),base+"/#"+id);assert.equal(await page.locator("#app").isVisible(),false);
    assert.equal(await page.locator("#messages").innerText(),"");
    await page.setViewportSize({width:320,height:568});
@@ -125,9 +124,9 @@ const credits=page=>page.locator("header.credits").count();
    await other.locator("#password").fill(password);await other.locator("#unlock").click();await inChat(other);await other.close();
    await page.bringToFront();await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
    await page.locator("#messages .message.assistant").waitFor();
-   await page.locator("#lock").click();await signIn(page);
+   await lockFromMenu(page);await signIn(page);
    assert.deepEqual(errors,[]);await context.close();
-   console.log(name+": PASS opens in chat signed out/in → sign-in on the same screen → dashboard and Settings reachable → old /chat, chat and Settings links → lock, revoke and re-sign-in");
+   console.log(name+": PASS opens in chat signed out/in → sign-in on the same screen → Settings sheet with credits on the same page → old /chat, chat and Settings links → lock, revoke and re-sign-in");
   }
  }finally{await browser?.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
