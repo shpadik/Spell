@@ -113,6 +113,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
 @keyframes menuIn{from{transform:translateX(-100%);opacity:.6}to{transform:translateX(0);opacity:1}}
 @keyframes menuOut{to{transform:translateX(-100%);opacity:.6}}
 @keyframes menuShade{from{background:#0000;backdrop-filter:blur(0)}to{background:#0009;backdrop-filter:blur(5px)}}
+.pending{width:100%}.pending:before{float:left;margin-top:7px}.pending [role=status]{overflow:hidden}.pending strong{color:var(--text);font-weight:500}.pending p{margin:6px 0 12px}.pending button{font-size:12px}.pending.delayed{border:1px solid var(--edge);border-radius:16px;padding:16px;margin-top:12px;margin-bottom:20px;background:var(--panel)}.pending.delayed:before{animation:none}
 </style>
 </head>
 <body>
@@ -144,7 +145,10 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
       </section>
       <aside class="notice glass" id="setupNotice"><span class="notice-icon" aria-hidden="true">◇</span><div><strong id="noticeTitle">Connecting your workspace</strong><br><span id="noticeText">Checking the Viktor webhook connection…</span><br><button id="openConnection" type="button" class="connection-button">Connect Viktor →</button></div></aside>
       <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
-      <div class="messages pending" id="pending" role="status" hidden>Viktor is working. This can take minutes. Your reply and any plan or reasoning summary appear when the run finishes. You can reload safely; do not resend.</div>
+      <div class="messages pending" id="pending" hidden>
+        <div role="status" aria-live="polite" aria-atomic="true"><strong id="pendingTitle"></strong><p id="pendingDetail"></p></div>
+        <button type="button" id="checkReply">Check for reply</button>
+      </div>
       <div class="conversation-actions" id="conversationActions" hidden><button id="deleteChat">Delete this chat</button></div>
     </div>
     <div class="compose-area">
@@ -400,6 +404,37 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     catch(e) { $("connectionMessage").textContent=e.message; }
   };
 
+  // A display threshold, not a timeout: keep polling and accept late callbacks.
+  const REPLY_NOTICE_MS = 60000;
+  function updatePending() {
+    $("pending").hidden = !busy;
+    const savedPending = activeJob && ["sending","waiting"].includes(activeJob.status);
+    const delayed = savedPending && Number.isFinite(activeJob.created_at) &&
+      Date.now() - activeJob.created_at >= REPLY_NOTICE_MS;
+    const uncertain = savedPending && !!activeJob.error;
+    const accepted = savedPending && activeJob.status === "waiting" && !uncertain;
+    let title = accepted ? "Webhook accepted. Waiting for a reply." :
+      uncertain ? "Delivery not confirmed. Waiting for a reply." : "Sending to webhook…";
+    let detail = accepted ?
+      "The webhook accepted your message, but Router has not received a reply. This does not confirm that Viktor has started. You can reload safely; do not resend." :
+      uncertain ? "Router could not confirm delivery. A reply may still arrive. You can reload safely; do not resend, as that may spend credits twice." :
+      "Router is waiting for delivery confirmation. This does not confirm that Viktor has started. Do not resend.";
+    if (delayed) {
+      title = "No reply yet";
+      const delivery = accepted ? "The webhook accepted your message." :
+        uncertain ? "Delivery is not confirmed." : "Router is still waiting for delivery confirmation.";
+      detail = delivery + " It has been over a minute since you sent this message, and Router has not received a reply. Check for a reply or reload safely. If this continues, check the webhook receiver and its callback delivery. Do not resend; that may start another paid run. Waiting here does not cancel the run.";
+    }
+    // Avoid re-announcing an unchanged live region on each timer tick/poll.
+    if ($("pendingTitle").textContent !== title) $("pendingTitle").textContent = title;
+    if ($("pendingDetail").textContent !== detail) $("pendingDetail").textContent = detail;
+    $("pending").classList.toggle("delayed", !!delayed);
+    $("checkReply").hidden = !savedPending;
+    $("checkReply").disabled = checking;
+    $("checkReply").textContent = checking ? "Checking for reply…" : "Check for reply";
+  }
+  // Independent of polling success, so a failed connection cannot hide the notice.
+  setInterval(updatePending, 1000);
   function updateControls() {
     renderChatOptions();
     if(speech && (!authenticated || busy || preparing)) cancelSpeech();
@@ -408,7 +443,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     $("send").disabled = !configured || !selected || busy || preparing || !!speech || !authenticated || !$("prompt").value.trim();
     $("send").hidden = busy; $("stop").hidden = !busy;
     for (const id of ["attach","openModel","prompt","newChat","mobileNew","menuNew"]) $(id).disabled = busy || preparing;
-    $("pending").hidden = !busy; $("conversationActions").hidden = !messages.length || busy;
+    updatePending(); $("conversationActions").hidden = !messages.length || busy;
   }
   function renderAttachments() {
     $("attachments").replaceChildren();
@@ -717,8 +752,15 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
       }
     }
   };
+  $("checkReply").onclick = async () => {
+    if(checking || !busy || !activeJob) return;
+    checking=true; updatePending();
+    try { await pollJob(); }
+    catch { if(authenticated) error("Could not check for a reply. Your saved run has not been resent or cancelled. Check your connection, then check again or reload."); }
+    finally { checking=false; updatePending(); }
+  };
   $("stop").onclick = async () => {
-    if(!activeJob || !confirm("Stop waiting? This cannot stop the Viktor run or refund credits. Its late answer will be ignored.")) return;
+    if(!activeJob || !confirm("Stop waiting? This cannot stop the Viktor run or refund credits. Late replies will not be saved in this chat.")) return;
     try { await post("/api/chat/jobs/"+activeJob.id+"/cancel"); await pollJob(); } catch(e) { error(e.message); }
   };
   $("deleteChat").onclick = async () => {
@@ -739,7 +781,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     if(checking || !authenticated || document.hidden) return; checking=true;
     try { const state=await api("/auth/status"); if(!state.authenticated) { endSession(); return; } if(busy) await pollJob(); }
     catch(e) { if(authenticated) error("Connection interrupted. Your saved Viktor run is not resent; checking resumes when connected."); }
-    finally { checking=false; }
+    finally { checking=false; updatePending(); }
   }
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) heartbeat(); });
   window.addEventListener("online",heartbeat);

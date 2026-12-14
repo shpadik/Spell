@@ -149,3 +149,20 @@ Keep the existing D1 binding `DB`; tables/migrations auto-create. `keep_vars:tru
 Optional phone/browser base-vs-head driver (Playwright installed outside the repo):
 `PLAYWRIGHT_MODULE=/path/to/playwright PLAYWRIGHT_BROWSERS_PATH=/path/to/browsers node test/ui-settings.cjs <head-root> <base-root> <output-dir>`.
 It reproduces the old second-login eviction and missing Settings deep link, compares cross-site navigation cookies, changes a fixture password through Settings, checks two isolated browsers, saves a switch, reloads, and checks 320/375/390/430/768/1440 widths. It does not test real Google account prompts or a real Android app's browser surface.
+
+### Local delayed-reply UI regression
+
+No real webhook, model, credentials or chat data are used. The IPC-controlled
+fixture holds delivery and releases synthetic callbacks on demand.
+
+```sh
+npm install --prefix /tmp/router-browser playwright@1.58.2
+/tmp/router-browser/node_modules/.bin/playwright install chromium
+PLAYWRIGHT_MODULE=/tmp/router-browser/node_modules/playwright node test/ui-honest-wait.cjs
+```
+
+This checks desktop and phone controls, delivery confirmation vs. unknown delivery,
+the 60-second display-only notice (including reload), read-only reply checks,
+failed polls and late callbacks. The notice does not retry, cancel or expire a run.
+Explicit **Stop waiting** remains available with confirmation that late replies
+will not be saved in that chat.
