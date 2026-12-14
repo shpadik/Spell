@@ -3,13 +3,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn}=require("node:child_process"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LABEL || "after",
  out=process.env.OUT || fs.mkdtempSync(path.join(require("node:os").tmpdir(),"router-keyless-ui-"));
-// Signed in and usable: chat hides #app until then, the dashboard keeps it inert.
+// Signed in and usable: the page keeps #app hidden until the session is confirmed.
 const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
-// Chat is the home page; the dashboard and its Settings are one link away from it.
+// One page: credits live in the Settings sheet (⚙), which reopens itself after a reload at /#settings.
 async function openDashboard(page){
- const tab=page.locator('.tabs a[href="/dashboard"]');
- if(await tab.isVisible())await tab.click();else{await page.locator("#openHistory").click();await page.locator('#historyDialog a[href="/dashboard"]').click();}
- await page.waitForURL("**/dashboard");await appReady(page);
+ if(!await page.locator("#settingsDialog[open]").count())await page.locator("#openSettings").click();
+ await page.locator("#settingsDialog[open]").waitFor();
 }
 (async()=>{
  fs.mkdirSync(out,{recursive:true});
@@ -35,7 +34,7 @@ async function openDashboard(page){
   if(label==="after"){
    await page.locator("#connectCredits:not([disabled])").click();
    // Observe actual local script-shaped request -> capability callback -> cache.
-   await page.waitForTimeout(450);await page.reload();
+   await page.waitForTimeout(450);await page.reload();await appReady(page);await openDashboard(page);
    await page.locator("#billingPool").filter({hasText:"4,200"}).waitFor();
    assert.equal(await page.locator("#remaining").innerText(),"Credit pools");
    assert.equal(await page.locator("#rewardPool").innerText(),"80");
@@ -61,18 +60,18 @@ async function openDashboard(page){
      usage:{...metric(state==="error"?null:42),period:"this_month"},
      pools:{top_up:metric(12),reward:metric(null)},
      bridge:{available:true,enabled:true,status:state==="error"?"error":state==="partial"?"partial":"connected",error:state==="error"?"No snapshot received before expiry.":state==="partial"?"Workspace snapshot is incomplete; unavailable fields are not zero.":""}};
-    await page.reload();await page.waitForFunction(()=>!document.querySelector("#app").inert);
+    await page.reload();await appReady(page);await openDashboard(page);
     await page.locator("#billingPool").filter({hasText:state==="zero"?"0":state==="stale"?"123":"—"}).waitFor();
     assert.equal(await page.locator("#remaining").innerText(),"Credit pools");
     assert.equal(await page.locator("#rewardPool").innerText(),"—");
     await shots(state);
    }
    await page.unroute("**/credits");
-   // Working Settings and Chat remain reachable with their native controls.
+   // Settings closes back to Chat on the same page, reopens from ⚙, and Chat still works.
+   await page.locator("#closeSettings").click();await page.locator("#settingsDialog[open]").waitFor({state:"detached"});
    await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();
    await page.screenshot({path:path.join(out,"after-settings-320.png"),fullPage:true});
    await page.locator("#closeSettings").click();
-   await page.getByRole("link",{name:"Chat ↗"}).click();
    await page.locator("#prompt").fill("Keyless billing regression fixture");await page.locator("#send").click();
    await page.locator(".message.assistant").waitFor({timeout:15000});
    assert.match(await page.locator(".message.assistant").innerText(),/Local webhook fixture/);

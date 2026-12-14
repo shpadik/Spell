@@ -55,36 +55,40 @@ test("chat shell has no secrets, strict CSP, native picker and honest summary wo
     assert.ok(html.includes(text),text);
   for(const secret of [env.VIKTOR_WEBHOOK_URL,env.CALLBACK_SECRET]) assert.ok(!html.includes(secret));
   assert.ok(!html.includes("OpenRouter")); assert.ok(!html.includes("OPENROUTER_API_KEY"));
-  assert.doesNotThrow(()=>new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]));
-  // Chat is the home page: the dashboard is one link away and links back.
-  assert.match(html,/href="\/dashboard"/); assert.match(html,/href="\/dashboard#settings"/);
-  assert.match(await (await call("/dashboard")).text(),/class="linkbtn" href="\/">Chat ↗/);
+  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+  assert.equal(scripts.length,3,"aura slider, settings sheet and chat");
+  for(const source of scripts) assert.doesNotThrow(()=>new vm.Script(source));
+  // One page: credits and settings are a sheet here, never a link to another address.
+  assert.ok(!/href="\/(dashboard|settings)/.test(html),"no links to the old dashboard or settings pages");
+  for(const text of ['id="settingsDialog"','id="openSettings"',"Viktor workspace credits",'id="webhookForm"','id="changePasswordForm"','id="aura"'])
+    assert.ok(html.includes(text),text);
 });
 test("chat is the home page with the sign-in on it; old addresses keep working",async()=>{
   for(const session of ["",cookie]) {
     const home=await call("/",{session}), html=await home.text();
     assert.equal(home.status,200); assert.match(html,/<title>Chat · Viktor Router<\/title>/);
-    assert.ok(!html.includes("Viktor workspace credits"),"never the credits dashboard");
+    // Credits and settings live in a closed sheet on this page, shown only after sign-in.
+    assert.match(html,/<div id="app" class="shell" hidden>/); assert.match(html,/<dialog id="settingsDialog" class="sheet settings"/);
     // Named fields, a fixed identity and a page load after success: what password managers need.
     for(const text of ['<form id="gateForm" method="post" action="/auth/setup" autocomplete="on">',
       '<input type="hidden" name="username" value="owner" autocomplete="username">',
       'id="password" name="password" type="password" minlength="8"','id="confirmPassword" name="confirm_password" type="password"',
       'id="legacyPin" name="legacy_pin" type="password"','$("password").autocomplete = create ? "new-password" : "current-password"',
-      'location.replace("/?signed-in=1" + location.hash)','if(settingsLink()) { location.replace("/dashboard#settings"); return; }'])
+      'location.replace("/?signed-in=1" + location.hash)','settingsSheet().signedIn?.();','window.location.replace("/?password=changed#settings")'])
       assert.ok(html.includes(text),text);
     assert.ok(!html.includes("Go to sign in"));
     // Old /chat bookmarks land on the home page; the browser carries any #chat-id across.
     const old=await call("/chat?from=bookmark",{session});
     assert.equal(old.status,302); assert.equal(old.headers.get("Location"),"/?from=bookmark");
     assert.equal(old.headers.get("Cache-Control"),"no-store"); assert.equal(await old.text(),"");
-    // The dashboard keeps everything it offers but no longer has a sign-in of its own.
-    const dashboard=await call("/dashboard",{session}), page=await dashboard.text();
-    assert.equal(dashboard.status,200); assert.match(page,/<main id="app" inert hidden>/);
-    for(const text of ["Viktor workspace credits",'id="webhookForm"','id="settingsDialog"','id="changePasswordForm"','id="lock"',
-      'window.location.replace("/" + (location.hash === "#settings" ? "#settings" : ""))','window.location.replace("/dashboard?password=changed#settings")'])
-      assert.ok(page.includes(text),text);
-    for(const text of ['id="gateForm"','id="password"','id="unlock"',"Welcome back"]) assert.ok(!page.includes(text),text);
-    assert.match(dashboard.headers.get("Content-Security-Policy"),/form-action 'none'/);
+    assert.ok(!html.includes("/dashboard"),"nothing sends people to the old dashboard");
+    assert.match(home.headers.get("Content-Security-Policy"),/form-action 'none'/);
+    // Old /dashboard and /settings pages open the Settings sheet on the one page.
+    for(const [path,headers] of [["/dashboard",{}],["/dashboard?x=1",{}],["/settings",{Accept:"text/html,application/xhtml+xml"}],["/settings",{"Sec-Fetch-Mode":"navigate"}]]) {
+      const moved=await call(path,{session,headers});
+      assert.equal(moved.status,302,path); assert.equal(moved.headers.get("Location"),"/#settings");
+      assert.equal(moved.headers.get("Cache-Control"),"no-store"); assert.equal(await moved.text(),"");
+    }
   }
   assert.equal((await call("/chat",{method:"POST",body:{}})).status,404);
 });

@@ -19,76 +19,75 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    if(await page.locator("#confirmPassword").isVisible())await page.locator("#confirmPassword").fill(password);
    await page.locator("#unlock").click(); // Sign-in is on the chat home page.
    await page.locator("#openModel").filter({hasText:"Claude Fable 5.2"}).waitFor();
-   if(width<=600){
-    await page.locator("#openHistory").click();
-    await page.waitForTimeout(380);
-    assert.equal(await page.locator("#openHistory").getAttribute("aria-expanded"),"true");
-    let box=await page.locator("#historyDialog").boundingBox();
-    assert.ok(Math.abs(box.x)<1&&Math.abs(box.y)<1&&box.height===844&&box.width<width);
-    assert.match(await page.locator('#historyDialog a[href="/dashboard#settings"]').innerText(),/⚙\s+Settings/);
-    assert.match(await page.locator("#mobileHistory").innerText(),/fresh start|Navigation fixture/);
-    for(let i=0;i<12;i++){
-     await page.keyboard.press("Tab");
-     assert.equal(await page.evaluate(()=>document.querySelector("#historyDialog").contains(document.activeElement)),true,"focus stays in native modal");
-    }
-    await shot(page,"menu-open-"+width);
-    await page.keyboard.press("Escape");await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
-    assert.equal(await page.locator("#openHistory").getAttribute("aria-expanded"),"false");
-    assert.equal(await page.locator("#openHistory").evaluate(el=>el===document.activeElement),true);
-    await page.locator("#openHistory").click();await page.waitForTimeout(370);
-    await page.mouse.click(width-3,430);await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
-    await page.locator("#openHistory").click();await page.locator("#menuConnection").click();
-    await page.locator("#connectionDialog[open]").waitFor();
-    assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);
-    assert.equal(await page.locator(".connection-settings-link").getAttribute("href"),"/dashboard#settings");
-    assert.equal((await page.locator("#connectionDialog").innerText()).includes("\\n"),false,"no literal escape text in the sheet");
-    await shot(page,"connection-settings-"+width);
-    await page.locator("#closeConnection").click();
-    // The existing top-right gear opens the same working sheet.
-    await page.locator("#manageConnection").click();await page.locator("#connectionDialog[open]").waitFor();await page.locator("#closeConnection").click();
-    await page.locator("#prompt").fill("Navigation fixture "+width);await page.locator("#send").click();
-    await page.locator(".message.assistant").waitFor();
-    const title=await page.locator(".message.user .message-body").innerText();
-    await page.locator("#openHistory").click();await page.locator("#menuNew").click();
-    await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
-    assert.equal(await page.locator("#messages .message").count(),0);
-    assert.equal(await page.locator("#prompt").evaluate(el=>el===document.activeElement),true);
-    await page.locator("#openHistory").click();await page.locator("#mobileHistory button").filter({hasText:title}).click();
-    await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
-    assert.equal(await page.locator(".message.user .message-body").innerText(),title);
-   }else assert.equal(await page.locator("#openHistory").isVisible(),false);
+   // One page at every width: ☰ opens chats and places, ⚙ opens Settings.
+   const height=width>600?1000:844;
+   await page.locator("#openHistory").click();
+   await page.waitForTimeout(380);
+   assert.equal(await page.locator("#openHistory").getAttribute("aria-expanded"),"true");
+   let box=await page.locator("#historyDialog").boundingBox();
+   assert.ok(Math.abs(box.x)<1&&Math.abs(box.y)<1&&box.height===height&&box.width<width);
+   assert.match(await page.locator("#menuSettings").innerText(),/Credits & settings/);
+   assert.equal(await page.locator('#historyDialog a[href^="/dashboard"]').count(),0,"no old dashboard links");
+   assert.match(await page.locator("#history").innerText(),/fresh start|Navigation fixture/);
+   for(let i=0;i<12;i++){
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(()=>document.querySelector("#historyDialog").contains(document.activeElement)),true,"focus stays in native modal");
+   }
+   await shot(page,"menu-open-"+width);
+   await page.keyboard.press("Escape");await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
+   assert.equal(await page.locator("#openHistory").getAttribute("aria-expanded"),"false");
+   assert.equal(await page.locator("#openHistory").evaluate(el=>el===document.activeElement),true);
+   await page.locator("#openHistory").click();await page.waitForTimeout(370);
+   await page.mouse.click(width-3,430);await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
+   await page.locator("#openHistory").click();await page.locator("#menuConnection").click();
+   await page.locator("#connectionDialog[open]").waitFor();
+   assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);
+   assert.equal((await page.locator("#connectionDialog").innerText()).includes("\\n"),false,"no literal escape text in the sheet");
+   await shot(page,"connection-settings-"+width);
+   await page.locator("#closeConnection").click();
+   // The side menu and the top-right gear open the same Settings sheet on this page.
+   await page.locator("#openHistory").click();await page.locator("#menuSettings").click();
+   await page.locator("#settingsDialog[open]").waitFor();assert.equal(new URL(page.url()).hash,"#settings");
+   await page.locator("#closeSettings").click();
+   await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();await page.locator("#closeSettings").click();
+   await page.locator("#prompt").fill("Navigation fixture "+width);await page.locator("#send").click();
+   await page.locator(".message.assistant").waitFor();
+   const title=await page.locator(".message.user .message-body").innerText();
+   await page.locator("#openHistory").click();await page.locator("#menuNew").click();
+   await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
+   assert.equal(await page.locator("#messages .message").count(),0);
+   assert.equal(await page.locator("#prompt").evaluate(el=>el===document.activeElement),true);
+   await page.locator("#openHistory").click();await page.locator("#history button").filter({hasText:title}).click();
+   await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
+   assert.equal(await page.locator(".message.user .message-body").innerText(),title);
    await page.locator("#openModel").click();
    await page.locator("#customMode").click();
-   const range=page.locator("#effort"),liquid=page.locator("#energy .energy-liquid");
-   await range.focus();await page.keyboard.press("Home");await page.waitForTimeout(950);
-   const low=(await liquid.boundingBox()).width;
-   await page.keyboard.press("End");await page.waitForTimeout(80);
-   const moving=(await liquid.boundingBox()).width;
-   await page.waitForTimeout(950);const high=(await liquid.boundingBox()).width;
-   assert.ok(low>=16&&low<=19&&moving>low&&moving<high&&high>low*5,"fill glides instead of jumping");
+   // Effort: the preview's still pearl on a nacre track, over a native range input.
+   const range=page.locator("#effort"),pearl=page.locator("#energy .energy-liquid");
+   await range.focus();await page.keyboard.press("Home");await page.waitForTimeout(600);
+   const low=(await pearl.boundingBox()).x;
+   await page.keyboard.press("End");await page.waitForTimeout(60);
+   const moving=(await pearl.boundingBox()).x;
+   await page.waitForTimeout(600);const high=(await pearl.boundingBox()).x;
+   assert.ok(moving>low&&moving<high&&high-low>100,"the pearl glides instead of jumping");
    assert.equal(await range.getAttribute("aria-valuetext"),"max");
-   const styles=await range.evaluate(el=>({thumb:getComputedStyle(el,"::-webkit-slider-thumb").backgroundColor,animation:getComputedStyle(el.parentElement.querySelector(".energy-liquid"),"::before").animationName}));
-   assert.equal(styles.animation,"helixFlow");
-   const progress=await page.locator("#energy").evaluate(el=>el.style.getPropertyValue("--progress"));
-   assert.equal(progress,"1");
+   assert.equal(await page.locator("#energy").evaluate(el=>el.style.getPropertyValue("--progress")),"1");
    await shot(page,"flowing-custom-"+width);
-   await page.locator("#presetMode").click();
-   await page.locator("#presetRange").focus();await page.keyboard.press("Home");
-   assert.equal(await page.locator("#presetRange").getAttribute("aria-valuetext"),"Balanced");
-   await page.keyboard.press("End");
-   assert.equal(await page.locator("#presetRange").getAttribute("aria-valuetext"),"Ultra");
-   assert.equal(await page.locator("#presetEnergy").evaluate(el=>el.style.getPropertyValue("--progress")),"1");
+   // Presets: the aura slider takes arrow keys; the stops are buttons.
+   await page.locator('[data-preset="balanced"]').click();
+   assert.match(await page.locator("#aura").getAttribute("aria-valuetext"),/^Balanced/);
+   await page.locator("#aura").focus();await page.keyboard.press("ArrowRight");await page.keyboard.press("ArrowRight");
+   assert.match(await page.locator("#aura").getAttribute("aria-valuetext"),/^Ultra/);
+   assert.equal(await page.locator('[data-preset="ultra"]').getAttribute("aria-pressed"),"true");
    await page.emulateMedia({reducedMotion:"reduce"});
-   assert.equal(await page.locator("#presetEnergy .energy-liquid").evaluate(el=>getComputedStyle(el,"::before").animationName),"none");
-   assert.equal(await page.locator("#presetEnergy .energy-liquid").evaluate(el=>getComputedStyle(el).transitionDuration),"0s");
+   assert.equal(await page.locator("#energy .energy-liquid").evaluate(el=>getComputedStyle(el).transitionDuration),"0s");
+   assert.equal(await page.locator(".send").evaluate(el=>getComputedStyle(el,"::before").animationName),"none");
    await page.locator("#closeModel").click();
-   if(width<=600){
-    await page.locator("#openHistory").click();await page.locator("#closeHistory").click();
-    assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);
-   }
+   await page.locator("#openHistory").click();await page.locator("#closeHistory").click();
+   assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    assert.deepEqual(errors,[]);
-   console.log(width+": PASS drawer geometry/focus/close/navigation/history, connection sheet, smooth custom/preset bars, reduced motion");
+   console.log(width+": PASS drawer geometry/focus/close/navigation/history, connection and Settings sheets, pearl effort bar, aura presets, reduced motion");
    if(width===600){
     await page.locator("#openHistory").click();await page.locator("#menuLock").click();await page.locator("#locked #unlock:not([disabled])").waitFor();
     assert.equal(await page.locator("#historyDialog").evaluate(el=>el.open),false);

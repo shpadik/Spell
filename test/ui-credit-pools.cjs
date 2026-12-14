@@ -3,13 +3,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn}=require("node:child_process"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LABEL || "after";
 const out=process.env.OUT || fs.mkdtempSync(path.join(require("node:os").tmpdir(),"router-pool-proof-"));
-// Signed in and usable: chat hides #app until then, the dashboard keeps it inert.
+// Signed in and usable: the page keeps #app hidden until the session is confirmed.
 const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
-// Chat is the home page; the dashboard and its Settings are one link away from it.
+// One page: credits live in the Settings sheet (⚙), which reopens itself after a reload at /#settings.
 async function openDashboard(page){
- const tab=page.locator('.tabs a[href="/dashboard"]');
- if(await tab.isVisible())await tab.click();else{await page.locator("#openHistory").click();await page.locator('#historyDialog a[href="/dashboard"]').click();}
- await page.waitForURL("**/dashboard");await appReady(page);
+ if(!await page.locator("#settingsDialog[open]").count())await page.locator("#openSettings").click();
+ await page.locator("#settingsDialog[open]").waitFor();
 }
 (async()=>{
  fs.mkdirSync(out,{recursive:true});let browser;
@@ -36,10 +35,9 @@ async function openDashboard(page){
     bridge:{available:true,enabled:true,status:unknown?"error":state==="partial"?"partial":"connected",
      error:unknown?"Workspace account snapshot is unavailable.":state==="partial"?"Workspace snapshot is incomplete; unavailable fields are not zero.":""}};
    if(state==="legacy")delete fixture.pools;
-   await page.reload();await page.waitForFunction(()=>!document.querySelector("#app").inert);
+   await page.reload();await appReady(page);await openDashboard(page);
    if(label==="after" && state!=="legacy"){
     await page.locator("#remaining").filter({hasText:"Credit pools"}).waitFor();
-    assert.equal(await page.locator("#badge").innerText(),"Pools");
     assert.equal(await page.locator("#rewardPool").innerText(),unknown?"—":state==="all-zero"?"0":state==="large"?"123,456,789,012":"2,468");
     assert.equal(await page.locator("#billingPool").innerText(),unknown || state==="partial"?"—":state==="large"?"9,876,543,210":"0");
     assert.match(await page.locator("#creditPoolHelp").innerText(),/payer.*not a combined spendable total/s);
@@ -59,11 +57,12 @@ async function openDashboard(page){
    }
   }
   if(label==="after"){
-   // Lock leaves the dashboard for the sign-in on the chat home page; signing in again must still render the pools.
+   // Lock (in Settings) shows the sign-in on the same page; signing in again must still render the pools.
    fixture={balance:metric(0),pools:{reward:metric(2468),top_up:metric(0)},bridge:{available:true,enabled:true,status:"connected"}};
-   await page.reload();await page.locator("#rewardPool").filter({hasText:"2,468"}).waitFor();
+   await page.reload();await appReady(page);await openDashboard(page);await page.locator("#rewardPool").filter({hasText:"2,468"}).waitFor();
    await page.locator("#lock").click();await page.locator("#locked #unlock:not([disabled])").waitFor();
-   assert.equal(await page.locator("#rewardPool").count(),0,"no credit figures on the sign-in screen");
+   assert.equal(await page.locator("#rewardPool:visible").count(),0,"no credit figures on the sign-in screen");
+   assert.equal(await page.locator("#rewardPool").innerText(),"—","figures are cleared, not just hidden");
    await page.locator("#password").fill(password);await page.locator("#unlock").click();
    await appReady(page);await openDashboard(page);
    await page.locator("#rewardPool").filter({hasText:"2,468"}).waitFor();

@@ -29,13 +29,13 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
       assert.equal(await page.locator('[data-chat-mode="basic"]').getAttribute("aria-pressed"),"true");
       assert.equal(await page.locator("#planning").isChecked(),false);
       await shot(page,"modes-default-"+device);
-      await page.locator('[data-chat-mode="viktor"]').click();await page.locator("#planning").check();
+      await page.locator("#openModel").click();await page.locator("#modelDialog[open]").waitFor();await page.locator('[data-chat-mode="viktor"]').click();await page.locator("#planning").check();await page.locator("#closeModel").click();
       await page.reload();await page.locator("#openModel").filter({hasText:"Claude Fable 5.2"}).waitFor();
       assert.equal(await page.locator('[data-chat-mode="viktor"]').getAttribute("aria-pressed"),"true");
       assert.equal(await page.locator("#planning").isChecked(),true);
       assert.match(await page.locator("#chatModeHelp").innerText(),/No outside changes or spending/);
       // Presets remain model shortcuts: neither mode nor planning is changed.
-      await page.locator("#openModel").click();await page.locator("#presetMode").click();
+      await page.locator("#openModel").click();
       await page.locator('[data-preset="balanced"]').click();await page.locator("#closeModel").click();
       assert.equal(await page.locator('[data-chat-mode="viktor"]').getAttribute("aria-pressed"),"true");
       assert.equal(await page.locator("#planning").isChecked(),true);
@@ -44,8 +44,8 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
       await shot(page,"modes-viktor-plan-"+device);
       // Both modes, with or without planning, use the chosen exact model pair.
       for(const mode of ["basic","viktor"])for(const planning of [false,true]){
-        await page.locator(`[data-chat-mode="${mode}"]`).click();await page.locator("#planning").setChecked(planning);
-        assert.equal(await page.locator("#planning").isEnabled(),true,"planning is offered in either mode");
+        await page.locator("#openModel").click();await page.locator("#modelDialog[open]").waitFor();await page.locator(`[data-chat-mode="${mode}"]`).click();await page.locator("#planning").setChecked(planning);
+        assert.equal(await page.locator("#planning").isEnabled(),true,"planning is offered in either mode");await page.locator("#closeModel").click();
         await page.locator("#prompt").fill("Help me plan a small launch.");
         const before=sends,request=page.waitForRequest(r=>r.url().endsWith("/api/chat/send")&&r.method()==="POST");
         const accepted=page.waitForResponse(r=>r.url().endsWith("/api/chat/send")&&r.request().method()==="POST");
@@ -83,9 +83,9 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
           assert.ok(positions[0]<positions[1],"the plan is shown above the answer");
           await shot(page,`plan-${mode}-${device}`);
         }
-        await page.locator(device==="phone"?"#mobileNew":"#newChat").click();
+        await page.locator("#openHistory").click();await page.locator("#menuNew").click();await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
         // Reload resets the existing model picker to its default; reselect the same shortcut.
-        await page.locator("#openModel").click();await page.locator("#presetMode").click();
+        await page.locator("#openModel").click();
         await page.locator('[data-preset="balanced"]').click();await page.locator("#closeModel").click();
       }
       // Corrupt or outdated preferences do not break chat.
@@ -104,7 +104,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
     const context=await browser.newContext();
     await context.addInitScript(()=>{if(location.pathname==="/")Object.defineProperty(window,"localStorage",{get(){throw Error("storage disabled fixture");}});});
     const page=await context.newPage();await login(page);
-    await page.locator('[data-chat-mode="viktor"]').click();await page.locator("#planning").check();
+    await page.locator("#openModel").click();await page.locator("#modelDialog[open]").waitFor();await page.locator('[data-chat-mode="viktor"]').click();await page.locator("#planning").check();
     assert.equal(await page.locator('[data-chat-mode="viktor"]').getAttribute("aria-pressed"),"true");
     assert.equal(await page.locator("#planning").isChecked(),true);
     console.log("PASS blocked browser storage: choices remain usable; no real agent was called");
