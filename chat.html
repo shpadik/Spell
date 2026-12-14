@@ -145,6 +145,10 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
       </section>
       <aside class="notice glass" id="setupNotice"><span class="notice-icon" aria-hidden="true">◇</span><div><strong id="noticeTitle">Connecting your workspace</strong><br><span id="noticeText">Checking the Viktor webhook connection…</span><br><button id="openConnection" type="button" class="connection-button">Connect Viktor →</button></div></aside>
       <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <article class="messages message public-progress" id="liveReply" hidden aria-label="Public progress update">
+        <div class="message-head">PUBLIC UPDATE · NOT THE FINAL REPLY</div>
+        <div class="message-body" id="liveReplyBody" role="status" aria-live="polite" aria-atomic="true"></div>
+      </article>
       <div class="messages pending" id="pending" hidden>
         <div role="status" aria-live="polite" aria-atomic="true"><strong id="pendingTitle"></strong><p id="pendingDetail"></p></div>
         <button type="button" id="checkReply">Check for reply</button>
@@ -411,6 +415,10 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     const savedPending = activeJob && ["sending","waiting"].includes(activeJob.status);
     const delayed = savedPending && Number.isFinite(activeJob.created_at) &&
       Date.now() - activeJob.created_at >= REPLY_NOTICE_MS;
+    const progress = savedPending && activeJob.progress;
+    $("liveReply").hidden = !progress;
+    if ($("liveReplyBody").textContent !== (progress?.answer || ""))
+      $("liveReplyBody").textContent = progress?.answer || "";
     const uncertain = savedPending && !!activeJob.error;
     const accepted = savedPending && activeJob.status === "waiting" && !uncertain;
     let title = accepted ? "Webhook accepted. Waiting for a reply." :
@@ -424,6 +432,13 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
       const delivery = accepted ? "The webhook accepted your message." :
         uncertain ? "Delivery is not confirmed." : "Router is still waiting for delivery confirmation.";
       detail = delivery + " It has been over a minute since you sent this message, and Router has not received a reply. Check for a reply or reload safely. If this continues, check the webhook receiver and its callback delivery. Do not resend; that may start another paid run. Waiting here does not cancel the run.";
+    }
+    if (progress) {
+      const quiet = Date.now() - progress.updated_at >= REPLY_NOTICE_MS;
+      title = quiet ? "Waiting for the final reply" : "Public update received";
+      detail = quiet ?
+        "No new public update for over a minute. Router is still waiting for the final reply. You can check again or reload safely. Do not resend; it may start another paid run." :
+        "This is a public progress snapshot from the webhook, not live private reasoning or the final answer. Updates appear as they arrive. You can reload safely; do not resend.";
     }
     // Avoid re-announcing an unchanged live region on each timer tick/poll.
     if ($("pendingTitle").textContent !== title) $("pendingTitle").textContent = title;
@@ -441,7 +456,7 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
     $("voice").disabled=!SpeechInput || !authenticated || busy || preparing;
     $("composer").dataset.busy = String(busy);
     $("send").disabled = !configured || !selected || busy || preparing || !!speech || !authenticated || !$("prompt").value.trim();
-    $("send").hidden = busy; $("stop").hidden = !busy;
+    $("send").hidden = busy; $("stop").hidden = !busy || !activeJob;
     for (const id of ["attach","openModel","prompt","newChat","mobileNew","menuNew"]) $(id).disabled = busy || preparing;
     updatePending(); $("conversationActions").hidden = !messages.length || busy;
   }
@@ -737,18 +752,32 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   };
   $("composer").onsubmit = async e => {
     e.preventDefault(); if($("send").disabled) return;
-    const version=generation; busy=true; error(""); updateControls();
+    const version=generation, previousMessages=messages, previousJob=activeJob;
+    const text=$("prompt").value.trim();
+    // Optimistic local echo only. The server still owns persistence and context.
+    messages=[...messages,{role:"user",content:text,mode:chatMode,planning,attachments:[...attachments]}];
+    activeJob=null; busy=true; error(""); renderMessages();
+    $("content").scrollTop=$("content").scrollHeight;
+    window.history.replaceState(null,"","#"+current);
     try {
-      const data=await post("/api/chat/send",{id:current,text:$("prompt").value.trim(),model:selected.id,effort:selectedEffort(),mode:chatMode,planning,
+      const data=await post("/api/chat/send",{id:current,text,model:selected.id,effort:selectedEffort(),mode:chatMode,planning,
         attachments:attachments.map(({name,type,data_base64})=>({name,type,data_base64}))});
       if(!authenticated || version!==generation) return;
       $("prompt").value=""; attachments=[]; renderAttachments(); applyThread(data.thread,true);
       window.history.replaceState(null,"","#"+current); await history();
     } catch(e) {
       if(authenticated && version===generation) {
-        busy=false; updateControls(); error(e.message);
-        // A lost HTTP response is not proof the webhook did not start.
-        try { const data=await api("/api/chat/threads/"+current); if(authenticated && version===generation && data.job && ["sending","waiting"].includes(data.job.status)) { applyThread(data,true); error("Submission was not confirmed, but a saved run is in progress. Waiting without resending."); } } catch { /* No persisted run: keep the draft. */ }
+        // Remove the optimistic echo on failure, but keep the draft. A lost
+        // HTTP response is not proof that the webhook did not start.
+        messages=previousMessages; activeJob=previousJob; busy=false; renderMessages(); error(e.message);
+        try {
+          const data=await api("/api/chat/threads/"+current);
+          if(authenticated && version===generation && data.job && data.job.id!==previousJob?.id) {
+            $("prompt").value=""; attachments=[]; renderAttachments(); applyThread(data,true);
+            if(busy) error("Submission was not confirmed, but a saved run was found. Waiting without resending.");
+            else error(data.job.error || "");
+          }
+        } catch { /* Keep the draft and visible error; never resend automatically. */ }
       }
     }
   };
@@ -770,11 +799,17 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   $("lock").onclick = async () => { cancelSpeech(); updateControls(); try { await post("/auth/logout"); endSession(); } catch(e) { error(e.message); } };
   async function pollJob() {
     if(!activeJob) return;
-    const version=generation, id=activeJob.id, data=await api("/api/chat/jobs/"+id);
+    const version=generation, id=activeJob.id, data=await api("/api/chat/jobs/"+id+"?updates=1");
     if(!authenticated || version!==generation || activeJob?.id!==id) return;
     // A successful poll resolves transient connection errors. applyThread still
     // restores any actual job error returned by the server.
     if(data.thread) { error(""); applyThread(data.thread,true); }
+    else if(data.job) {
+      error(data.job.error || "");
+      const changed=activeJob.progress?.seq !== data.job.progress?.seq;
+      activeJob=data.job; updateControls();
+      if(changed) $("content").scrollTop=$("content").scrollHeight;
+    }
     if(!busy) { await history(); $("prompt").focus(); }
   }
   async function heartbeat() {
@@ -785,7 +820,9 @@ dialog{color:var(--text);background:#151517;border:1px solid #343438;border-radi
   }
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) heartbeat(); });
   window.addEventListener("online",heartbeat);
-  setInterval(heartbeat,3000);
+  // Fast bounded snapshot polling only while a message is active.
+  setInterval(()=>{ if(busy) heartbeat(); },500);
+  setInterval(()=>{ if(!busy) heartbeat(); },3000);
   async function init() {
     try {
       const state=await api("/auth/status"); if(!state.authenticated) { endSession(); return; }
