@@ -641,3 +641,13 @@ test("cancelled progress is never a fresh launch acknowledgement",async()=>{
   assert.deepEqual(await (await callback(p,{status:"progress",seq:1,answer:"Received.",reasoning:undefined})).json(),{ok:true,duplicate:true});
   assert.equal((await getThread()).job.status,"cancelled");
 });
+
+test("motion stays on the compositor: no full-screen backdrop blur, transform-only Thinking sheen",()=>{
+  const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8"), rule=sel=>html.match(new RegExp("\\n"+sel.replace(/[.[\]]/g,"\\$&")+"\\{[^}]*\\}"))?.[0]||"";
+  for(const sel of [".sheet",".drawer"]) { assert.ok(rule(sel), sel); assert.doesNotMatch(rule(sel),/backdrop-filter/,sel); }
+  assert.doesNotMatch(html,/keyframes thinkSheen/);
+  assert.match(html,/@keyframes sheenGo\{from\{transform:translateX\([^)]*\)\}to\{transform:translateX/);
+  assert.match(html,/@keyframes drift\{/); // background keeps drifting
+  assert.match(html,/prefers-reduced-motion:reduce\)\{[^\n]*\.think-sheen\{display:none\}/);
+  assert.match(html,/id="thinkSheenText"/);
+});

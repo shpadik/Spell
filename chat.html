@@ -58,8 +58,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .message.user .message-head{display:none}
 .message.user .message-body,.me{padding:11px 16px;border-radius:21px 21px 7px 21px;font-size:15px;line-height:1.45;color:var(--text);
   background:linear-gradient(120deg,rgba(226,243,252,.9),rgba(236,229,255,.92) 42%,rgba(255,232,244,.92) 100%);
-  border:1px solid rgba(255,255,255,.95);box-shadow:0 0 0 1px var(--ring),0 8px 22px rgba(108,84,214,.16),inset 0 1px 0 #fff,inset 0 -8px 14px rgba(255,255,255,.35);
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  border:1px solid rgba(255,255,255,.95);box-shadow:0 0 0 1px var(--ring),0 8px 22px rgba(108,84,214,.16),inset 0 1px 0 #fff,inset 0 -8px 14px rgba(255,255,255,.35)}
 .message-body{white-space:pre-wrap;overflow-wrap:anywhere}
 .message.assistant,.message.live,.them{font-size:15px;line-height:1.6}
 .message-head{font-size:12px;font-weight:600;color:var(--faint);margin:0 0 4px}
@@ -84,8 +83,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .pending{margin-top:14px;padding:0 2px;font-size:12.5px;line-height:1.5;color:var(--faint)}
 .think-toggle{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:2px 0;min-height:28px;font:600 14px var(--font);color:var(--faint);cursor:default}
 .think-toggle:not(:disabled){cursor:pointer}.think-toggle:disabled{opacity:1}
-.think-label{background:linear-gradient(90deg,#a9a4bd 0%,#a9a4bd 38%,#5f5a78 50%,#a9a4bd 62%,#a9a4bd 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:thinkSheen 2.4s linear infinite}
-@keyframes thinkSheen{from{background-position:120% 0}to{background-position:-120% 0}}
+/* same sheen as before (dark band, 2.4s), but moved with transforms so it runs on the compositor instead of repainting every frame */
+.think-text{position:relative;display:inline-block;overflow:hidden;vertical-align:top}
+.think-label{color:#a9a4bd}
+.think-sheen{position:absolute;top:0;bottom:0;left:0;width:60%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 50%,transparent);mask-image:linear-gradient(90deg,transparent,#000 50%,transparent);animation:sheenGo 2.4s linear infinite;will-change:transform}
+.think-sheen>span{position:absolute;left:0;top:0;color:#5f5a78;white-space:nowrap;animation:sheenBack 2.4s linear infinite;will-change:transform}
+@keyframes sheenGo{from{transform:translateX(-141.667%)}to{transform:translateX(458.333%)}}
+@keyframes sheenBack{from{transform:translateX(85%)}to{transform:translateX(-275%)}}
 .think-chev{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s;display:none}
 .think-toggle:not(:disabled) .think-chev{display:block}
 .think-toggle[aria-expanded=false] .think-chev{transform:rotate(180deg)}
@@ -145,8 +149,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .error:empty{display:none}
 /* sheets: model, settings, connection and the chats list */
 dialog{color:var(--text);font-family:var(--font)}
-.sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(560px,100%);max-width:100%;max-height:calc(100dvh - 12px);overflow-y:auto;overflow-x:hidden;background:rgba(253,252,255,.94);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border:0;border-top:1px solid #fff;border-radius:28px 28px 0 0;padding:10px 18px max(18px,env(safe-area-inset-bottom));box-shadow:0 -12px 50px rgba(40,20,120,.18)}
-.sheet[open]{animation:sheetIn .32s cubic-bezier(.16,1,.3,1)}
+.sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(560px,100%);max-width:100%;max-height:calc(100dvh - 12px);overflow-y:auto;overflow-x:hidden;background:#fcfbff;contain:layout paint;border:0;border-top:1px solid #fff;border-radius:28px 28px 0 0;padding:10px 18px max(18px,env(safe-area-inset-bottom));box-shadow:0 -12px 50px rgba(40,20,120,.18)}
+.sheet[open]{animation:sheetIn .32s cubic-bezier(.16,1,.3,1);will-change:transform}
 .sheet::backdrop,.drawer::backdrop{background:rgba(60,48,110,.14)}
 @keyframes sheetIn{from{transform:translateY(102%)}}
 .grab{width:36px;height:4px;border-radius:99px;background:var(--dot);margin:0 auto 10px}
@@ -309,7 +313,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .group-label+.panel{margin-top:8px}
 .panel+.panel{margin-top:10px}
 /* chats list: the preview's sheet, sliding in from the left */
-.drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(340px,calc(100vw - 38px));max-width:none;height:100dvh;max-height:100dvh;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));border:0;border-right:1px solid #fff;border-radius:0 28px 28px 0;background:rgba(253,252,255,.94);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);box-shadow:12px 0 50px rgba(40,20,120,.18);overflow:hidden}
+.drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(340px,calc(100vw - 38px));max-width:none;height:100dvh;max-height:100dvh;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));border:0;border-right:1px solid #fff;border-radius:0 28px 28px 0;background:#fcfbff;contain:layout paint;box-shadow:12px 0 50px rgba(40,20,120,.18);overflow:hidden}
 .drawer[open]{display:flex;flex-direction:column;animation:menuIn .32s cubic-bezier(.16,1,.3,1)}
 .drawer.closing{animation:menuOut .26s ease-in forwards}
 @keyframes menuIn{from{transform:translateX(-100%)}}
@@ -340,7 +344,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .progress li.current{border-color:var(--accent);color:var(--text);font-weight:700}.progress li.complete{border-color:var(--c2)}
 .answer[data-state=error] .body{color:var(--bad)}
 @media(min-width:700px){.thread{padding:16px 24px 8px}.compose{padding-left:16px;padding-right:16px}.top{padding-left:16px;padding-right:16px}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.think-sheen{display:none}}
 </style>
 </head>
 <body data-chat-enabled="__CHAT_ENABLED__">
@@ -387,7 +391,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     </section>
     <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
     <div class="pending" id="pending" hidden>
-      <button type="button" class="think-toggle" id="thinkToggle" aria-expanded="true" aria-controls="liveReply" disabled><span class="think-label" id="thinkLabel">Thinking</span><svg class="think-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg></button>
+      <button type="button" class="think-toggle" id="thinkToggle" aria-expanded="true" aria-controls="liveReply" disabled><span class="think-text"><span class="think-label" id="thinkLabel">Thinking</span><span class="think-sheen" aria-hidden="true"><span id="thinkSheenText">Thinking</span></span></span><svg class="think-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg></button>
       <div role="status" aria-live="polite" aria-atomic="true"><strong id="pendingTitle"></strong><p id="pendingDetail"></p></div>
       <button type="button" class="linkbtn" id="checkReply">Check for reply</button>
     </div>
@@ -1145,7 +1149,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   // A display threshold, not a timeout: keep polling and accept late callbacks.
   const REPLY_NOTICE_MS = 60000;
   function updatePending() {
-    $("pending").hidden = !busy;
+    if ($("pending").hidden !== !busy) $("pending").hidden = !busy;
     const savedPending = activeJob && ["sending","waiting"].includes(activeJob.status);
     const delayed = savedPending && Number.isFinite(activeJob.created_at) &&
       Date.now() - activeJob.created_at >= REPLY_NOTICE_MS;
@@ -1153,7 +1157,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     $("liveReply").hidden = !progress || $("thinkToggle").getAttribute("aria-expanded")==="false";
     $("thinkToggle").disabled = !progress;
     const label = progress ? "Reasoning" : "Thinking";
-    if ($("thinkLabel").textContent !== label) $("thinkLabel").textContent = label;
+    if ($("thinkLabel").textContent !== label) $("thinkLabel").textContent = $("thinkSheenText").textContent = label;
     if ($("liveReplyBody").textContent !== (progress?.answer || ""))
       $("liveReplyBody").textContent = progress?.answer || "";
     const uncertain = savedPending && !!activeJob.error;
@@ -1180,10 +1184,11 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     // Avoid re-announcing an unchanged live region on each timer tick/poll.
     if ($("pendingTitle").textContent !== title) $("pendingTitle").textContent = title;
     if ($("pendingDetail").textContent !== detail) $("pendingDetail").textContent = detail;
-    $("pending").classList.toggle("delayed", !!delayed);
-    $("checkReply").hidden = !savedPending;
-    $("checkReply").disabled = checking;
-    $("checkReply").textContent = checking ? "Checking for reply…" : "Check for reply";
+    if ($("pending").classList.contains("delayed") !== !!delayed) $("pending").classList.toggle("delayed", !!delayed);
+    if ($("checkReply").hidden !== !savedPending) $("checkReply").hidden = !savedPending;
+    if ($("checkReply").disabled !== checking) $("checkReply").disabled = checking;
+    const checkText = checking ? "Checking for reply…" : "Check for reply";
+    if ($("checkReply").textContent !== checkText) $("checkReply").textContent = checkText;
   }
   // Independent of polling success, so a failed connection cannot hide the notice.
   setInterval(updatePending, 1000);
