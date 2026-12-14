@@ -174,7 +174,9 @@ async function deliver(env, destination, payload) {
     } catch { /* Diagnostics must not change delivery or persistence behaviour. */ }
   };
   try {
-    const res = await fetch(destination, { method: "POST", redirect: "error",
+    // workerd rejects redirect:"error" without an opt-in compatibility flag.
+    // Manual never follows Location; every 3xx is refused below via res.ok.
+    const res = await fetch(destination, { method: "POST", redirect: "manual",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15000) });
     httpStatus = res.status;

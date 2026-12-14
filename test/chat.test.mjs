@@ -241,6 +241,21 @@ test("answers above the former output limit are preserved in chunks without spli
   assert.equal((await getThread()).messages[1].content,answer);
   assert.ok(env.DB.db.prepare("SELECT COUNT(*) AS n FROM workspace_chat_chunks").get().n>2);
 });
+test("dispatch uses workerd-compatible manual redirects and refuses all redirect statuses",async()=>{
+  for(const status of [301,302,303,307,308]) {
+    deliveryStatus=status;
+    const before=sent.length;
+    assert.equal((await send({id:crypto.randomUUID()})).status,202);
+    assert.equal(sent.length,before+1);
+    assert.equal(sent.at(-1).init.redirect,"manual");
+    const jobID=sent.at(-1).payload.job_id;
+    const state=await (await call("/api/chat/jobs/"+jobID)).json();
+    assert.equal(state.job.status,"error");
+    assert.match(state.job.error,/refused delivery/);
+    await call("/api/chat/jobs/"+jobID);
+    assert.equal(sent.length,before+1);
+  }
+});
 test("delivery refusals are safe; uncertain delivery remains pending and is never automatically retried",async()=>{
   deliveryStatus=401; await send();
   let t=await getThread(); assert.equal(t.job.status,"error"); assert.match(t.job.error,/token/);
