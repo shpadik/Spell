@@ -206,7 +206,7 @@ async function login(page,url,capture) {
       await page.locator("#pending:not([hidden])").waitFor();
       await page.locator(".message.assistant").waitFor();
       assert.equal(await page.locator("#attachments button").count(),0);
-      await page.getByText("Reasoning summary",{exact:true}).click();
+      await page.locator(".thought summary").click(); assert.match(await page.locator(".thought pre").innerText(),/Local fixture summary/);
       await page.screenshot({path:path.join(out,`conversation-${name}-fixture.png`)});
       const oldTitle = await page.locator(".message.user .message-body").innerText();
       await page.locator("#openHistory").click();await page.locator("#menuNew").click();await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
@@ -218,9 +218,9 @@ async function login(page,url,capture) {
       await page.reload();
       await page.locator("#openModel").filter({hasText:"Claude Fable 5.2"}).waitFor();
       await page.locator(".message.assistant").waitFor();
-      page.once("dialog",d=>d.accept());
-      await page.locator("#deleteChat").click();
-      await page.waitForFunction(()=>document.querySelectorAll("#messages .message").length===0);
+      assert.equal(await page.locator("#deleteChat").count(),0,"no delete button under messages");
+      assert.equal(await page.locator(".message.assistant .message-head").isVisible(),false,"no model meta line");
+      await page.locator("#openHistory").click();await page.locator("#menuNew").click();await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
       // Every preset is a real exact pair sent through the existing asynchronous path.
       for(const [key,model,effort] of [["balanced","gpt-6.1-sol","medium"],["smart","claude-opus-5-5","medium"],["ultra","claude-opus-5-5","high"]]) {
         await page.locator("#openModel").click();
