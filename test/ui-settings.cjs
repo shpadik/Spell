@@ -1,7 +1,9 @@
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn} = require("node:child_process"), fs=require("node:fs"), path=require("node:path"), assert=require("node:assert/strict");
 const [head,base,out] = process.argv.slice(2), children=[];
-const PASSWORD="aB7dE9gH2jK4mN6", NEXT="bC8eF0hI3kL5nP7";
+// Generated local fixture values, never real owner credentials.
+const generated=()=>require("node:crypto").randomBytes(11).toString("base64url");
+const PASSWORD=generated(), NEXT=generated();
 fs.mkdirSync(out,{recursive:true});
 async function serve(root,port) {
  const child=spawn(process.execPath,["test/dev-server.mjs"],{cwd:root,env:{...process.env,PORT:String(port)},stdio:["ignore","pipe","inherit"]});children.push(child);

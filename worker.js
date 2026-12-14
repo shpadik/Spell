@@ -331,7 +331,7 @@ async function webhooks(request, env, url) {
     return json({ error: "That webhook is already saved." }, 409);
   let latency;
   try { latency = await checkWebhook(target); } catch (error) { return json({ error: error.message }, 422); }
-  // A second device may have signed in during the check.
+  // The device may have been revoked or expired during the network check.
   if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again." }, 401);
   const id = crypto.randomUUID();
   // The unique URL constraint also protects simultaneous adds.
@@ -452,7 +452,7 @@ async function settings(request, env, url) {
     if (used >= BACKUP_SLOTS) return json({ error: `All ${BACKUP_SLOTS} backup slots are in use. Remove one first.` }, 409);
     let latency;
     try { latency = await checkWebhook(target); } catch (error) { return json({ error: error.message }, 422); }
-    // A second device may have signed in during the check.
+    // The device may have been revoked or expired during the network check.
     if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again." }, 401);
     const now = Date.now();
     // Take the lowest free slot in one statement, so simultaneous adds cannot share or exceed slots.

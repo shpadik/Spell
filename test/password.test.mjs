@@ -390,3 +390,16 @@ test("pre-update versioned owner cookie survives new session schema and gets Lax
   assert.match(response.headers.get("Set-Cookie"), /SameSite=Lax/);
   assert.ok(response.headers.get("Set-Cookie").startsWith(cookie+";"));
 });
+
+
+test("in-flight password login cannot revive a credential replaced in Settings", async () => {
+  const cookie = cookieOf(await setup());
+  let replacement;
+  beforeWrite(/UPDATE router_auth SET session_hash = \\?/, async () => {
+    replacement = await change(cookie);
+    assert.equal(replacement.status, 200);
+  });
+  assert.equal((await post("/auth/login", {password:PASSWORD})).status, 401);
+  assert.equal((await status(cookieOf(replacement))).authenticated, true);
+  assert.equal((await post("/auth/login", {password:OTHER})).status, 200);
+});

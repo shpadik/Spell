@@ -38,7 +38,7 @@ async function login(page,url,capture) {
   if(capture) await page.screenshot({path:path.join(out,capture)});
   if(await page.locator("#password").count()) {
     assert.equal(await page.locator("#gateForm").getAttribute("autocomplete"), "on");
-    assert.equal(await page.locator("[name=username]").inputValue(), "owner");
+    assert.equal(await page.locator("#gateForm [name=username]").inputValue(), "owner");
     assert.equal(await page.locator("#password").getAttribute("name"), "password");
     assert.equal(await page.locator("#password").getAttribute("minlength"), "15");
     assert.equal(await page.locator("#password").getAttribute("autocomplete"), await page.locator("#confirmPassword").isVisible() ? "new-password" : "current-password");
