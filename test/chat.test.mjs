@@ -51,7 +51,7 @@ const getThread = async () => (await call("/api/chat/threads/"+ID)).json();
 test("chat shell has no secrets, strict CSP, native picker and honest summary wording", async () => {
   const res = await call("/",{session:""}), html = await res.text();
   assert.equal(res.status,200); assert.match(res.headers.get("Content-Security-Policy"),/connect-src 'self'/);
-  for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","Reasoning summary","not raw or live model thinking","Viktor credits","at least 14 days","Stop waiting"])
+  for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","summary.textContent = \"Thought\"","id=\"thinkToggle\"","Viktor credits","at least 14 days","Stop waiting"])
     assert.ok(html.includes(text),text);
   for(const secret of [env.VIKTOR_WEBHOOK_URL,env.CALLBACK_SECRET]) assert.ok(!html.includes(secret));
   assert.ok(!html.includes("OpenRouter")); assert.ok(!html.includes("OPENROUTER_API_KEY"));

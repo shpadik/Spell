@@ -67,7 +67,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
         await page.locator(".message.assistant").waitFor();
         assert.equal(sends,before+1,"reloading never resends a webhook");
         assert.equal(await page.locator(".message-plan").count(),planning?1:0);
-        assert.match(await page.locator(".message.assistant .message-head").innerText(),mode==="viktor"?/^Viktor ·/:/^Basic AI ·/);
+        assert.equal(await page.locator(".message.assistant .message-head").isVisible(),false,"meta line removed");
         if(planning){
           const plan=await page.locator(".message-plan pre").innerText();
           assert.match(plan,/## A small, reversible start\n1\. Clarify/);

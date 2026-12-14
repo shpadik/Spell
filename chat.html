@@ -35,9 +35,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 button:disabled{opacity:.45;cursor:not-allowed}
 /* our own pearl background, one image per look */
 .mesh-wrap{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.mesh{position:absolute;inset:-3%;z-index:-2;background:var(--bgimg) center/cover no-repeat;animation:drift 30s ease-in-out infinite alternate}
+.mesh{position:absolute;inset:-10%;z-index:-2;background:var(--bgimg) center/cover no-repeat;animation:drift 70s ease-in-out infinite alternate;will-change:transform,filter}
 .mesh-core{position:absolute;inset:0;z-index:-1;background:radial-gradient(90% 58% at 50% 46%,rgba(255,255,255,var(--veil)) 50%,transparent 100%)}
-@keyframes drift{from{transform:scale(1) translate3d(-1%,-.6%,0)}to{transform:scale(1.05) translate3d(1%,.8%,0)}}
+@keyframes drift{0%{transform:scale(1) rotate(0) translate3d(-3%,-2%,0);filter:hue-rotate(0)}33%{transform:scale(1.08) rotate(2deg) translate3d(2.5%,-1%,0);filter:hue-rotate(-10deg)}66%{transform:scale(1.04) rotate(-1.5deg) translate3d(-1%,3%,0);filter:hue-rotate(8deg)}100%{transform:scale(1.1) rotate(1deg) translate3d(3%,1.5%,0);filter:hue-rotate(0)}}
+.mesh-core{animation:breathe 22s ease-in-out infinite alternate}
+@keyframes breathe{to{opacity:.55;transform:scale(1.12)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* one column, phone first: the preview's 390px screen, centred and widened on bigger screens */
 .shell{position:relative;z-index:1;display:flex;flex-direction:column;height:100dvh;width:min(780px,100%);margin:0 auto;isolation:isolate}
@@ -63,21 +65,35 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .message-head{font-size:12px;font-weight:600;color:var(--faint);margin:0 0 4px}
 .message img{display:block;max-width:230px;max-height:220px;border-radius:14px;margin-top:10px;border:1px solid var(--border)}
 .message .small{font-size:12px;color:var(--muted);margin:8px 0 0}
-.message details{color:var(--muted);font-size:13px;margin:0 0 10px;padding:8px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border)}
-.message summary{cursor:pointer;font-weight:600}
+.message details:not(.thought){color:var(--muted);font-size:13px;margin:0 0 10px;padding:8px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border)}
+.message details:not(.thought) summary{cursor:pointer;font-weight:600}
 .message details pre{font:13px/1.6 var(--font);white-space:pre-wrap;max-height:260px;overflow:auto;margin:8px 0 0}
 .answer-title{font-size:13px;font-weight:650;color:var(--muted);margin:6px 0 4px}
-.public-progress .message-head{color:var(--accent)}
-.public-progress{margin-top:18px}
+.public-progress{margin:2px 0 0 2px;padding-left:12px;border-left:1.5px solid rgba(150,128,236,.22)}
+.public-progress .message-body{font-size:13px;line-height:1.55;color:var(--faint)}
+.message.assistant>.message-head{display:none}
+.thought{margin:0 0 8px}
+.thought summary{list-style:none;display:inline-flex;align-items:center;gap:5px;font:600 13px var(--font);color:var(--faint);cursor:pointer;min-height:28px}
+.thought summary::-webkit-details-marker{display:none}
+.thought summary svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transform:rotate(180deg);transition:transform .25s}
+.thought[open] summary svg{transform:none}
+.message .thought pre{font:13px/1.55 var(--font);color:var(--faint);white-space:pre-wrap;max-height:320px;overflow:auto;margin:4px 0 0;padding-left:12px;border-left:1.5px solid rgba(150,128,236,.22)}
 .conversation-actions{text-align:right;margin-top:14px}
 .textbtn{border:0;background:none;color:var(--faint);font:500 12px var(--font);min-height:36px;padding:0 6px;cursor:pointer;border-radius:10px}
 .textbtn:hover{color:var(--text)}
-.pending{margin-top:18px;padding:12px 14px;border-radius:18px;background:var(--surface-2);border:1px solid var(--border);font-size:13px;line-height:1.5;color:var(--muted)}
-.pending strong{display:flex;align-items:center;gap:8px;color:var(--text);font-weight:600}
-.pending strong:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--iris);flex:none;animation:pulse 1.4s ease-in-out infinite alternate}
-.pending p{margin:6px 0 8px}
-.pending.delayed{background:var(--surface);box-shadow:0 0 0 1px var(--ring)}
-.pending.delayed strong:before{animation:none}
+.pending{margin-top:14px;padding:0 2px;font-size:12.5px;line-height:1.5;color:var(--faint)}
+.think-toggle{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:2px 0;min-height:28px;font:600 14px var(--font);color:var(--faint);cursor:default}
+.think-toggle:not(:disabled){cursor:pointer}.think-toggle:disabled{opacity:1}
+.think-label{background:linear-gradient(90deg,#a9a4bd 0%,#a9a4bd 38%,#5f5a78 50%,#a9a4bd 62%,#a9a4bd 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:thinkSheen 2.4s linear infinite}
+@keyframes thinkSheen{from{background-position:120% 0}to{background-position:-120% 0}}
+.think-chev{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s;display:none}
+.think-toggle:not(:disabled) .think-chev{display:block}
+.think-toggle[aria-expanded=false] .think-chev{transform:rotate(180deg)}
+.pending strong{display:block;font-weight:500;color:var(--faint)}
+.pending p{margin:2px 0 4px;color:var(--faint);font-size:12px}
+.pending:not(.delayed) p{display:none}
+.pending .linkbtn{font-size:12px;color:var(--faint)}
+.pending.delayed strong{color:var(--muted)}
 @keyframes pulse{to{opacity:.3}}
 /* empty state */
 .welcome{margin:auto;text-align:center;padding:24px 8px}
@@ -99,8 +115,15 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .box textarea:focus-visible{outline:0}
 .row{display:grid;grid-template-columns:44px 1fr auto 44px;align-items:center;gap:2px}
 .row .ib{width:44px;height:44px;border-radius:50%}
-.model{justify-self:center;display:inline-flex;align-items:center;gap:8px;min-height:40px;max-width:100%;padding:0 14px 0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.95);background:rgba(255,255,255,.78);box-shadow:0 0 0 1px var(--border),0 2px 8px rgba(108,84,214,.08);color:var(--text);font:600 14px var(--font);cursor:pointer;white-space:nowrap;overflow:hidden}
+.model{justify-self:center;display:inline-flex;align-items:center;gap:7px;min-height:40px;max-width:100%;padding:0 6px;border-radius:12px;border:0;background:none;box-shadow:none;color:var(--text);font:600 14px var(--font);cursor:pointer;white-space:nowrap;overflow:hidden}
 .model .pi{font-size:17px}
+#chipIcon{position:relative;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;overflow:hidden;flex:none}
+#chipIcon:empty{display:none}
+#chipIcon .pi{color:#7a68d8;filter:saturate(.55) drop-shadow(0 0 3px rgba(150,128,236,.55));animation:logoLive 7s ease-in-out infinite}
+#chipIcon:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(127,220,245,.55) 45%,rgba(255,160,212,.5) 55%,transparent 70%);background-size:250% 100%;mix-blend-mode:screen;animation:logoSheen 5s ease-in-out infinite;pointer-events:none}
+@keyframes logoLive{50%{filter:saturate(.75) hue-rotate(-18deg) drop-shadow(0 0 5px rgba(255,160,212,.6))}}
+@keyframes logoSheen{from{background-position:120% 0}to{background-position:-120% 0}}
+.model:hover{background:rgba(255,255,255,.45)}
 .model #chipName{overflow:hidden;text-overflow:ellipsis}
 .model .car{width:10px;height:10px;stroke:var(--faint);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-left:1px;flex:none}
 .send{justify-self:end;width:44px;height:44px;border-radius:50%;border:0;position:relative;cursor:pointer;color:var(--accent);display:grid;place-items:center;padding:0;
@@ -113,6 +136,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .send:disabled{opacity:.55}
 .stopbtn{justify-self:end;grid-column:4;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font:600 12px var(--font);cursor:pointer;white-space:nowrap}
 .composer[data-busy=true] .row{grid-template-columns:44px 1fr auto auto}
+.voice{color:#8a78e0}
+.voice svg{stroke:url(#micInk)}
 .voice[aria-pressed=true]{color:var(--accent);background:#fff;box-shadow:0 0 0 1px var(--ring),0 0 0 5px rgba(150,128,236,.14)}
 .voice-status{margin:6px 8px 0;font-size:12px;line-height:1.4;color:var(--muted)}
 .voice-status[data-idle=true]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
@@ -376,15 +401,14 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <aside class="notice" id="setupNotice"><strong id="noticeTitle">Connecting your workspace</strong><span id="noticeText">Checking the Viktor webhook connection…</span><br><button id="openConnection" type="button" class="linkbtn">Connect Viktor</button></aside>
     </section>
     <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
-    <article class="message live public-progress" id="liveReply" hidden aria-label="Public progress update">
-      <div class="message-head">Public update · not the final reply</div>
-      <div class="message-body" id="liveReplyBody" role="status" aria-live="polite" aria-atomic="true"></div>
-    </article>
     <div class="pending" id="pending" hidden>
+      <button type="button" class="think-toggle" id="thinkToggle" aria-expanded="true" aria-controls="liveReply" disabled><span class="think-label" id="thinkLabel">Thinking</span><svg class="think-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg></button>
       <div role="status" aria-live="polite" aria-atomic="true"><strong id="pendingTitle"></strong><p id="pendingDetail"></p></div>
       <button type="button" class="linkbtn" id="checkReply">Check for reply</button>
     </div>
-    <div class="conversation-actions" id="conversationActions" hidden><button class="textbtn" id="deleteChat">Delete this chat</button></div>
+    <article class="message live public-progress" id="liveReply" hidden aria-label="Reasoning update from the webhook">
+      <div class="message-body" id="liveReplyBody" role="status" aria-live="polite" aria-atomic="true"></div>
+    </article>
   </main>
   <div class="compose">
     <p class="error" id="error" role="alert"></p>
@@ -394,7 +418,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <div class="row">
         <button type="button" class="ib" id="attach" aria-label="Attach photos or text files" title="Photos or text files"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" class="model" id="openModel" aria-haspopup="dialog" aria-controls="modelDialog"><span id="chipIcon"></span><span id="chipName">Choose model</span><svg class="car" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg></button>
-        <button class="ib voice" id="voice" type="button" disabled aria-label="Start dictation" aria-pressed="false" aria-describedby="voiceStatus" title="Dictate using your browser’s speech service"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+        <button class="ib voice" id="voice" type="button" disabled aria-label="Start dictation" aria-pressed="false" aria-describedby="voiceStatus" title="Dictate using your browser’s speech service"><svg viewBox="0 0 24 24"><defs><linearGradient id="micInk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#58b9e0"/><stop offset=".5" stop-color="#8a78e0"/><stop offset="1" stop-color="#e07ab8"/></linearGradient></defs><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
         <button class="send" id="send" type="submit" aria-label="Send message" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.5l6-6 6 6"/></svg></button>
         <button class="stopbtn" id="stop" type="button" hidden>Stop waiting</button>
       </div>
@@ -445,7 +469,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     </div>
   </section>
   <button class="done" id="doneModel" type="button">Done</button>
-  <p class="sheet-note">Messages use your Viktor credits and are retained by Viktor for at least 14 days. Switching model mid-chat re-reads the whole thread, which uses more credits. Any plan or reasoning summary arrives with the completed reply.</p>
+  <p class="sheet-note">Messages use your Viktor credits and are retained by Viktor for at least 14 days. Switching model mid-chat re-reads the whole thread, which uses more credits. Live updates show under your message while Viktor works; what it thought can be opened on the completed reply.</p>
 </dialog>
 
 <dialog id="connectionDialog" class="sheet" aria-labelledby="connectionTitle">
@@ -1722,7 +1746,10 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
     const delayed = savedPending && Number.isFinite(activeJob.created_at) &&
       Date.now() - activeJob.created_at >= REPLY_NOTICE_MS;
     const progress = savedPending && activeJob.progress;
-    $("liveReply").hidden = !progress;
+    $("liveReply").hidden = !progress || $("thinkToggle").getAttribute("aria-expanded")==="false";
+    $("thinkToggle").disabled = !progress;
+    const label = progress ? "Reasoning" : "Thinking";
+    if ($("thinkLabel").textContent !== label) $("thinkLabel").textContent = label;
     if ($("liveReplyBody").textContent !== (progress?.answer || ""))
       $("liveReplyBody").textContent = progress?.answer || "";
     const uncertain = savedPending && !!activeJob.error;
@@ -1756,6 +1783,7 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
   }
   // Independent of polling success, so a failed connection cannot hide the notice.
   setInterval(updatePending, 1000);
+  $("thinkToggle").onclick = () => { const open=$("thinkToggle").getAttribute("aria-expanded")!=="true"; $("thinkToggle").setAttribute("aria-expanded",String(open)); updatePending(); };
   function updateControls() {
     renderChatOptions();
     if(speech && (!authenticated || busy || preparing)) cancelSpeech();
@@ -1764,7 +1792,7 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
     $("send").disabled = !configured || !selected || busy || preparing || !!speech || !authenticated || !$("prompt").value.trim();
     $("send").hidden = busy; $("stop").hidden = !busy || !activeJob;
     for (const id of ["attach","openModel","prompt","menuNew"]) $(id).disabled = busy || preparing;
-    updatePending(); $("conversationActions").hidden = !messages.length || busy;
+    updatePending();
   }
   function renderAttachments() {
     $("attachments").replaceChildren();
@@ -1794,8 +1822,9 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
       }
       if (m.reasoning) {
         const details = document.createElement("details"), summary = document.createElement("summary"), pre = document.createElement("pre");
-        summary.textContent = "Reasoning summary"; pre.textContent = "Written by the agent after the run, not raw or live model thinking.\n\n" + m.reasoning;
-        details.append(summary,pre); article.append(details);
+        details.className = "thought"; summary.textContent = "Thought";
+        summary.insertAdjacentHTML("beforeend",'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg>');
+        pre.textContent = m.reasoning; details.append(summary,pre); head.after(details);
       }
       if(m.plan) { const title=document.createElement("h3"); title.className="answer-title"; title.textContent="Answer"; article.append(title); }
       const body = document.createElement("div"); body.className = "message-body"; body.textContent = m.content; article.append(body);
@@ -2106,10 +2135,6 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
   $("stop").onclick = async () => {
     if(!activeJob || !confirm("Stop waiting? This cannot stop the Viktor run or refund credits. Late replies will not be saved in this chat.")) return;
     try { await post("/api/chat/jobs/"+activeJob.id+"/cancel"); await pollJob(); } catch(e) { error(e.message); }
-  };
-  $("deleteChat").onclick = async () => {
-    if(busy || !confirm("Delete this chat permanently?")) return;
-    try { await api("/api/chat/threads/"+current,{method:"DELETE"}); newChat(); } catch(e) { error(e.message); }
   };
   $("lock").onclick = async () => { cancelSpeech(); updateControls(); try { await post("/auth/logout"); endSession(); } catch(e) { error(e.message); } };
   async function pollJob() {
