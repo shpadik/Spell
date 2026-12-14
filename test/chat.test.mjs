@@ -349,7 +349,8 @@ test("script uses safe text rendering, scoped polling and no external provider p
   assert.ok(!html.includes("Only configured model/effort pairs are shown"));
   assert.ok(!html.includes("openrouter.ai"));
   assert.match(html,/pre.textContent=m.plan/);
-  assert.match(html,/chatMode="basic", planning=false/);
+  assert.match(html,/const chatMode="viktor", planning=false;/);
+  for(const gone of ["Answer style","Plan first","data-chat-mode","chat-preferences",'id="planning"']) assert.ok(!html.includes(gone),gone);
 });
 
 

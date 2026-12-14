@@ -173,16 +173,6 @@ dialog{color:var(--text);font-family:var(--font)}
 .stops button[aria-pressed=true]{color:var(--text);font-weight:700}.stops button[aria-pressed=true] .pi{opacity:1}
 #presetCard[data-active=false] .stops button[aria-pressed=true]{color:var(--muted);font-weight:500}
 #presetCard[data-active=false] .aura{opacity:.55}
-.styles{margin-top:6px;padding:10px 10px 9px;border-radius:18px;border:1px dashed rgba(150,128,236,.55);background:rgba(246,243,255,.6)}
-.styles-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 2px 8px;font-size:13px}
-.styles-h b{font-weight:650;white-space:nowrap}.styles-h span{font-size:12px;color:var(--muted)}
-.styles-g{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
-.styles-g button{min-height:34px;padding:0 2px;border-radius:11px;border:1px solid var(--border);background:rgba(255,255,255,.85);color:var(--muted);font:500 12.5px var(--font);cursor:pointer}
-.styles-g button[aria-pressed=true]{color:var(--text);font-weight:700;border-color:transparent;background:#fff;box-shadow:0 0 0 1.5px var(--accent),0 3px 10px rgba(108,84,214,.2)}
-.styles .hint{margin:8px 2px 0;font-size:12px;line-height:1.35;color:var(--muted)}
-.check{display:flex;align-items:center;gap:8px;min-height:40px;margin:4px 2px 0;font-size:13px;font-weight:600;cursor:pointer}
-.check input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
-.check:has(input:disabled){opacity:.45;cursor:not-allowed}
 .rowlink{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin-top:10px;padding:0 14px;border-radius:16px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:600 15px var(--font);cursor:pointer;text-align:left;text-decoration:none}
 .rowlink .provs{margin-left:auto;display:flex;gap:7px;font-size:16px}
 .rowlink .go{color:var(--faint);font-weight:400;margin-left:4px}
@@ -429,14 +419,6 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <button type="button" data-preset="ultra" aria-pressed="false"><svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-anthropic"/></svg>Ultra</button>
     </div>
   </section>
-  <div class="styles">
-    <div class="styles-h"><b>Answer style</b><span id="chatModeHelp">A direct model answer, through Viktor. Lower cost.</span></div>
-    <div class="styles-g" role="group" aria-label="Answer style" aria-describedby="chatModeHelp">
-      <button type="button" data-chat-mode="basic" aria-pressed="true">Basic AI</button>
-      <button type="button" data-chat-mode="viktor" aria-pressed="false">Viktor</button>
-    </div>
-    <label class="check" for="planning"><input id="planning" type="checkbox">Plan first</label>
-  </div>
   <section id="customCard" data-active="true" aria-label="Custom model">
     <button type="button" class="rowlink" id="customMode" aria-expanded="true" aria-controls="customContent">Custom model <span class="provs" aria-hidden="true"><svg class="pi" viewBox="0 0 24 24"><use href="#p-anthropic"/></svg><svg class="pi" viewBox="0 0 24 24"><use href="#p-openai"/></svg><svg class="pi" viewBox="0 0 24 24"><use href="#p-google"/></svg><svg class="pi" viewBox="0 0 24 24"><use href="#p-xai"/></svg></span><span class="go">›</span></button>
     <div id="customContent" class="custom-body">
@@ -1173,35 +1155,9 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
     ultra:{name:"Ultra",model:"claude-opus-5-5",effort:"high",description:"Most capable — for complex, high-stakes work."}
   };
   let mode="custom", presetKey="smart", customChoice=null;
-  const chatPreferencesKey="viktor-router.chat-preferences";
-  let chatMode="basic", planning=false;
-  try {
-    const saved=JSON.parse(localStorage.getItem(chatPreferencesKey) || "{}");
-    if(saved?.mode==="basic" || saved?.mode==="viktor") chatMode=saved.mode;
-    planning=saved?.planning===true;
-  } catch { /* Blocked/corrupt browser storage must not block chat. */ }
-  function renderChatOptions() {
-    document.querySelectorAll("[data-chat-mode]").forEach(button=>{
-      button.setAttribute("aria-pressed",String(button.dataset.chatMode===chatMode));
-      button.disabled=busy || preparing;
-    });
-    $("planning").checked=planning; $("planning").disabled=busy || preparing;
-    $("chatModeHelp").textContent=(chatMode==="viktor" ?
-      "Viktor’s skills and workspace files. No outside changes or spending." :
-      "A direct model answer, through Viktor. Lower cost.") +
-      (planning ? " Includes a plan with the reply." : "");
-  }
-  function saveChatOptions() {
-    try { localStorage.setItem(chatPreferencesKey,JSON.stringify({mode:chatMode,planning})); }
-    catch { /* The current choice still works without browser storage. */ }
-    renderChatOptions();
-  }
-  document.querySelectorAll("[data-chat-mode]").forEach(button=>button.onclick=()=>{
-    if(busy || preparing) return;
-    chatMode=button.dataset.chatMode; saveChatOptions();
-  });
-  $("planning").onchange=()=>{ if(busy || preparing) return; planning=$("planning").checked; saveChatOptions(); };
-  renderChatOptions();
+  // Every chat runs as Viktor (skills and workspace files) without a plan step.
+  // There is no mode switch or plan toggle; an old saved choice in browser storage is ignored.
+  const chatMode="viktor", planning=false;
   const SpeechInput=window.SpeechRecognition || window.webkitSpeechRecognition;
   const voiceHint=SpeechInput ? "Voice uses your browser’s speech service; audio may be sent to its provider." : "Speech input is unavailable here. Try Chrome on Android, or type your message.";
   let speech=null;
@@ -1447,7 +1403,6 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
   setInterval(updatePending, 1000);
   $("thinkToggle").onclick = () => { const open=$("thinkToggle").getAttribute("aria-expanded")!=="true"; $("thinkToggle").setAttribute("aria-expanded",String(open)); updatePending(); };
   function updateControls() {
-    renderChatOptions();
     if(speech && (!authenticated || busy || preparing)) cancelSpeech();
     $("voice").disabled=!SpeechInput || !authenticated || busy || preparing;
     $("composer").dataset.busy = String(busy);
