@@ -51,3 +51,10 @@ Keep the shipped dashboard glass palette, system typography, native dialog and n
 The phone ☰ opens a native modal drawer from the left: New chat, Dashboard, Chat, Settings (`/#settings`), Viktor connection, saved chats and Lock. No fictitious jobs are added. Close button, backdrop and Escape exit with matching slide motion; native modal focus is contained and restored. Selecting a chat or New closes the drawer. Connection settings also link to all dashboard settings, distinguishing the webhook sheet from account/settings. The dashboard owns the settings hash target.
 
 Both thinking and preset bars keep native keyboard/touch range controls, explicit stop labels and exact model pairs. Their orb handles are intentionally invisible at the owner's request; fill ends at the selected stop and glides with an ease-out transition. The clipped helix rotates inside the fill while a reflection sweeps left to right, with higher choices increasing flow speed. All transitions/animations turn off for reduced motion; no external assets or packages.
+
+
+## Credit availability
+The existing glass card/orb, system font and control styles stay unchanged. An em dash
+with “Unavailable” replaces fictional credit figures; source/update text and per-webhook
+usage are separate. There is no editable amount or invented grant/progress meter.
+Verified future values require source and timestamp; failed refreshes say “Stale balance”.

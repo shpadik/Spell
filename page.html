@@ -115,9 +115,6 @@ main {
 .addons label { display: block; font-size: 13px; margin: 14px 0 8px; }
 .addons textarea { width: 100%; min-width: 0; padding: 12px; min-height: 46px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(0,0,0,.28); color: var(--text); font: inherit; font-size: 16px; }
 .addons textarea { resize: vertical; }
-.webhook-edit { display: flex; gap: 8px; align-items: center; width: 100%; }
-.webhook-edit input { width: 0; min-width: 0; flex: 1; padding: 10px; min-height: 44px; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0,0,0,.28); color: var(--text); font: inherit; }
-.webhook-edit input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .addons textarea:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .addons .btn { width: 100%; margin: 10px 0 6px; min-height: 44px; }
 .addon-message { font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--cyan); overflow-wrap: anywhere; }
@@ -334,29 +331,30 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
 <main id="app" inert>
   <header class="glass credits">
     <div class="row">
-      <span class="label">Workspace Credits</span>
+      <span class="label">Viktor workspace credits</span>
       <span class="head-actions"><a class="linkbtn" href="/chat">Chat ↗</a><button class="linkbtn" id="openSettings" type="button" aria-haspopup="dialog">Settings</button><button class="linkbtn" id="lock" type="button">Lock</button></span>
     </div>
     <div class="count" aria-live="polite">
-      <b id="remaining">0</b><span id="total">/ 0</span>
+      <b id="remaining">—</b><span id="total">Unavailable</span>
     </div>
-    <div class="meter" role="progressbar" aria-label="Credits remaining" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" id="meter"><i id="meterFill"></i></div>
-    <div class="row" style="margin-top:10px"><span class="jobs" id="jobs">0 jobs completed</span><span class="jobs">85 per job</span></div>
+    <div class="meter" role="progressbar" aria-label="Workspace credits remaining" id="meter" hidden><i id="meterFill"></i></div>
+    <div class="row" style="margin-top:10px"><span class="jobs" id="jobs">Workspace usage unavailable · Per-webhook cost unavailable</span></div>
+    <p class="jobs" id="creditSource">Source: not connected · Updated: never</p>
   </header>
 
   <div class="orb" aria-hidden="true">
     <canvas id="orb"></canvas>
-    <div class="badge" id="badge">0</div>
+    <div class="badge" id="badge">—</div>
   </div>
   <section class="glass addons" aria-labelledby="addonTitle">
-    <h2 id="addonTitle">Credits add-on</h2>
-    <p class="addon-help" id="addonHelp">Your app’s webhooks only.</p>
+    <h2 id="addonTitle">Saved webhooks</h2>
+    <p class="addon-help" id="addonHelp">Provider detected from the link. Credit access is a separate connection.</p>
     <form id="webhookForm" autocomplete="off">
-      <label for="webhookUrl">Webhook links + credits</label>
-      <textarea id="webhookUrl" rows="3" placeholder="https://example.com/… 2,500&#10;https://another.example/… 800" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp"></textarea>
+      <label for="webhookUrl">Webhook links</label>
+      <textarea id="webhookUrl" rows="3" placeholder="https://example.com/…&#10;https://another.example/…" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp"></textarea>
       <button class="btn" id="addWebhook" type="submit">Check &amp; add</button>
     </form>
-    <p class="addon-help" id="checkHelp">Quick check per link · under 1 second · no jobs sent. One link per line, then its credit amount (optional). No amount = 0. Add any number of links; spaces and commas work too.</p>
+    <p class="addon-help" id="checkHelp">One link per line; spaces and commas also work. The reachability check sends no jobs. A webhook does not reveal a credit balance; no manual or estimated amounts are used.</p>
     <p class="addon-help" id="addonRate"></p>
     <p class="addon-message" id="webhookMessage" role="status" aria-live="polite"></p>
     <ul id="webhookResults" aria-label="Results for pasted links" aria-live="polite"></ul>
@@ -449,7 +447,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
         </form>
         <button class="btn danger" id="removeChatWebhook" type="button" hidden>Disconnect chat</button>
         <p id="chatWebhookMessage" class="set-message" role="status"></p>
-        <p class="field-help">Saved on the server, never shown back. Anyone signed in can use your Viktor credits; the site adds no usage caps.</p>
+        <p class="field-help">Saved on the server, never shown back. This connects Chat, not billing access. Anyone signed in can use your Viktor credits; the site adds no usage caps.</p>
       </section>
       <details class="advanced-settings"><summary>Advanced routing <span>Saved only · not active</span></summary>
       <section class="set-card" aria-labelledby="execTitle">
@@ -582,12 +580,12 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   var answer = $("answer"), body = $("body"), stateEl = $("state");
   var send = $("send"), promptEl = $("prompt");
   var authenticated = false, configured = null, checking = false, authVersion = 0;
-  var credits = { remaining: 0, total: 0 };
-  var shown = 0, shownTotal = 0, shownRatio = 0, creditFrame = 0;
+  var credits = {};
+  var creditFrame = 0;
   var creditRequest = 0, webhookRequest = 0, batchVersion = 0;
   var busy = false;
 
-  function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
+  function fmt(n) { return n.toLocaleString("en-US", { maximumFractionDigits: 20 }); }
   function short(n) {
     if (n >= 1000) { var k = n / 1000; return (k >= 10 && k % 1 === 0 ? k.toFixed(0) : k.toFixed(1).replace(/\.0$/, "")) + "k"; }
     return String(Math.round(n));
@@ -618,10 +616,10 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     batchVersion++;
     creditRequest++; webhookRequest++;
     cancelAnimationFrame(creditFrame);
-    shown = shownTotal = shownRatio = 0;
-    $("remaining").textContent = $("badge").textContent = "0";
+    $("remaining").textContent = $("badge").textContent = "—";
     $("badge").style.scale = "1";
-    $("total").textContent = "/ 0";
+    $("total").textContent = "Unavailable";
+    $("creditSource").textContent = "Source: not connected · Updated: never";
     $("meterFill").style.transform = "scaleX(0)";
     $("addonRate").textContent = "";
     webhookMessage("");
@@ -682,33 +680,38 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   }
 
   function renderCredits(c) {
-    var changed = c.remaining !== credits.remaining || c.total !== credits.total;
     credits = c;
     cancelAnimationFrame(creditFrame);
-    var from = shown, fromTotal = shownTotal, fromRatio = shownRatio;
-    var ratio = c.total ? c.remaining / c.total : 0, t0 = performance.now();
-    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    (function step(now) {
-      var p = reduced || !changed ? 1 : Math.min(1, (now - t0) / 600);
-      var e = 1 - Math.pow(1 - p, 3);
-      shown = from + (c.remaining - from) * e;
-      shownTotal = fromTotal + (c.total - fromTotal) * e;
-      shownRatio = fromRatio + (ratio - fromRatio) * e;
-      $("remaining").textContent = fmt(shown);
-      $("badge").textContent = short(shown);
-      $("total").textContent = "/ " + fmt(shownTotal);
-      $("meterFill").style.transform = "scaleX(" + shownRatio + ")";
-      $("badge").style.scale = String(reduced ? 1 : 1 + Math.sin(p * Math.PI) * 0.12);
-      if (p < 1) creditFrame = requestAnimationFrame(step);
-    })(t0);
-    $("meter").setAttribute("aria-valuenow", String(c.remaining));
-    $("meter").setAttribute("aria-valuemax", String(c.total));
-    $("jobs").textContent = fmt(c.completed_jobs) + (c.completed_jobs === 1 ? " job completed" : " jobs completed");
+    var balance = c.balance || {}, usage = c.usage || {};
+    function verified(metric) {
+      return (metric.status === "current" || metric.status === "stale") &&
+        Number.isFinite(metric.value) && metric.value >= 0 &&
+        typeof metric.source === "string" && metric.source.length > 0 &&
+        typeof metric.updated_at === "string" && Number.isFinite(Date.parse(metric.updated_at));
+    }
+    var known = verified(balance), stale = balance.status === "stale";
+    $("remaining").textContent = known ? fmt(balance.value) : "—";
+    $("badge").textContent = known && !stale ? short(balance.value) : "—";
+    $("total").textContent = known ? (stale ? "Stale balance" : "Workspace credits remaining") : "Unavailable";
+    $("meter").hidden = true; // No invented grant/denominator or progress percentage.
+    $("meterFill").style.transform = "scaleX(0)";
+    $("badge").style.scale = "1";
+    $("jobs").textContent = verified(usage) ? (usage.status === "stale" ? "Stale · " : "") +
+      fmt(usage.value) + " credits used · Workspace · " + ((usage.window || {}).start_time || "") + " – " + ((usage.window || {}).end_time || "") : "Workspace usage unavailable · Per-webhook cost unavailable";
+    $("creditSource").textContent = known ? "Source: " + balance.source + " · Updated: " +
+      balance.updated_at + (stale ? " · Refresh failed" : "") : "Source: not connected · Updated: never";
   }
   function loadCredits() {
     var request = ++creditRequest;
     return api("/credits").then(function (c) {
       if (authenticated && request === creditRequest) renderCredits(c);
+    }).catch(function (error) {
+      if (authenticated && request === creditRequest) {
+        var previous = credits || {};
+        renderCredits({ balance: Object.assign({}, previous.balance, { status: "stale" }),
+          usage: Object.assign({}, previous.usage, { status: "stale" }) });
+      }
+      throw error;
     });
   }
   function webhookMessage(text, error) {
@@ -719,13 +722,13 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     var request = ++webhookRequest;
     return api("/webhooks").then(function (data) {
       if (!authenticated || request !== webhookRequest) return;
-      $("addonRate").textContent = data.webhooks.length + " saved · no limit · amounts set by you";
+      $("addonRate").textContent = data.webhooks.length + " saved · no per-webhook balances";
       if (document.activeElement && $("webhookList").contains(document.activeElement)) return;
       $("webhookList").replaceChildren();
       data.webhooks.forEach(function (hook) {
         var li = document.createElement("li"), name = document.createElement("span"), detail = document.createElement("small");
         name.textContent = hook.label;
-        detail.textContent = fmt(hook.credits) + " credits · Answered in " + hook.latency_ms + " ms";
+        detail.textContent = ((hook.provider || {}).label || "Unknown provider") + " · Balance unavailable · Usage unavailable · HTTP answer in " + hook.latency_ms + " ms";
         name.appendChild(detail);
         var remove = document.createElement("button");
         remove.type = "button"; remove.className = "linkbtn"; remove.textContent = "Remove";
@@ -733,30 +736,11 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
         remove.addEventListener("click", function () {
           remove.disabled = true;
           api("/webhooks/" + encodeURIComponent(hook.id), { method: "DELETE" }).then(function () {
-            webhookMessage("Webhook removed. Credits updated.");
+            webhookMessage("Webhook removed. No credit balance was changed.");
             return Promise.all([loadWebhooks(), loadCredits()]);
           }).catch(function (err) { webhookMessage(err.message, true); remove.disabled = false; });
         });
-        var editor = document.createElement("form"), amount = document.createElement("input");
-        editor.className = "webhook-edit";
-        amount.type = "text"; amount.inputMode = "numeric"; amount.value = fmt(hook.credits);
-        amount.setAttribute("aria-label", "Credit amount for " + hook.label);
-        var save = document.createElement("button");
-        save.type = "submit"; save.className = "linkbtn"; save.textContent = "Save";
-        editor.addEventListener("submit", function (event) {
-          event.preventDefault();
-          save.disabled = true;
-          api("/webhooks/" + encodeURIComponent(hook.id), { method: "PATCH",
-            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credits: parseCreditAmount(amount.value) }) })
-            .then(function () {
-              amount.blur();
-              webhookMessage("Credit amount saved. Total updated.");
-              return loadDashboard();
-            }).catch(function (err) { webhookMessage(err.message, true); })
-            .finally(function () { save.disabled = false; });
-        });
-        editor.append(amount, save, remove);
-        li.append(name, editor); $("webhookList").appendChild(li);
+        li.append(name, remove); $("webhookList").appendChild(li);
       });
     });
   }
@@ -789,7 +773,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   // A refusal that arrives at once never reached the network: try the link written another way.
   async function addOne(link) {
     var forms = [link].concat(linkVariants(link.url).map(function (url) {
-      return { url: url, credits: link.credits };
+      return { url: url };
     }));
     var lastError;
     for (var i = 0; i < forms.length; i++) {
@@ -804,20 +788,8 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
     }
     throw lastError;
   }
-  function parseCreditAmount(value) {
-    return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value.trim()) ? Number(value.replace(/,/g, "")) : null;
-  }
   function pastedWebhooks(value) {
-    // Group thousands in amounts, but keep comma-separated links as separate entries.
-    var tokens = value.match(/\d{1,3}(?:,\d{3})+(?=\s|,|$)|[^\s,]+/g) || [];
-    var links = [];
-    for (var i = 0; i < tokens.length; i++) {
-      var item = { url: tokens[i], credits: 0 };
-      if (i + 1 < tokens.length && /^[+-]?[\d,.]+$/.test(tokens[i + 1]))
-        item.credits = parseCreditAmount(tokens[++i]);
-      links.push(item);
-    }
-    return links;
+    return (value.match(/[^\s,]+/g) || []).map(function(url) { return { url: url }; });
   }
   $("webhookForm").addEventListener("submit", async function (event) {
     event.preventDefault();
@@ -838,7 +810,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
         try {
           var hook = await addOne(links[i]);
           if (!authenticated || version !== batchVersion) break;
-          row.textContent = label + " · Added · " + fmt(hook.credits) + " credits · " + hook.latency_ms + " ms";
+          row.textContent = label + " · Added · " + ((hook.provider || {}).label || "Unknown provider") + " · Balance unavailable · " + hook.latency_ms + " ms";
           added++;
           await loadDashboard();
         } catch (err) {
@@ -849,7 +821,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
         links[i] = null; // Keep full links only while waiting to check them.
       }
       if (authenticated && version === batchVersion)
-        webhookMessage(added + " added · " + (links.length - added) + " refused. Credits updated.");
+        webhookMessage(added + " added · " + (links.length - added) + " refused. Credit access is separate.");
     } finally {
       links.length = 0;
       $("addWebhook").disabled = false;
@@ -1011,7 +983,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
       if (!hook) { main.textContent = "Empty slot"; li.append(no, main); $("backupList").appendChild(li); return; }
       var detail = document.createElement("small"), pill = document.createElement("span"), actions = document.createElement("span");
       main.textContent = hook.label; // Masked host only; never a full link.
-      detail.textContent = hook.last_check === "failed" ? "Last check failed" : hook.latency_ms + " ms latency";
+      detail.textContent = ((hook.provider || {}).label || "Unknown provider") + " · " + (hook.last_check === "failed" ? "Last check failed" : hook.latency_ms + " ms latency") + " · Usage unavailable";
       main.appendChild(detail);
       pill.className = "pill"; pill.dataset.status = hook.status; pill.textContent = STATUS[hook.status] || hook.status;
       actions.className = "slot-actions";
@@ -1042,7 +1014,7 @@ input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--cyan); 
   });
   function loadChatConnection() {
     return api("/api/chat/connection").then(function(data){
-      $("chatWebhookState").textContent=data.configured?"Connected · your link is hidden. Paste a new one to replace it.":"Not connected. Paste the full tokenized link from your Viktor setup page.";
+      $("chatWebhookState").textContent=data.configured?"Viktor detected · connected for Chat. Billing is separate; see workspace credits on the dashboard. Your link stays hidden.":"Not connected. Paste the full tokenized link from your Viktor setup page.";
       $("removeChatWebhook").hidden=!data.configured;
     });
   }
