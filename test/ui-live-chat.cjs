@@ -77,6 +77,8 @@ async function command(command, extra = {}) {
     if (process.env.EXPECT_BASE) {
       const result = await command("progress", { seq: 1 });
       assert.equal(result.status, 400);
+      await page.locator("#checkReply").click();
+      await page.locator("#pendingTitle").filter({ hasText: "Webhook accepted" }).waitFor();
       await page.screenshot({ path: path.join(out, `${name}-progress.png`) });
       await command("reply"); await page.locator(".message.assistant").waitFor({ timeout: 10000 });
       await context.close(); continue;
