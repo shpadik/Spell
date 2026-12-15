@@ -261,6 +261,8 @@ async function lifecycle(project) {
   await command("spend"); await click("#syncPool"); await text("#stripBilling","4,100");
   await text("#bannerState","Limit reached"); await hidden("#pending");
   await click("#activeJobBanner"); await text("#jobReason","Raise or clear");
+  await page.getByRole("heading",{name:"Limit reached · Persistent Mode"}).waitFor();
+  assert.equal(await at("#jobText").textContent(),prompt);
   await shoot("credit-limit-phone");
   await click("#resumeJob"); await text("#jobStatusMessage","Raise the limit");
   assert.equal(receipts.length,2);

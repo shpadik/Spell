@@ -637,8 +637,8 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   <select class="field-input" id="recentJobs"></select>
   <div id="jobDetails" hidden>
     <section class="panel" aria-label="Dispatch status">
-      <h3 id="jobSummary"></h3>
-      <p id="jobText" tabindex="0" aria-label="Job prompt"></p>
+      <h3 id="jobSummary">Job status</h3>
+      <p id="jobText"></p>
       <dl class="session-facts">
         <dt>Endpoint</dt><dd id="jobEndpoint"></dd>
         <dt>Retries · Handoffs</dt><dd id="jobCounts"></dd>
@@ -1213,7 +1213,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     for (const field of fields) {
       const key = field.dataset.setting, saved = baseline.settings[key];
       const value = field.type === "checkbox" ? field.checked :
-        typeof saved === "number" ? (field.value === "" ? NaN : Number(field.value)) : field.value;
+        typeof saved === "number" ? (field.value === "" ? Number.NaN : Number(field.value)) : field.value;
       if (saved !== value) changes[key] = value;
     }
     return changes;
