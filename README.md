@@ -310,3 +310,51 @@ A reload or mobile reopen reads `/api/jobs?active=1` without another dispatch PO
 - **Persistent Mode**: job state lives in D1. Reading `/api/jobs` or `/api/jobs/:id` reattaches: interrupted dispatches resume (or become `paused_manual` when Persistent Mode is off), finished messages settle and `paused_topup` jobs resume once credits allow. A transient failure (network, timeout, 5xx, 408/425/429) gets **one** retry of the identical payload; `job_id` is the idempotency key for the handler.
 - **Credit guardrails** use the cached bridge snapshot (or the optional API adapter) with `synced_at`, `age_ms` and `stale`. Before each dispatch and after each job callback the Router asks for a refresh through the existing bridge rules (30-second cooldown, approved source and origin only) or the API cache (60 seconds). `protect_topup` pauses a job (`paused_topup`) when billing + reward credits are at or below the floor while top-up credits remain; resume with `approve_topup: true`. Below the floor without top-up at risk the job runs and reports `low_credit`. A per-job `credit_limit` pauses a running job (`paused_limit`) once the workspace total has dropped by that much since dispatch; resume with a higher limit or 0. **Every pool endpoint shares this one workspace's credits, so credit guardrails pause rather than fail over.** Spend is a workspace-balance delta and can include other activity in the workspace at the same time.
 - **Context bus** (`router_context_bus`): completion, pauses and handoffs write a short deterministic packet (goal, completed, remaining; 0 credits, no network). With `auto_attach_context` and a project, the newest two packets plus the pinned objective are put in front of the job prompt; the scope-lock rule and the plan-first line are always included. 20 packets are kept per project.
+
+
+## Workspace integrations: GitHub and Cloudflare MCP
+
+**Settings → Integrations** lists the primary Chat endpoint and every saved pool
+endpoint. Pool endpoints currently belong to the same Viktor workspace, not
+separate accounts. Unconfigured, disabled or unconfirmed endpoints cannot start
+setup. Each endpoint has separate GitHub and Cloudflare MCP records.
+
+**Connect** sends one lightweight native-setup request as a normal `chat.message`
+to that endpoint's Viktor handler. It may use workspace credits. It does not use
+a reserved model/protocol or implement OAuth in Router. Pending requests coalesce;
+refresh reads saved state only. Native setup uses the existing expiring, hashed,
+one-message callback capability. Uncertain delivery never resends automatically.
+Use **Open setup chat**, or the chats drawer, to see its saved reply.
+
+Viktor must return an authorization link or exactly `{"status":"connected"}`.
+Router accepts only HTTPS GitHub `/apps/…` URLs or the exact GitHub
+`/login/oauth/select_account` / `/login/oauth/authorize` paths with a
+`redirect_uri` under `https://api.viktor.com/`, and HTTPS Cloudflare subdomains.
+Credentials, fragments, nondefault ports, duplicate/untrusted redirect URIs,
+token/secret parameters and untrusted URLs are rejected. Raw setup prose,
+reasoning, plans, provider credentials and untrusted account labels are not saved;
+`account_label` remains empty. Ordinary native Chat replies containing approved
+links also produce the shared inline setup card.
+
+Authorization opens outside Router. **I've Authorized / Verify** records the
+signed-in owner's explicit confirmation; it is not an independent remote access
+check. **Reset in Router** clears only the local record, never revokes upstream
+access. Revoke real access in Viktor or the provider. Replacing/removing an
+endpoint clears its records and invalidates pending setup generations. Private
+endpoint fingerprints additionally prevent stale records from crossing a
+connection-replacement race. Connected records add a concise capability line
+only to Jobs dispatched to that endpoint.
+
+No OAuth tokens or provider secrets are accepted or stored. D1 creates
+`router_workspace_integrations` plus private generation/source tables
+automatically. GET `/api/integrations` is authenticated, same-origin, read-only,
+and exposes only fixed masked endpoint metadata, sanitized states and public
+setup-chat IDs. The four controls are POST
+`/api/integrations/:endpointId/:provider/connect`, POST `…/verify`, DELETE
+`/api/integrations/:endpointId/:provider`, and the GET list.
+
+Offline tests: `node --test test/integrations.test.mjs`. Browser proof:
+`PLAYWRIGHT_MODULE=/tmp/router-browser/node_modules/playwright node test/ui-integrations.cjs`.
+`PROOF_DIR` optionally captures the phone and desktop states. These fixtures do
+not prove live native-handler support or real provider approval; no production
+OAuth, account, webhook, Cloudflare deployment or D1 data is touched.

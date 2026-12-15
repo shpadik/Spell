@@ -65,7 +65,7 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();
    assert.equal(page.url(),base+"/#settings");
    assert.deepEqual((await page.getByRole("tab").allInnerTexts()).map(text=>text.replace(/\s+/g," ")),
-    ["Pool & Failover","Agent & Bus","Diagnostics & Sessions"]);
+    ["Pool & Failover","Agent & Bus","Integrations","Diagnostics & Sessions"]);
    await page.locator("#savedLinks summary").click();
    for(const [tab,ids] of [["pool",["persistentMode","creditCount","connectCredits","webhookForm","settingsConnection"]],
        ["agent",["scopeLock","autoAttach"]],["diagnostics",["passwordSettings","lock","revokeAll"]]]){

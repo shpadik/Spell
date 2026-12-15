@@ -13,11 +13,13 @@ export async function loadWorker({ chatEnabled } = {}) {
   const adapter = join(mkdtempSync(join(tmpdir(), "vr-chat-")), "webhook-chat.mjs");
   const catalog = readFileSync(join(root, "chat-models.json"), "utf8");
   writeFileSync(adapter, readFileSync(join(root, "webhook-chat.js"), "utf8")
-    .replace('import CATALOG from "./chat-models.json";', `const CATALOG = ${catalog};`));
+    .replace('import CATALOG from "./chat-models.json";', `const CATALOG = ${catalog};`)
+    .replace('"./workspace-integrations.mjs"', JSON.stringify(pathToFileURL(join(root, "workspace-integrations.mjs")).href)));
   src = src.replace('"./webhook-chat.js"', JSON.stringify(pathToFileURL(adapter).href));
   src = src.replace('"./webhook-metadata.mjs"', JSON.stringify(pathToFileURL(join(root, "webhook-metadata.mjs")).href));
   src = src.replace('"./viktor-billing.mjs"', JSON.stringify(pathToFileURL(join(root, "viktor-billing.mjs")).href));
   src = src.replace('"./keyless-billing.mjs"', JSON.stringify(pathToFileURL(join(root, "keyless-billing.mjs")).href));
+  src = src.replace('"./workspace-integrations.mjs"', JSON.stringify(pathToFileURL(join(root, "workspace-integrations.mjs")).href));
   src = src.replace('"./router-jobs.mjs"', JSON.stringify(pathToFileURL(join(root, "router-jobs.mjs")).href));
   // Exercise the parked orchestrator without enabling it in the deployed build.
   if (typeof chatEnabled === "boolean") src = src.replace("const CHAT_ENABLED = false;", `const CHAT_ENABLED = ${chatEnabled};`);

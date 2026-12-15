@@ -2,6 +2,7 @@
 // zero-credit context bus. One workspace only: every pool endpoint is a webhook
 // into the same Viktor workspace, so all of them draw on one credit balance.
 // Responses, logs and errors never carry a webhook URL, a callback token or a hash.
+import { integrationsSchema, integrationsRoute, integrationCapabilityLine, resetEndpointIntegrations } from "./workspace-integrations.mjs";
 import { readBridge, requestBridge } from "./keyless-billing.mjs";
 import { billingMetrics } from "./viktor-billing.mjs";
 import { webhookProvider } from "./webhook-metadata.mjs";
@@ -143,6 +144,7 @@ export async function jobsSchema(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS router_context_bus_project ON router_context_bus(project_id, created_at)"),
   ]);
   await poolSchema(env);
+  await integrationsSchema(env);
   migrated.set(env.DB, true);
 }
 
@@ -459,7 +461,10 @@ export async function runJob(env, url, ctx, deps, id, initial = null) {
         if (!message) { await fail(env, job, "This job's chat is busy with another message or was deleted, so the job could not be sent."); return { outcome: "failed" }; }
         job = await jobRow(env, id);
       }
-      const payload = await messagePayload(env, deps, job, message, await augment(), settings, origin);
+      await q(env, `INSERT OR REPLACE INTO router_integration_sources (job_id, endpoint_id, connection_hash)
+        VALUES (?, ?, ?)`, message.id, endpoint.id, await deps.chat.hash(endpoint._url)).run();
+      const capability = await integrationCapabilityLine(env, endpoint.id, endpoint._url);
+      const payload = await messagePayload(env, deps, job, message, (await augment()) + (capability ? "\n\n" + capability : ""), settings, origin);
       let result;
       while (true) {
         result = await deliverOnce(endpoint._url, payload, settings.job_timeout_s * 1000);
@@ -656,6 +661,10 @@ async function projectStats(env, id) {
 export async function routerJobsRoute(request, env, url, ctx, deps) {
   await jobsSchema(env);
   const path = url.pathname, method = request.method;
+  if (path === "/api/integrations" || path.startsWith("/api/integrations/")) {
+    await deps.chat.schema(env);
+    return integrationsRoute(request, env, url, ctx, deps, await poolEndpoints(env, deps));
+  }
   if (path === "/api/projects") {
     if (method === "GET") {
       const rows = (await env.DB.prepare("SELECT * FROM router_projects ORDER BY updated_at DESC, id LIMIT 200").all()).results;
@@ -765,6 +774,7 @@ export async function routerJobsRoute(request, env, url, ctx, deps) {
     if (id === "primary") return reply({ error: "The primary endpoint is your Chat connection. Change it in Your Viktor connection." }, 400);
     if (!UUID.test(id)) return reply({ error: "Endpoint not found." }, 404);
     if (method === "DELETE") {
+      await resetEndpointIntegrations(env, id);
       const result = await q(env, "DELETE FROM addon_webhooks WHERE id = ?", id).run();
       return result.meta?.changes ? reply({ ok: true }) : reply({ error: "That endpoint was already removed." }, 404);
     }
