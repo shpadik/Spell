@@ -77,6 +77,48 @@ async function serve(root,port) {
    assert.equal(await page.locator("#settingsDialog .advanced, #backupList").count(),0);
    assert.equal(await page.locator("#saveSettings").isDisabled(),true);
    await page.locator("#closeSettings").click();
+   assert.equal(await page.locator("#workspaceStrip #poolPill, #workspaceStrip .floor-comparison").count(),0,"pool detail is out of chat header");
+   assert.equal(await page.locator("header b").textContent(),"","top center stays empty");
+   await page.locator("#openSettings").click();
+   assert.deepEqual(await page.getByRole("tab").allTextContents(),["Credits","Jobs","Connections","Account"]);
+   for(const [tab,ids] of [["pool",["protectTopup","wrapFloor"]],["agent",["persistentMode","planFirst","autoAttach"]],
+     ["integrations",["poolFailover","jobTimeout","settingsConnection"]],["diagnostics",["passwordSettings","revokeAll"]]]) {
+    await page.locator("#"+tab+"Tab").click();
+    for(const id of ids)assert.equal(await page.locator("#"+id).isVisible(),true,id+" is in its group");
+   }
+   await page.locator("#agentTab").click();await page.locator("#persistentMode:not(:disabled)").waitFor();
+   const persistent=await page.locator("#persistentMode").isChecked();
+   await page.locator("#persistentMode").click();
+   await page.locator("#integrationsTab").click();
+   await page.locator("#refreshIntegrations").click();
+   await page.locator("#agentTab").click();
+   assert.equal(await page.locator("#persistentMode").isChecked(),!persistent,"immediate refresh preserves job draft");
+   assert.equal(await page.locator("#agentTab").getAttribute("data-dirty"),"true");
+   page.once("dialog",dialog=>dialog.dismiss());await page.locator("#closeSettings").click();
+   assert.equal(await page.locator("#settingsDialog").evaluate(el=>el.open),true,"close confirms unsaved draft");
+   await page.locator("#discardSettings").click();
+   assert.equal(await page.locator("#persistentMode").isChecked(),persistent);
+   await page.locator("#poolTab").focus();await page.keyboard.press("End");
+   assert.equal(await page.locator("#diagnosticsTab").getAttribute("aria-selected"),"true");
+   await page.keyboard.press("Home");
+   assert.equal(await page.locator("#poolTab").getAttribute("aria-selected"),"true");
+   await page.locator("#poolDetails summary").click();
+   assert.equal(await page.locator("#syncPool").isVisible(),true,"pool sync is reachable");
+   await page.locator("#closeSettings").click();
+   const pool=await (await context.request.get(url+"/api/pool/status")).json();
+   for(const state of ["low_credit","topup_protected","ok"]) {
+    await page.route("**/api/pool/status",r=>r.fulfill({json:{...pool,guardrail:{...pool.guardrail,state}}}));
+    await page.reload();await appReady(page);
+    if(state==="ok")await page.locator("#workspaceWarning").waitFor({state:"hidden"});
+    else await page.locator("#workspaceWarning").filter({hasText:state==="low_credit"?"below your floor":"Top-up is protected"}).waitFor();
+    await page.unroute("**/api/pool/status");
+   }
+   await page.route("**/api/pool/status",r=>r.fulfill({json:{...pool,
+    credits:{...pool.credits,source:"bridge",stale:true,age_ms:360000,pools:{billing:{value:10,status:"stale",updated_at:new Date().toISOString()}}},
+    guardrail:{...pool.guardrail,state:"topup_protected"}}}));
+   await page.reload();await appReady(page);
+   await page.locator("#workspaceWarning").filter({hasText:/stale.*Top-up is protected/}).waitFor();
+   await page.unroute("**/api/pool/status");
    for(const width of [320,375,430,768,1440]){
     await page.setViewportSize({width,height:844});await page.locator("#openSettings").click();
     for (const tab of ["pool","agent","integrations","diagnostics"]) {

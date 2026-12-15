@@ -46,11 +46,11 @@ Provider marks are the inline SVG symbols from the pearl preview (`#p-anthropic`
 
 ## Answer style and planning
 
-The ordinary Chat composer always uses Viktor without a plan step. Plan first is a Jobs default under Agent & Bus. Returned plans and reasoning remain readable but are excluded from conversation replay. The workspace handler owns tool permissions.
+The ordinary Chat composer always uses Viktor without a plan step. Plan first is a Jobs default under Settings → Jobs. Returned plans and reasoning remain readable but are excluded from conversation replay. The workspace handler owns tool permissions.
 
 ## Phone account Settings
 
-Keep system typography, native dialogs and native form controls. The Settings sheet uses a Persistent Mode switch, three keyboard-navigable tabs (Pool & Failover, Agent & Bus, Diagnostics & Sessions), draft indicators and a save/discard footer. Account actions and connection changes apply immediately, independently of job defaults. The account card separates password change from remembered-device facts and the destructive sign-out-everywhere action. Password change expands inline with labelled 16px fields and a full-width button; `current-password` / `new-password` semantics and the fixed owner identity are shared with sign-in. The drawer uses dynamic viewport height, a shrinking scroll region and non-shrinking header/footer; narrow credit-header actions wrap rather than hide Settings. No new visual palette, assets or dependencies.
+Keep system typography, native dialogs and native form controls. The Settings sheet uses a Persistent Mode switch, four keyboard-navigable tabs (Credits, Jobs, Connections, Account), draft indicators and a save/discard footer. Account actions and connection changes apply immediately, independently of job defaults. The account card separates password change from remembered-device facts and the destructive sign-out-everywhere action. Password change expands inline with labelled 16px fields and a full-width button; `current-password` / `new-password` semantics and the fixed owner identity are shared with sign-in. The drawer uses dynamic viewport height, a shrinking scroll region and non-shrinking header/footer; narrow credit-header actions wrap rather than hide Settings. No new visual palette, assets or dependencies.
 
 ## Phone navigation and flowing bars
 
@@ -103,3 +103,13 @@ The handoff body uses a shared wrapping/preformatted class, not runtime inline s
 320/390/768/1440 fixture checks cover overflow, reload, native dialogs and the complete
 launch-to-handoff path. Live agent quality, remote role permission enforcement, installed
 cron execution and deployed CPU/load remain unverified without an authorized deployment.
+
+## Organized Settings
+
+The chat header keeps only the job picker, Start job and active-job status. Pool balances,
+freshness, sync and workspace runway live in Settings → Credits; expand Pool status & runway
+for snapshot detail. Material low-credit, protected-balance and stale-snapshot warnings still
+surface above chat. Settings groups saved job defaults under Jobs, connection actions and
+delivery defaults under Connections, and password/devices under Account with optional
+Diagnostics. Persistent Mode scrolls with Jobs rather than occupying every tab. The existing
+pearl kit, keyboard tabs and explicit save/discard safeguards are unchanged.

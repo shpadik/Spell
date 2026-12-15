@@ -65,10 +65,10 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();
    assert.equal(page.url(),base+"/#settings");
    assert.deepEqual((await page.getByRole("tab").allInnerTexts()).map(text=>text.replace(/\s+/g," ")),
-    ["Pool & Failover","Agent & Bus","Integrations","Diagnostics & Sessions"]);
-   await page.locator("#savedLinks summary").click();
-   for(const [tab,ids] of [["pool",["persistentMode","creditCount","connectCredits","webhookForm","settingsConnection"]],
-       ["agent",["scopeLock","autoAttach"]],["diagnostics",["passwordSettings","lock","revokeAll"]]]){
+    ["Credits","Jobs","Connections","Account"]);
+   await page.locator("#integrationsTab").click();await page.locator("#savedLinks summary").click();
+   for(const [tab,ids] of [["pool",["creditCount","connectCredits"]],["integrations",["webhookForm","settingsConnection"]],
+       ["agent",["persistentMode","scopeLock","autoAttach"]],["diagnostics",["passwordSettings","lock","revokeAll"]]]){
     await page.locator("#"+tab+"Tab").click();
     for(const id of ids) {
      await page.locator("#"+id).scrollIntoViewIfNeeded();assert.equal(await page.locator("#"+id).isVisible(),true,id);

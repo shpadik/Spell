@@ -70,16 +70,17 @@ async function signIn() {
   await at("#password").fill(password); await at("#confirmPassword").fill(password);
   await click("#unlock");
   await visible("#makeJob:not(:disabled)");
-  await text("#poolAge","Not linked");
+  assert.equal(await at("#workspaceStrip #poolPill").count(),0);
+  await click("#openSettings");await click("#poolDetails summary");await text("#poolAge","Not linked");await click("#closeSettings");
   await fits("#workspaceStrip",[320,768,1440,390]);
 }
 async function credits() {
-  await click("#openPool"); await visible("#settingsDialog[open]");
+  await click("#openSettings"); await visible("#settingsDialog[open]");
   assert.equal(new URL(page.url()).hash,"#settings");
   await click("#connectCredits:not(:disabled)");
   await text("#billingPool","4,200");
   await shoot("settings-pool-phone");
-  await click("#closeSettings");
+  await click("#poolDetails summary");
   await text("#stripReward","80"); await text("#stripBilling","4,200"); await text("#stripTopUp","300");
   assert.doesNotMatch(await at("#poolPill").innerText(), /4,?580|4,?280/);
   await click("#syncPool"); await text("#poolMessage","No duplicate sync");
@@ -98,35 +99,36 @@ async function credits() {
   ];
   for (const [credits,label,values] of variants) {
     await page.route("**/api/pool/status", r => r.fulfill({json:{...status,credits:{...credits,total:987654,non_topup:876543}}}));
-    await page.reload(); await text("#poolAge",label);
+    await page.reload(); await click("#poolDetails summary"); await text("#poolAge",label);
     assert.deepEqual(await at("#openPool span:not(.freshness)>b:visible").allTextContents(),values);
     assert.doesNotMatch(await at("#poolPill").innerText(),/987,?654|876,?543/);
     if (label==="Stale") await shoot("stale-phone");
     await page.unroute("**/api/pool/status");
   }
   await page.route("**/api/pool/status", r => r.fulfill({json:{...status,bridge:{...status.bridge,status:"pending"}}}));
-  await page.reload(); await text("#poolAge","Syncing");
+  await page.reload(); await click("#poolDetails summary"); await text("#poolAge","Syncing");
   assert.equal(await at("#syncPool").isDisabled(),true);
   await page.unroute("**/api/pool/status");
-  await page.reload(); await text("#stripBilling","4,200");
+  await page.reload(); await click("#poolDetails summary"); await text("#stripBilling","4,200");
   await page.route("**/api/pool/sync", r => r.abort(), {times:1});
   await click("#syncPool"); await text("#poolAge","Stale");
   assert.equal(await at("#stripBilling").innerText(),"4,200");
   await click("#syncPool"); await text("#poolAge","Just now");
+  await click("#closeSettings");
   console.log("PASS approved credit bridge, one-tap sync and cooldown, stale/partial/unknown/zero/API and failed sync; no total");
 }
 
 async function settings() {
-  await click("#openSettings"); await visible("#persistentMode:not(:disabled)");
+  await click("#openSettings"); await click("#agentTab");await visible("#persistentMode:not(:disabled)");
   assert.equal(await at("#persistentMode").isChecked(),true);
-  await click("#persistentMode"); await click("#poolFailover");
-  await at("#defaultLimit").fill("25"); await at("#jobTimeout").selectOption("30");
+  await click("#persistentMode");await click("#integrationsTab");await click("#poolFailover");
+  await at("#jobTimeout").selectOption("30");await click("#poolTab");await at("#defaultLimit").fill("25");
   await at("#creditFloor").fill("-1");
   await click("#poolTab"); await page.keyboard.press("ArrowRight");
   assert.equal(await at("#agentTab").getAttribute("aria-selected"),"true");
   await click("#planFirst"); await at("#scopeLock").selectOption("strict");
   await text("#settingsMessage","Unsaved");
-  assert.equal(await at("[role=tab][data-dirty=true]").count(),2);
+  assert.equal(await at("[role=tab][data-dirty=true]").count(),3);
   await shoot("settings-agent-phone");
   dialog(false); await page.keyboard.press("Escape");
   await visible("#settingsDialog[open]");
@@ -140,7 +142,7 @@ async function settings() {
   assert.deepEqual(posts("/api/settings").at(-1).body, {action:"update",settings:{
     persistent_mode:false, pool_failover:false, default_job_credit_limit:25, job_timeout_s:30, plan_first:true, scope_lock:"strict"
   }});
-  await page.reload(); await visible("#persistentMode:not(:disabled)");
+  await page.reload();await click("#agentTab"); await visible("#persistentMode:not(:disabled)");
   assert.equal(await at("#persistentMode").isChecked(),false);
   assert.equal(await at("#jobTimeout").inputValue(),"30");
   await click("#agentTab");
@@ -152,7 +154,7 @@ async function settings() {
   await click("#protectTopup"); await click("#discardSettings");
   assert.equal(await at("#protectTopup").isChecked(),true);
   assert.equal(await at("#saveSettings").isDisabled(),true);
-  await click("#diagnosticsTab"); await text("#diagEligible","1 of 1");
+  await click("#diagnosticsTab");await click("#diagnosticsDetails summary"); await text("#diagEligible","1 of 1");
   await click("#refreshDiagnostics"); await text("#diagnosticsMessage","refreshed");
   await shoot("settings-diagnostics-phone");
   await click("#closeSettings");
@@ -160,7 +162,7 @@ async function settings() {
   assert.equal(await at("#jobFailover").isDisabled(),true);
   assert.equal(await at("#jobFailover").isChecked(),false);
   await text("#jobFailoverHelp","workspace settings"); await click("#closeJob");
-  await click("#openSettings"); await click("#poolFailover"); await save();
+  await click("#openSettings");await click("#integrationsTab"); await click("#poolFailover"); await save();
   console.log("PASS tabs, keyboard, draft badges, discard, hidden validation, failed save and persisted typed job defaults");
 }
 
@@ -258,7 +260,7 @@ async function lifecycle(project) {
   assert.equal(receipts.length,1,"manual pause survives reopen");
   await click("#activeJobBanner"); await visible("#resumeForm");
   await at("#resumeLimit").fill("80"); await acceptAfter("#resumeJob",true);
-  await command("spend"); await click("#syncPool"); await text("#stripBilling","4,100");
+  await command("spend");await click("#openSettings");await click("#poolDetails summary"); await click("#syncPool"); await text("#stripBilling","4,100");await click("#closeSettings");
   await text("#bannerState","Limit reached"); await hidden("#pending");
   await click("#activeJobBanner"); await text("#jobReason","Raise or clear");
   await page.getByRole("heading",{name:"Limit reached · Persistent Mode"}).waitFor();

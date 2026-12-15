@@ -341,8 +341,8 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .workspace>.msg{margin:0 6px;font-size:12px}
 .workspace>.msg:empty,.set-message:empty{display:none}
 @media(min-width:640px){
-  .workspace{grid-template-columns:minmax(0,1fr) minmax(300px,1.2fr) auto;gap:12px;padding-inline:16px}
-  .pool-pill{grid-area:1/2}.workspace>.done{grid-area:1/3}
+  .workspace{grid-template-columns:minmax(0,1fr) auto;gap:12px;padding-inline:16px}
+  .workspace>.done{grid-area:1/2}
 }
 @media(max-height:520px) and (max-width:639px){
   .shell{overflow-y:auto}.thread{flex:1 0 118px}
@@ -492,21 +492,13 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <span class="sr-only"><i id="statusDot"></i><span id="connection" role="status">Not connected</span></span>
     <button class="ib" id="openSettings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg></button>
   </header>
-  <section class="workspace" id="workspaceStrip" aria-label="Jobs and workspace credits">
+  <section class="workspace" id="workspaceStrip" aria-label="Jobs">
     <div class="project-pick">
       <button class="ib" type="button" id="openProjects" aria-label="Jobs &amp; Context Bus" title="Jobs &amp; Context Bus" aria-haspopup="dialog" aria-controls="projectsDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18"/></svg></button>
       <select id="activeProject" aria-label="Active job" disabled><option value="">No job</option></select>
     </div>
     <button class="done" type="button" id="makeJob" aria-haspopup="dialog" aria-controls="jobDialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Start job</button>
-    <section class="floor-comparison" aria-label="Workspace wrap-up threshold"><div><b>Workspace runway</b><span id="floorValue">Unavailable</span></div><meter id="floorMeter" min="0" max="1" value="0" aria-label="Known credits relative to wrap-up floor" hidden></meter><p id="floorCaption">Waiting for a verified snapshot.</p></section><div class="pool-pill" id="poolPill">
-      <button class="pool-summary" type="button" id="openPool" aria-haspopup="dialog" aria-controls="settingsDialog" title="Workspace credit details">
-        <span class="freshness" id="poolFreshness"><b>Pool</b><span id="poolAge">Checking…</span></span>
-        <span>Reward<b id="stripReward">—</b></span><span>Billing<b id="stripBilling">—</b></span><span>Top-up<b id="stripTopUp">—</b></span>
-        <span hidden>Workspace<b id="stripBalance">—</b></span>
-      </button>
-      <button class="ib" type="button" id="syncPool" aria-label="Sync pool credits" title="Sync pool credits · may use credits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg></button>
-    </div>
-    <p class="msg" id="poolMessage" role="status"></p>
+    <p class="msg" id="workspaceWarning" role="status" hidden></p>
     <button class="job-banner" id="activeJobBanner" type="button" aria-haspopup="dialog" aria-controls="jobStatusDialog" hidden>
       <span class="job-lead"><b id="bannerTitle">Active Persistent Job</b><small id="bannerPrompt"></small></span>
       <span id="bannerState" class="pill" role="status"></span>
@@ -764,26 +756,16 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 <dialog id="settingsDialog" class="sheet settings" aria-labelledby="settingsTitle">
   <div class="grab" aria-hidden="true"></div>
   <div class="sh"><h2 id="settingsTitle">Settings</h2><button class="ib" id="closeSettings" type="button" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div class="settings-mode" id="modeCard">
-    <label class="toggle"><span><b>Persistent Mode</b><small>When on, new jobs recover interrupted delivery and retry a temporary failure once. Reload to reconnect. Chat never retries.</small></span><input id="persistentMode" type="checkbox" role="switch" data-setting="persistent_mode" disabled><span class="switch" aria-hidden="true"></span></label>
-  </div>
   <div class="settings-tabs" role="tablist" aria-label="Settings sections">
-    <button type="button" id="poolTab" role="tab" aria-selected="true" aria-controls="poolPanel">Pool &amp;<br>Failover</button>
-    <button type="button" id="agentTab" role="tab" aria-selected="false" aria-controls="agentPanel" tabindex="-1">Agent &amp;<br>Bus</button>
-    <button type="button" id="integrationsTab" role="tab" aria-selected="false" aria-controls="integrationsPanel" tabindex="-1">Integrations</button>
-    <button type="button" id="diagnosticsTab" role="tab" aria-selected="false" aria-controls="diagnosticsPanel" tabindex="-1">Diagnostics<br>&amp; Sessions</button>
+    <button type="button" id="poolTab" role="tab" aria-selected="true" aria-controls="poolPanel">Credits</button>
+    <button type="button" id="agentTab" role="tab" aria-selected="false" aria-controls="agentPanel" tabindex="-1">Jobs</button>
+    <button type="button" id="integrationsTab" role="tab" aria-selected="false" aria-controls="integrationsPanel" tabindex="-1">Connections</button>
+    <button type="button" id="diagnosticsTab" role="tab" aria-selected="false" aria-controls="diagnosticsPanel" tabindex="-1">Account</button>
   </div>
   <div class="settings-scroll" id="settingsScroll">
-    <div id="integrationsPanel" role="tabpanel" aria-labelledby="integrationsTab" hidden>
-      <h3 class="group-label">Workspace integrations</h3>
-      <p class="help">Connect tools where your work happens. Viktor.com handles authorization; Router never receives your OAuth credentials. Setup requests may use workspace credits.</p>
-      <p class="help">Pool links currently belong to the same Viktor workspace. These are per-endpoint records, not separate accounts or pooled credits.</p>
-      <p id="integrationsMessage" class="help" role="status"></p>
-      <button id="refreshIntegrations" type="button" class="linkbtn">Refresh status</button>
-      <div id="workspaceIntegrations"></div>
-    </div>
     <div id="poolPanel" role="tabpanel" aria-labelledby="poolTab">
-    <h3 class="group-label" id="creditsTitle">Credits</h3>
+      <p class="help">Workspace balances and protection for job spending. Changes to defaults need Save changes.</p>
+    <h3 class="group-label" id="creditsTitle">Workspace credits</h3>
     <section class="panel credits" aria-labelledby="creditsTitle">
       <div class="count" id="creditCount" aria-live="polite"><b id="remaining">—</b><span id="total">Unavailable</span></div>
       <div class="meter" role="progressbar" aria-label="Workspace credits remaining" id="meter" hidden><i id="meterFill"></i></div>
@@ -803,6 +785,18 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <p class="addon-message" id="creditMessage" role="status" aria-live="polite"></p>
     </section>
 
+    <details class="disclosure" id="poolDetails">
+      <summary>Pool status &amp; runway<span>Snapshot freshness and wrap-up floor</span></summary>
+    <section class="floor-comparison" aria-label="Workspace wrap-up threshold"><div><b>Workspace runway</b><span id="floorValue">Unavailable</span></div><meter id="floorMeter" min="0" max="1" value="0" aria-label="Known credits relative to wrap-up floor" hidden></meter><p id="floorCaption">Waiting for a verified snapshot.</p></section><div class="pool-pill" id="poolPill">
+      <button class="pool-summary" type="button" id="openPool" aria-controls="creditCount" title="Workspace credit details">
+        <span class="freshness" id="poolFreshness"><b>Pool</b><span id="poolAge">Checking…</span></span>
+        <span>Reward<b id="stripReward">—</b></span><span>Billing<b id="stripBilling">—</b></span><span>Top-up<b id="stripTopUp">—</b></span>
+        <span hidden>Workspace<b id="stripBalance">—</b></span>
+      </button>
+      <button class="ib" type="button" id="syncPool" aria-label="Sync pool credits" title="Sync pool credits · may use credits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg></button>
+    </div>
+    <p class="msg" id="poolMessage" role="status"></p>
+    </details>
     <h3 class="group-label" id="guardrailsTitle">Credit guardrails</h3>
     <section class="panel" aria-labelledby="guardrailsTitle">
       <label class="toggle"><span><b>Protect top-up</b><small>Pause before spending top-up credits when billing and rewards reach the floor.</small></span><input id="protectTopup" data-setting="protect_topup" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
@@ -813,6 +807,33 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <p class="help">0 means no job limit. A low balance alone warns without stopping work. Spending includes other workspace activity.</p>
       <p class="status-line" id="guardrailState"></p>
     </section>
+    </div>
+    <div id="agentPanel" role="tabpanel" aria-labelledby="agentTab" hidden>
+      <p class="help">Defaults for new jobs only, not ordinary Chat. Save changes to apply them.</p>
+  <div class="settings-mode" id="modeCard">
+    <label class="toggle"><span><b>Persistent Mode</b><small>When on, new jobs recover interrupted delivery and retry a temporary failure once. Reload to reconnect. Chat never retries.</small></span><input id="persistentMode" type="checkbox" role="switch" data-setting="persistent_mode" disabled><span class="switch" aria-hidden="true"></span></label>
+  </div>
+
+      <h3 class="group-label" id="agentTitle">Job defaults</h3>
+      <section class="panel" aria-labelledby="agentTitle">
+        <label class="toggle"><span><b>Plan first</b><small>Ask for a numbered plan before changes. Applies to jobs, not ordinary chat.</small></span><input id="planFirst" data-setting="plan_first" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
+        <label class="field-label" for="scopeLock">Scope lock</label>
+        <select class="field-input" id="scopeLock" data-setting="scope_lock" disabled></select>
+        <p class="help">Strict: named files only. Scoped: include related tests and modules. Wide: allow broader refactoring. Project scope takes priority.</p>
+      </section>
+      <h3 class="group-label" id="contextTitle">Context Bus</h3>
+      <section class="panel" aria-labelledby="contextTitle">
+        <label class="toggle"><span><b>Auto-attach context</b><small>Share the pinned objective and the two newest handoffs with the next job in this project.</small></span><input id="autoAttach" data-setting="auto_attach_context" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
+        <label class="field-label" for="memoryTier">Default memory tier</label>
+        <select class="field-input" id="memoryTier" data-setting="memory_tier" disabled></select>
+        <label class="field-label" for="pinnedObjective">Default objective <output id="defaultCount"></output></label>
+        <textarea class="field-input" id="pinnedObjective" data-setting="pinned_objective" rows="3" aria-describedby="defaultCount" disabled></textarea>
+        <p class="help">Used if the project has no pinned objective. The memory tier sets the character limit.</p>
+        <button class="rowlink" type="button" id="settingsProjects" aria-haspopup="dialog" aria-controls="projectsDialog">Jobs &amp; Context Bus <span class="go">›</span></button>
+      </section>
+    </div>
+    <div id="integrationsPanel" role="tabpanel" aria-labelledby="integrationsTab" hidden>
+      <p class="help">Manage Chat, job delivery and connected tools here. Connection actions apply immediately; save failover and timeout defaults below.</p>
     <h3 class="group-label" id="endpointsTitle">Pool endpoints</h3>
     <section class="panel" aria-labelledby="endpointsTitle">
       <label class="toggle"><span><b>Pool failover</b><small>Try the next eligible endpoint on delivery failure. All endpoints share one workspace’s credits.</small></span><input id="poolFailover" data-setting="pool_failover" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
@@ -848,38 +869,15 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     </section>
 
     </details>
-    </div>
-    <div id="agentPanel" role="tabpanel" aria-labelledby="agentTab" hidden>
-      <h3 class="group-label" id="agentTitle">Job defaults</h3>
-      <section class="panel" aria-labelledby="agentTitle">
-        <label class="toggle"><span><b>Plan first</b><small>Ask for a numbered plan before changes. Applies to jobs, not ordinary chat.</small></span><input id="planFirst" data-setting="plan_first" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
-        <label class="field-label" for="scopeLock">Scope lock</label>
-        <select class="field-input" id="scopeLock" data-setting="scope_lock" disabled></select>
-        <p class="help">Strict: named files only. Scoped: include related tests and modules. Wide: allow broader refactoring. Project scope takes priority.</p>
-      </section>
-      <h3 class="group-label" id="contextTitle">Context Bus</h3>
-      <section class="panel" aria-labelledby="contextTitle">
-        <label class="toggle"><span><b>Auto-attach context</b><small>Share the pinned objective and the two newest handoffs with the next job in this project.</small></span><input id="autoAttach" data-setting="auto_attach_context" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
-        <label class="field-label" for="memoryTier">Default memory tier</label>
-        <select class="field-input" id="memoryTier" data-setting="memory_tier" disabled></select>
-        <label class="field-label" for="pinnedObjective">Default objective <output id="defaultCount"></output></label>
-        <textarea class="field-input" id="pinnedObjective" data-setting="pinned_objective" rows="3" aria-describedby="defaultCount" disabled></textarea>
-        <p class="help">Used if the project has no pinned objective. The memory tier sets the character limit.</p>
-        <button class="rowlink" type="button" id="settingsProjects" aria-haspopup="dialog" aria-controls="projectsDialog">Jobs &amp; Context Bus <span class="go">›</span></button>
-      </section>
+      <h3 class="group-label">Connected tools</h3>
+      <p class="help">Connect tools where your work happens. Viktor.com handles authorization; Router never receives your OAuth credentials. Setup requests may use workspace credits.</p>
+      <p class="help">Pool links currently belong to the same Viktor workspace. These are per-endpoint records, not separate accounts or pooled credits.</p>
+      <p id="integrationsMessage" class="help" role="status"></p>
+      <button id="refreshIntegrations" type="button" class="linkbtn">Refresh status</button>
+      <div id="workspaceIntegrations"></div>
     </div>
     <div id="diagnosticsPanel" role="tabpanel" aria-labelledby="diagnosticsTab" hidden>
-      <h3 class="group-label" id="diagnosticsTitle">Diagnostics</h3>
-      <section class="panel" aria-labelledby="diagnosticsTitle">
-        <dl class="session-facts">
-          <dt>Credit source</dt><dd id="diagSource">—</dd>
-          <dt>Last snapshot</dt><dd id="diagSync">—</dd>
-          <dt>Eligible endpoints</dt><dd id="diagEligible">—</dd>
-          <dt>Job status</dt><dd id="diagJob">—</dd>
-        </dl>
-        <button class="linkbtn" type="button" id="refreshDiagnostics">Refresh status</button>
-        <p class="set-message" id="diagnosticsMessage" role="status"></p>
-      </section>
+      <p class="help">Password and device actions apply immediately. Job defaults are saved separately.</p>
     <h3 class="group-label" id="securityTitle">Account &amp; security</h3>
     <section class="panel" aria-labelledby="securityTitle">
       <p class="help">Your password is stored as a salted hash and there is no email reset, so keep it in a password manager. Up to five browsers stay signed in; a sixth signs out the oldest.</p>
@@ -912,6 +910,20 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         <p class="set-message" id="sessionMessage" role="status" aria-live="polite"></p>
       </div>
     </section>
+      <details class="disclosure" id="diagnosticsDetails">
+        <summary>Diagnostics<span>Credits, endpoints and job status</span></summary>
+      <h3 class="group-label" id="diagnosticsTitle">Diagnostics</h3>
+      <section class="panel" aria-labelledby="diagnosticsTitle">
+        <dl class="session-facts">
+          <dt>Credit source</dt><dd id="diagSource">—</dd>
+          <dt>Last snapshot</dt><dd id="diagSync">—</dd>
+          <dt>Eligible endpoints</dt><dd id="diagEligible">—</dd>
+          <dt>Job status</dt><dd id="diagJob">—</dd>
+        </dl>
+        <button class="linkbtn" type="button" id="refreshDiagnostics">Refresh status</button>
+        <p class="set-message" id="diagnosticsMessage" role="status"></p>
+      </section>
+      </details>
     </div>
     <p class="help" id="sessionNote" role="status"></p>
   </div>
@@ -1281,7 +1293,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         if (settingsDialog.open) loadIntegrations();
       }, "done");
       connect.disabled = !endpoint.eligible;
-      if (!endpoint.eligible) help.textContent = "Connect and enable a confirmed endpoint in Pool & Failover first.";
+      if (!endpoint.eligible) help.textContent = "Connect and enable a confirmed endpoint in Settings → Connections first.";
     }
     if (state.status === "pending" && state.chat_id) action("Open setup chat", async () => {
       closeSettings(); if (!settingsDialog.open) await shell().openChat?.(state.chat_id);
@@ -1521,7 +1533,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     baseline = null;
     if (settingsDialog.open) settingsDialog.close();
     $("changePasswordForm").reset(); setMessage("passwordMessage", "");
-    $("savedLinks").open = $("passwordSettings").open = false;
+    $("savedLinks").open = $("passwordSettings").open = $("poolDetails").open = $("diagnosticsDetails").open = false;
     $("webhookUrl").value = "";
     for (const field of fields) {
       if (field.type === "checkbox") field.checked = false; else field.value = "";
@@ -1556,7 +1568,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   }
   function openSettingsFromHash() { if (location.hash === "#settings") openSettings(); }
   $("openSettings").addEventListener("click", openSettings);
-  $("openPool").addEventListener("click", openSettings);
+  $("openPool").addEventListener("click", () => $("creditCount").scrollIntoView({ block: "start" }));
   window.addEventListener("hashchange", openSettingsFromHash);
   $("closeSettings").addEventListener("click", closeSettings);
   settingsDialog.addEventListener("cancel", function (event) { event.preventDefault(); closeSettings(); });
@@ -1654,6 +1666,10 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     const guard = guardrailText[data?.guardrail?.state] || guardrailText.unknown;
     $("guardrailState").textContent = guard;
     $("jobGuardrail").textContent = data?.guardrail?.state === "ok" && !stale ? "" : (known && stale ? "Last snapshot is stale. " : "") + guard;
+    const warning = $("workspaceWarning");
+    const creditWarning = data?.guardrail?.state && !["ok", "unknown"].includes(data.guardrail.state) ? guard : "";
+    warning.textContent = [known && stale ? "Credit snapshot is stale. Check Settings → Credits before starting work." : "", creditWarning].filter(Boolean).join(" ");
+    warning.hidden = !warning.textContent;
   }
   async function readPool(sync = false) {
     if (!authenticated || syncing || (document.hidden && !sync)) return;
@@ -2157,7 +2173,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     for (const id of ["activeProject","projectChoice","jobProject","projectEndpoint","packets","endpoints"]) $(id).replaceChildren();
     for (const id of ["projectForm","jobForm","endpointForm"]) $(id).reset();
     $("jobLimit").placeholder = "";
-    for (const id of ["projectGoal","projectSummary","projectMessage","objectiveCount","busMessage","poolMessage","jobFormMessage","endpointMessage","diagJob"]) $(id).textContent = "";
+    for (const id of ["workspaceWarning","projectGoal","projectSummary","projectMessage","objectiveCount","busMessage","poolMessage","jobFormMessage","endpointMessage","diagJob"]) $(id).textContent = "";
   }
   window.routerSettings = {
     signedIn() {

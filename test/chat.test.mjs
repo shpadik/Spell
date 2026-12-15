@@ -60,7 +60,7 @@ test("chat shell has no secrets, strict CSP, native picker and honest summary wo
   for(const source of scripts) assert.doesNotThrow(()=>new vm.Script(source));
   // One page: credits and settings are a sheet here, never a link to another address.
   assert.ok(!/href="\/(dashboard|settings)/.test(html),"no links to the old dashboard or settings pages");
-  for(const text of ['id="settingsDialog"','id="openSettings"','id="creditsTitle">Credits</h3>','id="webhookForm"','id="changePasswordForm"','id="presetSlider"','id="modelBack"'])
+  for(const text of ['id="settingsDialog"','id="openSettings"','id="creditsTitle">Workspace credits</h3>','id="webhookForm"','id="changePasswordForm"','id="presetSlider"','id="modelBack"'])
     assert.ok(html.includes(text),text);
 });
 test("chat is the home page with the sign-in on it; old addresses keep working",async()=>{

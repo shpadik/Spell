@@ -86,11 +86,12 @@ async function login(page,url,capture) {
       await appReady(page);
       assert.equal(await page.locator("#locked").isVisible(),false,"device remembered without entering password twice");
       await openDashboard(page);
+      await page.locator("#integrationsTab").click();
       assert.equal(await page.getByText("Every Chat message goes to this one link.").isVisible(),true);
       assert.equal(await page.locator("#pinForm").count(),0);
       await page.screenshot({path:path.join(out,`settings-after-${name}.png`)});
       // The one webhook form: the connection sheet, opened on top of Settings.
-      await page.locator("#settingsConnection").click();await page.locator("#connectionDialog[open]").waitFor();
+      await page.locator("#integrationsTab").click();await page.locator("#settingsConnection").click();await page.locator("#connectionDialog[open]").waitFor();
       await page.locator("#connectionUrl").fill("https://api.viktor.com/api/triggers/in/webhook/ui-fixture?token=WRITE-ONLY-UI-FIXTURE");
       await page.locator("#saveConnection").click();
       await page.locator("#connectionMessage").filter({hasText:"Saved."}).waitFor();
@@ -98,7 +99,7 @@ async function login(page,url,capture) {
       await page.locator("#closeConnection").click();
       await page.locator("#chatWebhookState").filter({hasText:"connected for Chat"}).waitFor();
       assert.ok(!(await page.locator("#settingsDialog").innerText()).includes("WRITE-ONLY-UI-FIXTURE"));
-      await page.locator("#settingsConnection").click();await page.locator("#connectionDialog[open]").waitFor();
+      await page.locator("#integrationsTab").click();await page.locator("#settingsConnection").click();await page.locator("#connectionDialog[open]").waitFor();
       page.once("dialog",d=>d.accept());
       await page.locator("#disconnectChat").click();
       await page.locator("#connectionMessage").filter({hasText:"Disconnected."}).waitFor();
