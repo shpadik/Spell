@@ -344,13 +344,17 @@ test("model presentation metadata matches reference tiers without changing handl
 test("script uses safe text rendering, scoped polling and no external provider path",()=>{
   const html=readFileSync(new URL("../chat.html",import.meta.url),"utf8");
   assert.ok(!html.includes("innerHTML")); assert.match(html,/body.textContent = m.content/);
-  assert.match(html,/if\(busy\) heartbeat\(\); },500/); assert.match(html,/if\(!busy\) heartbeat\(\); },3000/);
+  assert.match(html,/if\(busy && !jobHere\(\)\) heartbeat\(\); },500/);
+  assert.match(html,/if\(!busy \|\| jobHere\(\)\) heartbeat\(\); },3000/);
+  assert.match(html,/if\s*\(!authenticated \|\| document\.hidden \|\| !job \|\| jobRead \|\| jobWrite\) return;/);
   assert.ok(!html.includes("Viktor agent handler"));
   assert.ok(!html.includes("Only configured model/effort pairs are shown"));
   assert.ok(!html.includes("openrouter.ai"));
   assert.match(html,/pre.textContent=m.plan/);
   assert.match(html,/const chatMode="viktor", planning=false;/);
-  for(const gone of ["Answer style","Plan first","data-chat-mode","chat-preferences",'id="planning"']) assert.ok(!html.includes(gone),gone);
+  assert.doesNotMatch(html.match(/<dialog id="modelDialog"[\s\S]*?<\/dialog>/)[0], /Plan first/);
+  assert.match(html, /id="planFirst" data-setting="plan_first"/, "Plan first is a Jobs setting only");
+  for(const gone of ["Answer style","data-chat-mode","chat-preferences",'id="planning"']) assert.ok(!html.includes(gone),gone);
 });
 
 

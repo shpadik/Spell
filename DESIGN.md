@@ -4,9 +4,9 @@
 
 The owner asked for **one page in the pearl “viktor-router-look” style, 1:1** (https://passivism-reunion362-s.viktor.page/viktor-router-look). Its tokens (`--page`, `--surface`, `--border`, `--ring`, `--iris`, `--nacre`, system font stack), the pearl background image (inline WebP data URL, `.mesh` + `.mesh-core` with its slow drift), top bar, message bubbles, glass message box, iridescent send pearl, bottom sheets, `.rowlink`, `.done` and the WebGL aura slider (Helix style, with its still nacre fallback) are copied verbatim from that preview. This replaces the former dark Chat and the dark glass dashboard. No fetched fonts, packages or runtime asset requests.
 
-One page, no other screens: `/` holds sign-in, chat, the Model sheet, the connection sheet, the ☰ chats drawer and the ⚙ Settings sheet (credits, Viktor connection, saved webhooks, account and security, advanced routing, parked pipeline runner). `/dashboard` and browser visits to `/settings` redirect to `/#settings`; `/chat` to `/`. The preview is a 390px phone; wider screens centre the same column (max 780px) over the full-bleed pearl background, and sheets centre at max 560px.
+One page, no other screens: `/` holds sign-in, chat, the Model sheet, the connection sheet, the ☰ chats drawer and the workspace strip, job and project sheets and the ⚙ Settings sheet. `/dashboard` and browser visits to `/settings` redirect to `/#settings`; `/chat` to `/`. The preview is a 390px phone; wider screens centre the same column (max 780px) over the full-bleed pearl background, and sheets centre at max 560px.
 
-Additions the preview did not show, kept in its language: the microphone (an icon button beside the model chip, hidden status until it has news), Answer style + Plan first (the preview's dashed “styles” box inside the Model sheet), Custom model list and effort track (the preview's no-WebGL pearl track over a native range), and Settings panels (`.panel` cards on `--surface`). The preview's “Slider style” picker was a sketch control and is not shipped; Helix is used.
+Additions the preview did not show, kept in its language: the microphone (an icon button beside the model chip, hidden status until it has news), Custom model list and effort track (the preview's no-WebGL pearl track over a native range), and Settings panels (`.panel` cards on `--surface`). The preview's “Slider style” picker was a sketch control and is not shipped; Helix is used.
 
 Start flow: open the site → secure first-owner setup or sign-in on that same screen (8 characters minimum) → paste one webhook inside the site → compose/model/effort/native attachment → wait honestly → completed answer/summary → past chats. Existing PIN owners get a one-time proof-of-ownership upgrade, not an anonymous reset. Up to five remembered browsers skip login until expiry, sign-out, password change or oldest-device eviction. Settings opens from ⚙, ☰ or `/#settings`, including after sign-in.
 
@@ -22,7 +22,8 @@ This dependency-free app uses its one inline stylesheet as the component layer a
 | `.welcome`, `.start-prompts`, `.notice` | Empty state with a pearl mark, chip starters that fill but never send, connection notice. |
 | `.message.user` / `.message.assistant`, `details`, `.pending`, `.error` | Preview `.me` bubble and `.them` text; safe text, images, plan/reasoning disclosures, honest waiting. |
 | `.box.composer`, `.row`, `.model`, `.send`, `.voice` | Preview message box: plus, model chip (provider mark + preset or model name), iridescent send; mic and stop-waiting slot in when relevant. |
-| `.sheet` (`#modelDialog`, `#connectionDialog`, `#settingsDialog`) | Native modal bottom sheets with grab bar, `.sh` header and close; Settings has a scroll region and sticky save footer. |
+| `.workspace`, `.project-pick`, `.pool-pill`, `.job-banner` | Native project picker and folder shortcut, credit pools with freshness and sync, Make a Job, active status. Two rows on phones, one at 640px; the banner and messages span both. |
+| `.sheet` (model, connection, Settings, job, project, endpoint) | Native modal bottom sheets with grab bar, `.sh` header and close; Settings has a scroll region and sticky save footer. |
 | `.aura`, `.stops` | Preview aura slider (role=slider, drag/tap/arrow keys) with Balanced / Smart / Ultra stop buttons. |
 | `.styles`, `.styles-g`, `.check` | Preview dashed group, used for Answer style and Plan first. |
 | `.rowlink`, `.done` | Secondary row button (Custom model, connection, Lock, danger variant) and nacre primary button. |
@@ -34,7 +35,7 @@ The model sheet uses the preview's inline provider symbols (Anthropic, OpenAI, G
 
 ## Verification
 
-`test/ui-home.cjs` and `test/ui-navigation.cjs` drive the one page (sign-in, ☰, ⚙ Settings, old-address redirects); `test/ui-chat.cjs` captures desktop and phone through actual controls, including first sign-in, Settings explanations and connection save/disconnect. It also covers async send/reload/poll/callback/history/delete/lock and 320/375/600/768/1024 widths. Main-before/new-after and reference-vs-built captures are carried on the pull request. Fixture captures are explicitly not live agent proof.
+`test/ui-jobs.cjs` covers job settings, dispatch, reattachment, guardrails, failover and the bus with synthetic callbacks. `test/ui-home.cjs` and `test/ui-navigation.cjs` drive the one page (sign-in, ☰, ⚙ Settings, old-address redirects); `test/ui-chat.cjs` captures desktop and phone through actual controls, including first sign-in, Settings explanations and connection save/disconnect. It also covers async send/reload/poll/callback/history/delete/lock and 320/375/600/768/1024 widths. Main-before/new-after and reference-vs-built captures are carried on the pull request. Fixture captures are explicitly not live agent proof.
 
 Runtime inline styles set only effort animation variables and existing dashboard meter animations. Raw HTML controls are the deliberate native component primitives; styling stays in the page kit. One light pearl theme; reduced motion covered. Real mobile OS picker integration, screen-reader audit, live callback/model availability and deployed Workers Free load/CPU limits need owner-environment verification.
 
@@ -44,17 +45,15 @@ Provider marks are the inline SVG symbols from the pearl preview (`#p-anthropic`
 
 ## Answer style and planning
 
-Every model still runs through Viktor. Basic AI starts selected for the existing direct-answer behavior; Viktor requests workspace skills/files/read access, with no outside writes, sends or spending. Plan first is offered in either mode, starts off, and is independent of model presets. Both mode and planning preferences are remembered locally, not message data. The workspace handler owns the read-only/tool permission boundary; the site validates and forwards only the two contract values, not arbitrary tool instructions.
-
-Returned plans appear as an expanded native details section before the answer (collapse/expand and keyboard-scroll supported). Plans and reasoning are saved for reading but excluded from later conversation replay. Completed replies label their actual Basic AI / Viktor mode, including after reload; old replies default to Basic AI. No external UI library or runtime asset request.
+The ordinary Chat composer always uses Viktor without a plan step. Plan first is a Jobs default under Agent & Bus. Returned plans and reasoning remain readable but are excluded from conversation replay. The workspace handler owns tool permissions.
 
 ## Phone account Settings
 
-Now the ⚙ Settings sheet in the pearl look (the dashboard glass palette is retired). Keep system typography, native dialog and native form controls. Account comes first, then the private Chat connection, then explicitly saved-only Advanced routing. The account card separates password change from remembered-device facts and the destructive sign-out-everywhere action. Password change expands inline with labelled 16px fields and a full-width button; `current-password` / `new-password` semantics and the fixed owner identity are shared with sign-in. The drawer uses dynamic viewport height, a shrinking scroll region and non-shrinking header/footer; narrow credit-header actions wrap rather than hide Settings. No new visual palette, assets or dependencies.
+Keep system typography, native dialogs and native form controls. The Settings sheet uses a Persistent Mode switch, three keyboard-navigable tabs (Pool & Failover, Agent & Bus, Diagnostics & Sessions), draft indicators and a save/discard footer. Account actions and connection changes apply immediately, independently of job defaults. The account card separates password change from remembered-device facts and the destructive sign-out-everywhere action. Password change expands inline with labelled 16px fields and a full-width button; `current-password` / `new-password` semantics and the fixed owner identity are shared with sign-in. The drawer uses dynamic viewport height, a shrinking scroll region and non-shrinking header/footer; narrow credit-header actions wrap rather than hide Settings. No new visual palette, assets or dependencies.
 
 ## Phone navigation and flowing bars
 
-The ☰ opens a native modal drawer from the left at every width: New chat, Credits & settings, Viktor connection, saved chats and Lock. No fictitious jobs are added. Close button, backdrop and Escape exit with matching slide motion; native modal focus is contained and restored. Selecting a chat or New closes the drawer. Settings opens the connection sheet on top of itself; the one page owns the `#settings` hash.
+The ☰ opens a native modal drawer from the left at every width: New chat, Projects & Context Bus, Recent jobs, Credits & settings, Viktor connection, saved chats and Lock. Close button, backdrop and Escape exit with matching slide motion; native modal focus is contained and restored. Selecting a chat or New closes the drawer. Settings opens the connection sheet on top of itself; the one page owns the `#settings` hash.
 
 Presets use the preview's aura slider (drag, tap along the track, arrow keys; role=slider with value text) plus three stop buttons; the effort bar keeps a native range under the preview's still pearl knob and nacre track, gliding with an ease-out transition. All transitions/animations turn off for reduced motion; WebGL failure falls back to the preview's still track.
 
@@ -75,7 +74,7 @@ three columns above 480px. Unknown is an em dash, zero is genuine zero, stale is
 explicit per pool. “Credit pools” replaces a misleading billing-only zero headline;
 the decorative orb says “Pools”, never a fabricated sum. Shared-billing caveat stays
 visible: payer credits apply there. The optional public API's authoritative balance
-view is unchanged. No new palette, font, dependencies or timer.
+view is unchanged. The strip checks cached status while visible, never scheduling paid syncs. No new palette, font or dependencies.
 
 ## Keyless credits
 
