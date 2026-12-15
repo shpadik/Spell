@@ -392,7 +392,7 @@ tracked, single-milestone Agent run. Tracked runs require a saved job/context-bu
   model: one run and one launch/delivery slot per tick; live-view checks also advance slots.
   Reserving a Job and delivering it occur in separate invocations to honor D1 Free's
   50-query budget. Swarm roles can overlap after their separate slots launch.
-  Cold-isolate schema initialization uses its own tick/poll before paid work.
+  Only an actual schema upgrade uses a schema-only tick; a persisted schema version lets every later cold heartbeat progress without browser activity.
 - Delivery retries reuse the same message capability/idempotency key. Refusal/HTTP timeout
   failover yields before trying the next confirmed endpoint. A crash after sending begins or
   an accepted callback that expires pauses for review instead of risking another paid run.
@@ -400,7 +400,7 @@ tracked, single-milestone Agent run. Tracked runs require a saved job/context-bu
   is no guessed production origin or fallback destination.
 
 Private same-origin API: `POST /api/orchestrator` with `project_id`, `objective`, `mode`,
-`max_steps` (1–50, default 12), `persistent_mode`; `GET /api/orchestrator`;
+`max_steps` (1–50, default 12), `persistent_mode`, `failover_enabled`; `GET /api/orchestrator`;
 `GET /api/orchestrator/:id` (run, tasks, handoff cache);
 `POST /api/orchestrator/:id/{pause,resume,stop}`. Resume requires recovered credits above the
 wrap-up floor, keeps cached handoffs and skips old interrupted slots rather than resending them.

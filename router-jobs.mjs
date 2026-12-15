@@ -133,6 +133,10 @@ const RUN_COLUMNS = [["execution_mode", "TEXT NOT NULL DEFAULT 'agent'"], ["max_
 const migrated = new WeakMap();
 export async function jobsSchema(env) {
   if (migrated.get(env.DB)) return false;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS router_schema_ready (version INTEGER PRIMARY KEY)").run();
+  if (await env.DB.prepare("SELECT version FROM router_schema_ready WHERE version = 3").first()) {
+    migrated.set(env.DB, true); poolMigrated.add(env.DB); return false;
+  }
   const statuses = JOB_STATUSES.map(s => `'${s}'`).join(",");
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_projects (
@@ -164,6 +168,7 @@ export async function jobsSchema(env) {
   ]);
   await poolSchema(env);
   await integrationsSchema(env);
+  await env.DB.prepare("INSERT OR IGNORE INTO router_schema_ready VALUES (3)").run();
   migrated.set(env.DB, true);
   return true;
 }
@@ -462,7 +467,7 @@ export async function runJob(env, url, ctx, deps, id, initial = null) {
       job = await jobRow(env, id);
     }
     const labels = await poolEndpoints(env, deps);
-    const parent = await q(env, `SELECT r.status, t.role, t.status AS task_status FROM router_agent_tasks t JOIN router_orchestrator_runs r ON r.id = t.run_id WHERE t.job_id = ?`, id).first();
+    const parent = await q(env, `SELECT r.id AS run_id, r.status, t.role, t.status AS task_status FROM router_agent_tasks t JOIN router_orchestrator_runs r ON r.id = t.run_id WHERE t.job_id = ?`, id).first();
     if (parent && (!["running", "wrapping_up"].includes(parent.status) || parent.task_status !== "launched")) {
       await pause(env, deps, job, "paused_manual", "Parent run is paused.", settings, labels);
       return { outcome: "paused_manual" };
@@ -472,6 +477,15 @@ export async function runJob(env, url, ctx, deps, id, initial = null) {
       return {outcome:"paused_limit"};
     }
     const runGuard = parent ? runCreditDecision(view, settings) : null;
+    if (parent && !runGuard?.status && parent.role !== "wrap-up" && (runGuard.wrap || parent.status === "wrapping_up")) {
+      await closeMessageJob(env, job.chat_job_id, "Ordinary work replaced by credit wrap-up before delivery.");
+      await env.DB.batch([
+        q(env, "UPDATE router_jobs SET status = 'failed', finished_at = ?, lease_until = 0 WHERE id = ?", Date.now(), id),
+        q(env, "UPDATE router_agent_tasks SET status = 'skipped' WHERE job_id = ?", id),
+        q(env, "UPDATE router_orchestrator_runs SET status = 'wrapping_up' WHERE id = ? AND status = 'running'", parent.run_id),
+      ]);
+      return {outcome:"wrapping_up"};
+    }
     const guard = runGuard?.status ? {action:"pause",status:runGuard.status,reason:runGuard.reason} : evaluateGuardrails(view, settings, job);
     if (guard.action === "pause") { await pause(env, deps, job, guard.status, guard.reason, settings, labels); return { outcome: guard.status }; }
     const project = await projectRow(env, job.project_id);
@@ -614,6 +628,7 @@ export async function settleJobCallback(env, url, ctx, deps, chatJobID) {
   try { job = await q(env, "SELECT * FROM router_jobs WHERE chat_job_id = ?", chatJobID).first(); }
   catch { return; } // No Jobs table yet: this was an ordinary Chat message.
   if (!job) return;
+  const coldBinding = !migrated.get(env.DB);
   const cold = await jobsSchema(env);
   const chat = await q(env, "SELECT status FROM workspace_chat_jobs WHERE id = ?", chatJobID).first();
   if (!chat || ["sending", "waiting"].includes(chat.status)) return;
@@ -622,7 +637,7 @@ export async function settleJobCallback(env, url, ctx, deps, chatJobID) {
   await syncCredits(env, url, ctx).catch(() => null);
   await reconcileCredits(env, deps, settings);
   const task = await q(env, "SELECT run_id FROM router_agent_tasks WHERE job_id = ?", job.id).first();
-  if (task && !cold) await advanceRun(env, url, ctx, deps, task.run_id, { dispatch: false });
+  if (task && !cold && !coldBinding) await advanceRun(env, url, ctx, deps, task.run_id, { dispatch: false });
 }
 // Persistent Mode reattachment: runs on job reads, so reopening the app resumes work.
 export async function sweepJobs(env, url, ctx, deps) {
@@ -635,7 +650,7 @@ export async function sweepJobs(env, url, ctx, deps) {
     await settle(env, deps, job, chat?.status || "missing", settings);
   }
   const interrupted = (await q(env, `SELECT * FROM router_jobs WHERE status IN ('queued', 'handed_off') AND lease_until <= ?
-    AND updated_at <= ? LIMIT 5`, now, now - 5000).all()).results;
+    AND updated_at <= ? AND NOT EXISTS (SELECT 1 FROM router_agent_tasks t WHERE t.job_id = router_jobs.id) LIMIT 5`, now, now - 5000).all()).results;
   for (const job of interrupted) {
     if (job.persistent_mode) ctx.waitUntil(runJob(env, url, ctx, deps, job.id));
     else await q(env, `UPDATE router_jobs SET status = 'paused_manual', pause_reason = ?, updated_at = ?
@@ -644,7 +659,7 @@ export async function sweepJobs(env, url, ctx, deps) {
   }
   await reconcileCredits(env, deps, settings);
   // Auto-resume eligible top-up checkpoints once credits allow it again.
-  const topup = (await q(env, "SELECT * FROM router_jobs WHERE status = 'paused_topup' AND persistent_mode = 1 LIMIT 5").all()).results;
+  const topup = (await q(env, "SELECT * FROM router_jobs WHERE status = 'paused_topup' AND persistent_mode = 1 AND NOT EXISTS (SELECT 1 FROM router_agent_tasks t WHERE t.job_id = router_jobs.id) LIMIT 5").all()).results;
   if (topup.length) {
     const view = await currentCredits(env);
     for (const job of topup) {
@@ -976,6 +991,8 @@ async function resumeJob(request, env, url, ctx, deps, id) {
     if (key in data && typeof data[key] !== "boolean") return reply({ error: `${key} must be true or false.` }, 400);
   const job = await jobRow(env, id);
   if (!job) return reply({ error: "Job not found." }, 404);
+  if (await q(env, "SELECT id FROM router_agent_tasks WHERE job_id = ?", id).first())
+    return reply({error:"Use the parent coding run controls to resume this role."},409);
   if (!RESUMABLE.includes(job.status)) return reply({ error: "Only a paused or failed job can be resumed.", status: job.status }, 409);
   const limit = data.credit_limit ?? job.credit_limit;
   if (limit > 0 && job.credits_spent >= limit)
@@ -1033,16 +1050,18 @@ async function orchestratorSchema(env) {
     env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS router_tasks_slot ON router_agent_tasks(run_id, wave, role)"),
   ]);
   await addMissingColumns(env, "router_orchestrator_runs", [
-    ["callback_origin", "TEXT NOT NULL DEFAULT ''"], ["lease_until", "INTEGER NOT NULL DEFAULT 0"],
+    ["failover_enabled", "INTEGER NOT NULL DEFAULT 1"], ["callback_origin", "TEXT NOT NULL DEFAULT ''"], ["lease_until", "INTEGER NOT NULL DEFAULT 0"],
   ]);
 }
 // Conservative cache scrub: callback answers are untrusted, including echoed
 // outbound payloads. URLs and labelled secrets never enter run GETs or bus dumps.
 export function safeRunText(value) {
-  return String(value ?? "").replace(/https?:\/\/[^\s"'<>]+/gi, "[private link]")
+  const scrub = text => String(text ?? "").replace(/https?:\/\/[^\s"'<>]+/gi, "[private link]")
     .replace(/\b[a-f0-9]{64}\b/gi, "[redacted hash]")
-    .replace(/\b(?:callback_hash|shared_secret|token|secret|authorization|api[_ -]?key)\b["']?\s*[:=]\s*["']?[^,\s}"']+/gi, "[redacted]")
-    .slice(0, 24000);
+    .replace(/\b(?:callback_hash|shared_secret|token|secret|authorization|api[_ -]?key)\b["']?\s*[:=]\s*["']?[^,\s}"']+/gi, "[redacted]").slice(0,24000);
+  const clean = item => typeof item === "string" ? scrub(item) : Array.isArray(item) ? item.map(clean) :
+    item && typeof item === "object" ? Object.fromEntries(Object.entries(item).filter(([key]) => !/token|secret|callback_hash|authorization|api[_ -]?key/i.test(key)).map(([key,v]) => [key,clean(v)])) : item;
+  try { return JSON.stringify(clean(JSON.parse(String(value)))); } catch { return scrub(value); }
 }
 export function runCreditDecision(view, settings) {
   const guard = evaluateGuardrails(view, settings);
@@ -1054,8 +1073,8 @@ export function runCreditDecision(view, settings) {
 }
 function publicRun(run) {
   if (!run) return null;
-  const { callback_origin, lease_until, ...value } = run;
-  return value;
+  return Object.fromEntries(["id","project_id","mode","objective","status","step_count","max_steps","persistent_mode",
+    "wrap_up_sent","pause_reason","created_at","updated_at","failover_enabled"].map(key => [key, key === "objective" ? safeRunText(run[key]) : run[key]]));
 }
 function runPrompt(run, role, context) {
   return `${role === "wrap-up" ? "HIGH PRIORITY WRAP-UP: Stop new work. Stabilize changes; do not start another milestone." :
@@ -1097,8 +1116,16 @@ async function pauseRunJobs(env, deps, run, status, reason) {
     statements.push(q(env, `DELETE FROM router_context_bus WHERE project_id = ? AND id NOT IN
       (SELECT id FROM router_context_bus WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)`,
     run.project_id, run.project_id, BUS_KEEP));
+    statements.push(q(env, "UPDATE router_agent_tasks SET status = 'paused' WHERE run_id = ? AND status IN ('launched','reserved')", run.id));
     await env.DB.batch(statements);
   }
+}
+async function retireRunSlots(env, id) {
+  await env.DB.batch([
+    q(env, `UPDATE router_jobs SET status = 'failed', finished_at = ?, pause_reason = 'Retired parent-run slot.'
+      WHERE id IN (SELECT job_id FROM router_agent_tasks WHERE run_id = ?) AND status NOT IN ('completed','failed')`, Date.now(), id),
+    q(env, "UPDATE router_agent_tasks SET status = 'skipped' WHERE run_id = ? AND status IN ('reserved','launched','paused')", id),
+  ]);
 }
 export async function advanceRun(env, url, ctx, deps, id, { dispatch = true } = {}) {
   const now = Date.now();
@@ -1131,16 +1158,6 @@ export async function advanceRun(env, url, ctx, deps, id, { dispatch = true } = 
         return;
       }
       if (dispatch && ["queued", "handed_off"].includes(job.status)) {
-        const creditDecision = runCreditDecision(await currentCredits(env), settings);
-        if (creditDecision.wrap && task.role !== "wrap-up") {
-          await closeMessageJob(env, job.chat_job_id, "Replaced by credit wrap-up before delivery.");
-          await env.DB.batch([
-            q(env, "UPDATE router_jobs SET status = 'paused_manual', pause_reason = 'Replaced by wrap-up before delivery.' WHERE id = ?", job.id),
-            q(env, "UPDATE router_agent_tasks SET status = 'skipped' WHERE id = ?", task.id),
-          ]);
-          task.status = "skipped";
-          continue;
-        }
         await runJob(env, url, ctx, deps, job.id);
         return;
       }
@@ -1208,7 +1225,7 @@ export async function advanceRun(env, url, ctx, deps, id, { dispatch = true } = 
     if (!launched.meta?.changes) return;
     const result = await createJob(new Request(`${url.origin}/api/jobs`, { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: pending.prompt,
-        project_id: run.project_id, persistent_mode: !!run.persistent_mode, auto_attach_context: true }) }),
+        project_id: run.project_id, persistent_mode: !!run.persistent_mode, failover_enabled: !!run.failover_enabled, auto_attach_context: true }) }),
     env, url, ctx, deps, { id: pending.job_id, mode: run.mode, max_steps: run.max_steps });
     if (result.status !== 202) await pauseRunJobs(env, deps, run, "paused_limit", "The next milestone could not launch. Check endpoints and credits before resuming.");
   } finally {
@@ -1223,14 +1240,14 @@ async function orchestratorRoute(request, env, url, ctx, deps, cold = false) {
     if (method !== "POST") return reply({ error: "Not found." }, 404);
     const parsed = await readBody(request); if (parsed.response) return parsed.response;
     const data = parsed.data;
-    if (Object.keys(data).some(k => !["project_id", "objective", "mode", "max_steps", "persistent_mode"].includes(k)))
+    if (Object.keys(data).some(k => !["project_id", "objective", "mode", "max_steps", "persistent_mode", "failover_enabled"].includes(k)))
       return reply({ error: "Unknown run field." }, 400);
     if (!UUID.test(data.project_id || "") || !await projectRow(env, data.project_id)) return reply({ error: "Choose a saved job." }, 400);
     const objective = typeof data.objective === "string" ? data.objective.trim() : "";
-    if (!objective || objective.length > 12000 || looksSecret(objective)) return reply({ error: "Use an objective up to 12,000 characters without private links or secrets." }, 400);
+    if (!objective || objective.length > 12000 || looksSecret(objective) || safeRunText(objective) !== objective) return reply({ error: "Use an objective up to 12,000 characters without private links or secrets." }, 400);
     const mode = data.mode ?? "orchestrator", max = data.max_steps ?? 12;
     if (!["agent", "orchestrator", "swarm"].includes(mode) || !Number.isSafeInteger(max) || max < 1 || max > 50 ||
-      ("persistent_mode" in data && typeof data.persistent_mode !== "boolean")) return reply({ error: "Choose a valid mode, 1–50 milestones and a boolean Persistent Mode." }, 400);
+      (["persistent_mode","failover_enabled"].some(key => key in data && typeof data[key] !== "boolean"))) return reply({ error: "Choose a valid mode, 1–50 milestones and a boolean Persistent Mode." }, 400);
     const origin = deps.chat.callbackOrigin(url, env);
     if (!origin) return reply({ error: "A validated callback origin is required." }, 503);
     const id = crypto.randomUUID(), now = Date.now();
@@ -1241,6 +1258,7 @@ async function orchestratorRoute(request, env, url, ctx, deps, cold = false) {
       (SELECT 1 FROM router_orchestrator_runs WHERE project_id = ? AND status NOT IN ('completed','stopped'))`,
     id, data.project_id, mode, objective, max, data.persistent_mode === false ? 0 : 1, now, now, origin, data.project_id).run();
     if (!inserted.meta?.changes) return reply({ error: "This job already has an unfinished run. Resume or stop it." }, 409);
+    await q(env, "UPDATE router_orchestrator_runs SET failover_enabled = ? WHERE id = ?", data.failover_enabled === false ? 0 : 1, id).run();
     await q(env, "UPDATE router_projects SET execution_mode = ?, max_steps = ? WHERE id = ?", mode, max, data.project_id).run();
     // Start returns promptly; the next private live-view poll advances one slot.
     return reply({ run: publicRun(await runRow(env, id)) }, 202);
@@ -1263,6 +1281,7 @@ async function orchestratorRoute(request, env, url, ctx, deps, cold = false) {
     if (run.step_count >= run.max_steps && !run.wrap_up_sent) return reply({ error: "Milestone limit reached; start a new run after review." }, 409);
     const decision = runCreditDecision(await currentCredits(env), await readSettings(env, deps));
     if (decision.status || decision.wrap) return reply({ error: decision.reason || "Add credits above the wrap-up floor before resuming." }, 409);
+    await retireRunSlots(env, id);
     await env.DB.batch([
       q(env, "UPDATE router_agent_tasks SET status = 'skipped' WHERE run_id = ? AND status IN ('reserved','launched')", id),
       q(env, `UPDATE router_orchestrator_runs SET status = 'running', wrap_up_sent = 0, pause_reason = '', updated_at = ?
@@ -1270,13 +1289,13 @@ async function orchestratorRoute(request, env, url, ctx, deps, cold = false) {
     ]);
   } else {
     await pauseRunJobs(env, deps, run, "paused_manual", "Paused by you. The remote run may still finish; late replies are ignored.");
-    if (action === "stop") await q(env, "UPDATE router_orchestrator_runs SET status = 'stopped' WHERE id = ? AND status = 'paused_manual'", id).run();
+    if (action === "stop") { await retireRunSlots(env, id); await q(env, "UPDATE router_orchestrator_runs SET status = 'stopped' WHERE id = ? AND status = 'paused_manual'", id).run(); }
   }
   return reply({ run: publicRun(await runRow(env, id)) });
 }
 export async function orchestratorHeartbeat(env, ctx, deps) {
   const cold = await jobsSchema(env); await deps.chat.schema(env);
-  if (cold) return; // Schema-only first tick on a cold isolate; no paid work.
+  if (cold) return; // Only an actual schema upgrade needs a schema-only tick.
   const rows = (await env.DB.prepare(`SELECT * FROM router_orchestrator_runs
     WHERE persistent_mode = 1 AND status IN ('running','wrapping_up') ORDER BY updated_at LIMIT 1`).all()).results;
   for (const run of rows) {

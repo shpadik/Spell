@@ -463,8 +463,8 @@ async function settings(request, env, url, extended = false) {
       next.pinned_objective, next.auto_summarize ? 1 : 0, next.stage_retry ? 1 : 0, next.updated_at);
     if (!extended) await save.run();
     else await env.DB.batch([save, stmt(env, `UPDATE router_settings SET persistent_mode = ?, pool_failover = ?,
-      low_credit_floor = ?, default_job_credit_limit = ?, protect_topup = ?, scope_lock = ?, plan_first = ?,
-      auto_attach_context = ? WHERE id = 1`, next.persistent_mode ? 1 : 0, next.pool_failover ? 1 : 0, next.low_credit_floor,
+      wrap_up_floor = ?, low_credit_floor = ?, default_job_credit_limit = ?, protect_topup = ?, scope_lock = ?, plan_first = ?,
+      auto_attach_context = ? WHERE id = 1`, next.persistent_mode ? 1 : 0, next.pool_failover ? 1 : 0, next.wrap_up_floor, next.low_credit_floor,
       next.default_job_credit_limit, next.protect_topup ? 1 : 0, next.scope_lock, next.plan_first ? 1 : 0,
       next.auto_attach_context ? 1 : 0)]);
     return json({ ok: true, settings: next });

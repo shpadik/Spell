@@ -347,6 +347,11 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 @media(max-height:520px) and (max-width:639px){
   .shell{overflow-y:auto}.thread{flex:1 0 118px}
 }
+.floor-comparison{grid-column:1/-1;border:1px solid var(--border);border-radius:16px;padding:12px;background:var(--glass)}
+.floor-comparison meter::-webkit-meter-optimum-value{background:var(--link);border-radius:6px}.floor-comparison meter::-moz-meter-bar{background:var(--link)}
+.floor-comparison>div{display:flex;justify-content:space-between;gap:12px;font-size:13px}.floor-comparison p{font-size:12px;color:var(--muted);margin:6px 0 0}.floor-comparison meter{width:100%;height:12px;margin-top:8px;accent-color:var(--link)}
+.endpoint-badge{display:inline-block;padding:3px 7px;margin:5px 5px 0 0;border:1px solid var(--border);border-radius:8px;font-size:12px}
+#runDialog .form-grid{display:flex;flex-wrap:wrap;gap:8px}#runDialog .form-grid button{min-height:44px;padding:10px 16px;border:1px solid var(--border);border-radius:12px;text-decoration:none}
 .handoff-body{white-space:pre-wrap;overflow-wrap:anywhere}
 /* Native job, project and settings sheets share the pearl controls. */
 .sheet .field-input:disabled,.sheet .set-input:disabled{opacity:.55}
@@ -493,7 +498,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <select id="activeProject" aria-label="Active job" disabled><option value="">No job</option></select>
     </div>
     <button class="done" type="button" id="makeJob" aria-haspopup="dialog" aria-controls="jobDialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Start job</button>
-    <div class="pool-pill" id="poolPill">
+    <section class="floor-comparison" aria-label="Workspace wrap-up threshold"><div><b>Workspace runway</b><span id="floorValue">Unavailable</span></div><meter id="floorMeter" min="0" max="1" value="0" aria-label="Known credits relative to wrap-up floor" hidden></meter><p id="floorCaption">Waiting for a verified snapshot.</p></section><div class="pool-pill" id="poolPill">
       <button class="pool-summary" type="button" id="openPool" aria-haspopup="dialog" aria-controls="settingsDialog" title="Workspace credit details">
         <span class="freshness" id="poolFreshness"><b>Pool</b><span id="poolAge">Checking…</span></span>
         <span>Reward<b id="stripReward">—</b></span><span>Billing<b id="stripBilling">—</b></span><span>Top-up<b id="stripTopUp">—</b></span>
@@ -643,7 +648,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         <label class="toggle"><span><b>Persistent Mode</b><small>24/7 heartbeat while this browser is closed; credit protection always applies.</small></span><input id="jobPersistent" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
         <label class="toggle"><span><b>Pool failover</b><small id="jobFailoverHelp"></small></span><input id="jobFailover" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
       </section>
-      <p class="status-line" id="jobGuardrail"></p><p class="help">One workspace balance. Wrap-up starts at 500 credits by default; protected top-up credits take priority. Unknown or stale balances are not a spending guarantee.</p>
+      <p class="status-line" id="jobGuardrail"></p><p class="help">One workspace balance. The configured wrap-up floor is shown in Workspace runway; protected top-up credits take priority. Unknown or stale balances are not a spending guarantee.</p>
       <button class="done" id="dispatchJob" type="submit">Start job</button>
     </fieldset>
     <p id="jobFormMessage" class="set-message" role="status"></p>
@@ -1638,6 +1643,14 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     $("diagSource").textContent = apiBalance ? "Workspace API" : bridge.enabled ? "Workspace bridge" : "Not connected";
     $("diagSync").textContent = known ? when(credit.synced_at) + " · " + label : label;
     $("diagEligible").textContent = data ? data.endpoints.eligible + " of " + data.endpoints.total : "—";
+    const floor = data?.guardrail?.wrap_up_floor ?? 500, available = credit.non_topup ?? credit.total;
+    const basis = credit.non_topup !== null && credit.non_topup !== undefined ? "Billing + reward" : "Known workspace";
+    const measured = Number.isFinite(available);
+    $("floorValue").textContent = measured ? fmt(available) + " / " + fmt(floor) : "Unavailable";
+    $("floorCaption").textContent = (measured ? basis + " credits · " : "") + (stale ? "Stale snapshot — " : "") +
+      "Wrap-up floor " + fmt(floor) + (measured ? (available <= floor ? " · At or below floor" : " · " + fmt(available-floor) + " above floor") : " · Sync credits to compare") +
+      ". One workspace; protected top-up takes priority.";
+    $("floorMeter").hidden = !measured || stale; $("floorMeter").max = Math.max(1,floor*2,available || 0); $("floorMeter").value = measured ? available : 0;
     const guard = guardrailText[data?.guardrail?.state] || guardrailText.unknown;
     $("guardrailState").textContent = guard;
     $("jobGuardrail").textContent = data?.guardrail?.state === "ok" && !stale ? "" : (known && stale ? "Last snapshot is stale. " : "") + guard;
@@ -1709,8 +1722,11 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       name.textContent = endpointLabel(endpoint.label);
       const state = unconfirmed ? "Unconfirmed · no jobs" : !endpoint.enabled ? "Disabled" :
         endpoint.status === "failing" ? "Last delivery failed" : endpoint.eligible ? "Eligible" : "Not connected";
-      detail.textContent = (primary ? "Priority 0" : "Priority " + endpoint.priority_order) + " · " + state + " · " + (endpoint.latency_ms === null ? "Latency unavailable" : endpoint.latency_ms + " ms");
-      main.className = "slot-main"; main.append(name, detail); li.append(main);
+      detail.textContent = primary ? "Priority 0" : "Priority " + endpoint.priority_order;
+      const badge = document.createElement("span"), latency = document.createElement("span");
+      badge.className = latency.className = "endpoint-badge"; badge.textContent = state;
+      latency.textContent = endpoint.latency_ms === null ? "Latency unavailable" : endpoint.latency_ms + " ms";
+      main.className = "slot-main"; main.append(name, detail, badge, latency); li.append(main);
       if (!primary) {
         const button = document.createElement("button");
         button.type = "button"; button.className = "linkbtn";
@@ -2044,7 +2060,15 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       !allowed ? "Off for this project." : "Use another eligible endpoint in this workspace if delivery fails.";
     return allowed;
   }
-  $("jobProject").onchange = allowFailover;
+  function runControls() {
+    const tracked = codingRunLaunch || $("jobMode").value !== "agent";
+    $("jobLimit").disabled = tracked;
+    $("jobLimitHelp").textContent = tracked ? "Tracked roles use the workspace default per-role credit limit in Settings." : "Optional Agent limit. Spending includes other workspace activity.";
+    $("runSteps").disabled = !tracked;
+    $("jobPersistent").closest("label").querySelector("small").textContent = tracked ? "24/7 scheduled heartbeat; credit protection always applies." : "Recover interrupted delivery when you reopen. This shortcut has no background heartbeat.";
+  }
+  $("jobMode").onchange = runControls;
+  $("jobProject").onchange = () => { allowFailover(); runControls(); };
   $("jobFailover").onchange = () => { wantsFailover = $("jobFailover").checked; };
   $("makeJob").onclick = async () => {
     if (!authenticated || sendingJob) return;
@@ -2062,7 +2086,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       $("jobLimit").placeholder = "Default: " + (rules.settings.default_job_credit_limit ? fmt(rules.settings.default_job_credit_limit) : "no limit");
       $("jobPersistent").checked = rules.settings.persistent_mode;
       wantsFailover = true; allowFailover();
-      $("jobFields").disabled = false;
+      $("jobFields").disabled = false; runControls();
       $("dispatchJob").disabled = pool?.endpoints.eligible === 0;
       setMessage("jobFormMessage", $("dispatchJob").disabled ? "Connect Viktor or enable a confirmed endpoint in Settings first." : "", $("dispatchJob").disabled);
     } catch {
@@ -2080,11 +2104,11 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     if (sensitive(prompt)) return setMessage("jobFormMessage", "Keep private links and credentials out of prompts.", true);
     if (codingRunLaunch || $("jobMode").value !== "agent") {
       if (!$("jobProject").value) return setMessage("jobFormMessage", "Choose a saved job first in Jobs & Context Bus.", true);
-      if ($("jobLimit").value !== "") return setMessage("jobFormMessage", "For multi-step runs use the workspace default per-role limit in Settings; leave this Agent-only field blank.", true);
+      
       sendingJob = $("jobFields").disabled = true;
       try {
         const data = await write("/api/orchestrator", {project_id:$("jobProject").value, objective:prompt,
-          mode:$("jobMode").value, max_steps:$("runSteps").valueAsNumber, persistent_mode:$("jobPersistent").checked});
+          mode:$("jobMode").value, max_steps:$("runSteps").valueAsNumber, failover_enabled:allowFailover() && $("jobFailover").checked, persistent_mode:$("jobPersistent").checked});
         $("jobDialog").close(); await openRun(data.run.id);
       } catch(err) { setMessage("jobFormMessage", err.message, true); }
       finally { sendingJob = $("jobFields").disabled = false; }

@@ -747,7 +747,7 @@ test("cold isolate stages migrations separately from paid dispatch", async () =>
   env.DB=Object.create(env.DB); // same existing SQLite, new binding identity/cache
   env.DB.resetQueryCount(); await detail(run.id);
   const count=env.DB.queryCount();
-  assert.equal(jobs().length,0); assert.ok(count<=50,"cold detail "+count);
+  assert.equal(jobs().length,1); assert.ok(count<=50,"cold detail "+count);
   await detail(run.id); assert.equal(jobs().length,1);
 });
 
@@ -780,4 +780,50 @@ test("billing-enabled retry/failover retains D1 headroom", async () => {
   for(let i=0;i<4;i++){env.DB.resetQueryCount();await detail(run.id);counts.push(env.DB.queryCount());}
   console.error("D1 billing-enabled retry/failover counts:",JSON.stringify(counts));
   assert.ok(counts.every(n=>n<=50),counts.join(","));
+});
+
+test("nondefault wrap floor persists and cold-only heartbeat replaces queued work without browser", async () => {
+  await setSettings({wrap_up_floor:700,protect_topup:false});
+  assert.equal((await getJSON("/api/settings")).settings.wrap_up_floor,700);
+  await snapshot({billing:2000,top_up:0,reward:0});
+  const run=await startRun({failover_enabled:false});
+  await detail(run.id);
+  await snapshot({billing:650,top_up:0,reward:0});
+  const counts=[];
+  for(let i=0;i<5;i++){
+    env.DB=Object.create(env.DB);env.DB.resetQueryCount();
+    const ctx=executionContext();contexts.push(ctx);await worker.scheduled({},env,ctx);await drain();counts.push(env.DB.queryCount());
+  }
+  assert.equal(jobs().length,1);assert.match(JSON.stringify(jobs()[0].payload.messages),/HIGH PRIORITY WRAP-UP/);
+  assert.equal(env.DB.db.prepare("SELECT failover_enabled FROM router_jobs WHERE status='running'").get().failover_enabled,0);
+  assert.ok(counts.every(n=>n<=50),counts.join(","));
+  console.error("cold-only heartbeat counts",counts.join(","));
+  await call("/api/orchestrator/"+run.id+"/stop",{method:"POST",body:{}});
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM router_jobs WHERE status NOT IN ('completed','failed')").get().n,0);
+});
+test("legacy job-list checks never dispatch tracked work or auto-resume retired children", async()=>{
+  const run=await startRun();await detail(run.id);
+  env.DB.db.exec("UPDATE router_jobs SET updated_at=0");
+  await snapshot({billing:400,top_up:0,reward:0});await getJSON("/api/jobs");
+  assert.equal(jobs().length,0);
+  await detail(run.id);await detail(run.id);
+  assert.equal(jobs().length,0,"replacement is reserved before sending");
+});
+test("objectives reject credential labels and hashes; structured redaction preserves completion",async()=>{
+  const {safeRunText}=await import("../router-jobs.mjs");
+  assert.deepEqual(JSON.parse(safeRunText('{"complete":true,"token":"private","exact_next_step":"None"}')),{complete:true,exact_next_step:"None"});
+  const p=await createProject();
+  for(const objective of ["token: private","api_key: private","a".repeat(64)]){
+    assert.equal((await call("/api/orchestrator",{method:"POST",body:{project_id:p.id,objective}})).status,400);
+  }
+});
+
+test("cold-only billing-enabled heartbeat retry keeps Free D1 headroom",async()=>{
+  await snapshot({billing:4000,top_up:300,reward:80});await addEndpoint();
+  await startRun();respond=url=>url===PRIMARY?503:202;
+  const counts=[];
+  for(let i=0;i<4;i++){env.DB=Object.create(env.DB);env.DB.resetQueryCount();const ctx=executionContext();contexts.push(ctx);await worker.scheduled({},env,ctx);await drain();counts.push(env.DB.queryCount());}
+  console.error("cold billing retry counts",counts.join(","));
+  assert.ok(counts.every(n=>n<=50),counts.join(","));
+  assert.equal(jobs().at(-1).url,ADDON);
 });

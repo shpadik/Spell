@@ -177,7 +177,7 @@ async function endpoints() {
   await click("#endpoints button");
   assert.equal(await at("#endpointUrl").inputValue(),"");
   await at("#endpointPriority").fill("3"); await click("#endpointEnabled"); await click("#saveEndpoint");
-  await text("#endpoints","Priority 3 · Disabled");
+  await text("#endpoints","Priority 3");
   await click("#endpoints button"); dialog(true); await click("#removeEndpoint"); await hidden("#endpointDialog");
   await hidden("#endpoints button");
   // A legacy saved link is ineligible until confirmed independently.
