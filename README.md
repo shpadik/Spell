@@ -10,11 +10,11 @@ Passwords are NFC/whitespace-normalized, salted and hashed with PBKDF2-SHA-256 (
 
 A random HttpOnly, SameSite=Lax cookie (Secure on HTTPS) remembers each browser for up to **400 days**, subject to browser cookie eviction. Up to **five devices/browsers** stay signed in together; a sixth signs out the oldest. Tabs share their browser's cookie. The latest session hash remains in `router_auth`; up to four earlier hashes live in `router_sessions`. Existing active cookies remain valid on upgrade. Authenticated status checks update old Strict cookies to Lax without extending their server-side expiry. Lax lets a normal top-level link into the site carry its cookie; every write still requires same-origin JSON. No password or bearer token is kept in JavaScript storage.
 
-Reloading does not ask again. **Lock** signs out only this browser; **Settings → Diagnostics & Sessions → Sign out everywhere** revokes all five. Clearing cookies, expiry, password changes, exceeding the five-browser limit, or opening in a different browser surface can require sign-in. Android in-app browsers may have a different cookie jar from Chrome: use the same Chrome browser for a remembered session. This code cannot share cookies between apps. Visible pages notice revocation on their next three-second check; signed-out screens do not poll.
+Reloading does not ask again. **Lock** signs out only this browser; **Settings → Account → Sign out everywhere** revokes all five. Clearing cookies, expiry, password changes, exceeding the five-browser limit, or opening in a different browser surface can require sign-in. Android in-app browsers may have a different cookie jar from Chrome: use the same Chrome browser for a remembered session. This code cannot share cookies between apps. Visible pages notice revocation on their next three-second check; signed-out screens do not poll.
 
 Existing PIN installations are **not reset or anonymously claimable**. An authenticated legacy owner chooses a password to upgrade, or enters the old code once to prove ownership first. The old code stops working after migration. The change-PIN action remains retired. Five failed credential checks share a one-minute lockout, including concurrent guesses and password-change proof; wrong guesses do not evict a signed-in owner.
 
-**Settings → Diagnostics & Sessions → Change password** requires the current password and a confirmed new one. It rotates this browser's cookie, keeps it signed in, and revokes all other browsers atomically. New/current password fields support password-manager generation, save and update; there is no public password reset or email recovery. An in-flight login or revoked password-change request cannot revive a superseded credential.
+**Settings → Account → Change password** requires the current password and a confirmed new one. It rotates this browser's cookie, keeps it signed in, and revokes all other browsers atomically. New/current password fields support password-manager generation, save and update; there is no public password reset or email recovery. An in-flight login or revoked password-change request cannot revive a superseded credential.
 
 Settings is the ⚙ sheet on the one page, also reachable from **☰ → Credits & settings**, **`/#settings`** and the old **`/dashboard`** / **`/dashboard#settings`** links, including after sign-in. Account and connection controls work immediately. Job defaults are saved explicitly and **do not control Chat**. The Settings sheet has a bounded scroll region, stable close/save controls and password-manager-sized inputs.
 
@@ -22,7 +22,7 @@ The setup, sign-in and PIN-upgrade form is on the one page (`/`); Settings has n
 
 ## Connect Chat inside the site
 
-1. Sign in (you land in Chat), then **Connect Viktor**, or use **⚙ Settings → Pool & Failover → Viktor connection → Chat webhook link** (the same connection sheet).
+1. Sign in (you land in Chat), then **Connect Viktor**, or use **⚙ Settings → Connections → Viktor connection → Chat webhook link** (the same connection sheet).
 2. Paste the full tokenized link from the webhook setup page in **your own Viktor workspace**: `https://api.viktor.com/api/triggers/in/webhook/<slug>?token=<token>`.
 3. Save. The input clears immediately. The singleton connection is stored server-side in D1 `router_chat_connection`, never shown back in full. No Cloudflare Secret is needed for the new Chat tab. Replace it by pasting a new link, or disconnect it.
 
@@ -80,9 +80,9 @@ The callback may also include an optional `"plan": "<Markdown string>"`; the han
 
 **Persistent Mode** sits above three mobile tabs. Changes to job defaults stay in a draft across tabs. Dots mark unsaved changes; **Save changes** writes only the changed fields to `/api/settings`. **Discard** restores the saved values. Closing the sheet with a draft asks before discarding it.
 
-- **Pool & Failover**: connect or refresh workspace credits, protect top-up, set a floor, job limit and delivery timeout, and manage same-workspace endpoints. Add or replace the primary Chat connection here. Batch-pasted links start unconfirmed.
-- **Agent & Bus**: plan first, scope lock, context attachment, memory tier, default objective and a shortcut to Projects & Context Bus.
-- **Diagnostics & Sessions**: source and freshness, eligible endpoints and job status, password change, remembered browsers, Lock and Sign out everywhere.
+- **Credits**: connect or refresh workspace credits, inspect Pool status & runway, protect top-up, and set credit floors and the default job limit.
+- **Jobs**: Persistent Mode, plan first, scope lock, context attachment, memory tier, default objective and a shortcut to Jobs & Context Bus.
+- **Connections**: primary Chat connection, same-workspace endpoints, failover, delivery timeout and tool integrations. Batch-pasted links start unconfirmed.\n- **Account**: password change, remembered browsers, Lock and Sign out everywhere. Expand Diagnostics for source/freshness, eligible endpoints and job status.
 
 Account, endpoint and connection actions take effect independently of the draft. Legacy routing preferences for the parked pipeline stay out of the UI.
 
@@ -416,3 +416,13 @@ controls and `test/workerd-jobs.cjs` against bundled workerd/local D1. Tests ass
 claims, staged swarm/failover, wrap-up precedence, redaction, scheduled advancement and per-
 invocation D1 counts (batches count once). No live agent, webhook, billing account or deploy is
 used. Merging main still follows this repository's existing deployment workflow.
+
+## Organized Settings
+
+The chat header keeps only the job picker, Start job and active-job status. Pool balances,
+freshness, sync and workspace runway live in Settings → Credits; expand Pool status & runway
+for snapshot detail. Material low-credit, protected-balance and stale-snapshot warnings still
+surface above chat. Settings groups saved job defaults under Jobs, connection actions and
+delivery defaults under Connections, and password/devices under Account with optional
+Diagnostics. Persistent Mode scrolls with Jobs rather than occupying every tab. The existing
+pearl kit, keyboard tabs and explicit save/discard safeguards are unchanged.

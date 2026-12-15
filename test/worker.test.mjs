@@ -51,7 +51,7 @@ async function deep() {
 test("one page preserves lock, credits and safe text rendering", async () => {
   const res = await call("/"), html = await res.text();
   assert.equal(res.status, 200);
-  for (const text of ['id="creditsTitle">Credits</h3>', 'id="settingsDialog"', "localStorage", "textContent"]) assert.ok(html.includes(text), text);
+  for (const text of ['id="creditsTitle">Workspace credits</h3>', 'id="settingsDialog"', "localStorage", "textContent"]) assert.ok(html.includes(text), text);
   for (const secret of [PASSWORD, env.CALLBACK_SECRET, env.VIKTOR_WEBHOOK_URL]) assert.ok(!html.includes(secret));
   assert.match(res.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
 });
@@ -888,11 +888,11 @@ test("settings has a Persistent Mode switch, four labelled tabs, live job defaul
     'id="webhookForm"', 'id="changePasswordForm"', 'id="lock"', "Sign out everywhere", 'action: "revoke_sessions"', "resetSettings();"])
     assert.ok(html.includes(text), text);
   const groups = [...html.matchAll(/<h3 class="group-label" id="[^"]+">([^<]+)<\/h3>/g)].map(m => m[1]);
-  assert.deepEqual(groups, ["Credits", "Credit guardrails", "Pool endpoints", "Viktor connection", "Webhooks",
-    "Job defaults", "Context Bus", "Diagnostics", "Account &amp; security"]);
+  assert.deepEqual(groups, ["Workspace credits", "Credit guardrails", "Job defaults", "Context Bus",
+    "Pool endpoints", "Viktor connection", "Webhooks", "Account &amp; security", "Diagnostics"]);
   const tabs = [...html.matchAll(/id="(\w+)Tab" role="tab"/g)].map(m => m[1]);
   assert.deepEqual(tabs, ["pool","agent","integrations","diagnostics"]);
-  assert.ok(html.indexOf('id="persistentMode"') < html.indexOf('role="tablist"'));
+  assert.ok(html.indexOf('id="persistentMode"') > html.indexOf('id="agentPanel"'));
   assert.ok(html.includes('id="saveSettings"'));
   assert.deepEqual([...html.matchAll(/data-setting="(\w+)"/g)].map(m => m[1]).sort(), [
     "persistent_mode", "pool_failover", "low_credit_floor", "wrap_up_floor", "default_job_credit_limit", "protect_topup", "scope_lock",
