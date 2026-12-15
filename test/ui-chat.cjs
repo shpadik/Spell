@@ -246,7 +246,7 @@ async function login(page,url,capture) {
         await page.locator("#openHistory").click();await page.locator("#menuNew").click();await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);
       }
       console.log(`${name}: PASS all three presets delivered exact model/effort pairs via local callback fixture`);
-      await page.evaluate(()=>document.getElementById("lock").click()); // Lock lives in Settings and the side menu.
+      await page.locator("#openHistory").click(); await page.locator("#menuLock").click();
       await page.locator("#locked:not([hidden])").waitFor();
       assert.equal(await page.locator("#messages").innerText(),"");
       await context.close();

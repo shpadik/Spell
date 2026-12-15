@@ -379,7 +379,7 @@ test("password hashing uses Workers-supported rounds and the session heartbeat s
   assert.equal(rounds, 10000);
   assert.match(worker, /PASSWORD_ITERATIONS/);
   // One heartbeat for the whole page: the chat script's, every 3 s while idle and visible.
-  const beat = Number(page.match(/setInterval\(\(\)=>\{ if\(!busy\) heartbeat\(\); \},(\d+)\)/)?.[1]);
+  const beat = Number(page.match(/setInterval\(\(\)=>\{ if\(!busy \|\| jobHere\(\)\) heartbeat\(\); \},(\d+)\)/)?.[1]);
   assert.ok(beat >= 2000 && beat <= 5000, `heartbeat ${beat} ms`);
   assert.match(page, /if\(checking \|\| !authenticated \|\| document\.hidden\) return;/);
   assert.ok(!page.includes("checkSession"), "Settings adds no second session poll");
@@ -508,7 +508,7 @@ test("a session replaced during the check cannot save a webhook", async () => {
 test("phone add-on uses safe text, dynamic total/meter and existing polling only", async () => {
   const html = await (await call("/", {}, dashboard)).text();
   for (const text of ['id="webhookForm"', 'id="webhookUrl"', 'id="webhookList"', 'id="total"', '$("meter").hidden = true',
-    'name.textContent = hook.label', 'loadDashboard()', 'The provider is detected from each link.'])
+    'name.textContent = endpointLabel(hook.label)', 'loadDashboard()', 'The provider is detected from each link.'])
     assert.ok(html.includes(text), text);
   assert.ok(html.indexOf('id="webhookForm"') > html.indexOf('id="creditCount"'));
   assert.equal((settingsScript(html).match(/setInterval\(/g) || []).length, 1, "Settings polls only while its sheet is open");
@@ -527,6 +527,9 @@ test("zero webhooks starts unavailable, including the initial shell", async () =
 });
 
 // The Settings sheet's own script (credits, webhooks, account), the first of the page's two.
+function publicLabelScript(html) {
+  return html.slice(html.indexOf("  const sensitive = value"), html.indexOf("  function api(path, opts)"));
+}
 function settingsScript(html) { return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1]; }
 // Execute the real dashboard functions with a minimal DOM and deterministic animation clock.
 // No browser package, external network, real PIN or webhook is needed.
@@ -554,11 +557,25 @@ async function dashboardUI({ reduced = false, request } = {}) {
     api: request || (async path => path === "/credits"
       ? { remaining: 0, total: 0, completed_jobs: 0 } : { webhooks: [] }),
   };
+  runInNewContext(publicLabelScript(html), context);
   runInNewContext(html.slice(html.indexOf("  function renderCredits(c)"), html.indexOf("  // ---- Settings & Controls")), context);
   return { $, context, frames, tick(ms) {
     time = ms; const pending = [...frames.values()]; frames.clear(); pending.forEach(cb => cb(ms));
   } };
 }
+
+test("private URLs, callback paths and digests never become endpoint labels or accessible names", async () => {
+  const labels = ["https://hooks.example.com/private", "?token=fixture", "/api/chat/callback/fixture", "e".repeat(64), "Backup"];
+  const ui = await dashboardUI({request:async () => ({webhooks:labels.map((label,id) => ({id,label,latency_ms:1}))})});
+  await ui.context.loadWebhooks();
+  const rows = ui.$("webhookList").children;
+  assert.equal(rows.length, labels.length);
+  for (const [index,row] of rows.entries()) {
+    const expected = index === labels.length - 1 ? "Backup" : "Private link";
+    assert.equal(row.children[0].textContent, expected);
+    assert.equal(row.children[1]["aria-label"], "Remove " + expected);
+  }
+});
 
 test("multiline/space/comma paste processes every link separately, in order, with safe per-link results", async () => {
   const requests = [];
@@ -865,16 +882,24 @@ test("Revoke All Sessions clears the active session hash and signs this device o
   assert.equal(status.authenticated, false); assert.equal(status.configured, true);
   assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { password: PASSWORD } }, dashboard)).status, 200, "the password still works");
 });
-test("settings sheet has four labelled groups in order, live controls only, and no timer of its own", async () => {
+test("settings has a Persistent Mode switch, three labelled tabs, live job defaults and no parked pipeline", async () => {
   const html = await (await call("/", {}, dashboard)).text();
   for (const text of ['id="openSettings"', '<dialog id="settingsDialog" class="sheet settings"', 'id="settingsConnection"', 'id="connectCredits"',
     'id="webhookForm"', 'id="changePasswordForm"', 'id="lock"', "Sign out everywhere", 'action: "revoke_sessions"', "resetSettings();"])
     assert.ok(html.includes(text), text);
   const groups = [...html.matchAll(/<h3 class="group-label" id="[^"]+">([^<]+)<\/h3>/g)].map(m => m[1]);
-  assert.deepEqual(groups, ["Viktor connection", "Credits", "Webhooks", "Account &amp; security"]);
-  // Saved-only routing preferences, standby backups and the parked runner no longer show.
-  for (const gone of ["Execution &amp; Speed", "Elastic Shared Memory", "Reliability &amp; Failover", 'id="pinnedObjective"', 'id="backupList"',
-    'id="runner"', 'id="saveSettings"', "info-button", 'class="pick" id="settingsNotice"'])
+  assert.deepEqual(groups, ["Credits", "Credit guardrails", "Pool endpoints", "Viktor connection", "Webhooks",
+    "Job defaults", "Context Bus", "Diagnostics", "Account &amp; security"]);
+  const tabs = [...html.matchAll(/id="(\w+)Tab" role="tab"/g)].map(m => m[1]);
+  assert.deepEqual(tabs, ["pool","agent","diagnostics"]);
+  assert.ok(html.indexOf('id="persistentMode"') < html.indexOf('role="tablist"'));
+  assert.ok(html.includes('id="saveSettings"'));
+  assert.deepEqual([...html.matchAll(/data-setting="(\w+)"/g)].map(m => m[1]).sort(), [
+    "persistent_mode", "pool_failover", "low_credit_floor", "default_job_credit_limit", "protect_topup", "scope_lock",
+    "plan_first", "auto_attach_context", "pinned_objective", "memory_tier", "job_timeout_s"
+  ].sort(), "only fields used by Jobs, never saved-only pipeline controls");
+  for (const gone of ["Execution &amp; Speed", "Elastic Shared Memory", "Reliability &amp; Failover", 'id="backupList"',
+    'id="runner"', "info-button", 'class="pick" id="settingsNotice"'])
     assert.ok(!html.includes(gone), gone);
   assert.equal((settingsScript(html).match(/setInterval\(/g) || []).length, 1);
   assert.ok(!html.includes(".innerHTML"));
@@ -894,20 +919,37 @@ async function settingsUI(request) {
       hasAttribute(key) { return key in this.attrs; }, addEventListener(type, listener) { this[type] = listener; }, ...extra };
   }
   const $ = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+  const fields = ["persistentMode","creditFloor","planFirst"].map((id,i) => {
+    const f = $(id); f.type = i === 1 ? "number" : "checkbox";
+    f.dataset.setting = ["persistent_mode","low_credit_floor","plan_first"][i];
+    return f;
+  });
+  $("memoryTier").value = "standard"; $("pinnedObjective").setCustomValidity = () => {};
   const context = {
-    $, fmt: n => Math.round(n).toLocaleString("en-US"), authenticated: true, busy: false, Date, Number, String, Math, URLSearchParams, location: {hash:"",search:""}, history: {}, window: {addEventListener() {}},
+    Option: class {}, write: request, $, fmt: n => Math.round(n).toLocaleString("en-US"), authenticated: true, busy: false, Date, Number, String, Math, URLSearchParams, location: {hash:"",search:""}, history: {}, window: {addEventListener() {}},
     lock() {}, api: request,
-    document: { createElement: () => node(), querySelectorAll: sel => radios[/name="([^"]+)"/.exec(sel)?.[1]] || [] },
+    document: { createElement: () => node(), querySelectorAll: sel => sel.includes("[data-setting]") ? fields : [] },
   };
+  runInNewContext(publicLabelScript(html), context);
   runInNewContext(html.slice(html.indexOf("  // ---- Settings & Controls"), html.indexOf("  // ---- end Settings & Controls")), context);
   return { $, context, radios };
 }
-test("settings UI renders the session facts from /settings and nothing from the removed routing preferences", async () => {
-  const data = (await (await getSettings()).json());
-  const ui = await settingsUI(async () => data);
+test("settings UI reads session facts, keeps independent draft edits typed, and discards them", async () => {
+  const data = await (await call("/api/settings", {}, dashboard)).json(), paths = [];
+  const ui = await settingsUI(async path => { paths.push(path); return data; });
   await ui.context.loadSettings();
-  assert.equal(ui.context.markDirty, undefined); assert.equal(ui.context.renderBackups, undefined);
+  assert.deepEqual(paths, ["/api/settings"]);
+  assert.equal(ui.context.renderBackups, undefined);
   assert.equal(ui.$("sessionCount").textContent, "1 (this device)");
+  assert.equal(ui.$("persistentMode").checked, true);
+  assert.equal(ui.$("saveSettings").disabled, true);
+  ui.$("persistentMode").checked = false; ui.$("persistentMode").input();
+  ui.$("creditFloor").value = "0"; ui.$("creditFloor").input();
+  assert.deepEqual({...ui.context.changedSettings()}, { persistent_mode:false, low_credit_floor:0 });
+  assert.equal(ui.$("saveSettings").disabled, false);
+  ui.$("discardSettings").onclick();
+  assert.deepEqual({...ui.context.changedSettings()}, {});
+  assert.equal(ui.$("saveSettings").disabled, true);
 });
 
 // Explicit API refresh; dashboard GET is always cache-only.

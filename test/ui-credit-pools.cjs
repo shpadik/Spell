@@ -60,7 +60,7 @@ async function openDashboard(page){
    // Lock (in Settings) shows the sign-in on the same page; signing in again must still render the pools.
    fixture={balance:metric(0),pools:{reward:metric(2468),top_up:metric(0)},bridge:{available:true,enabled:true,status:"connected"}};
    await page.reload();await appReady(page);await openDashboard(page);await page.locator("#rewardPool").filter({hasText:"2,468"}).waitFor();
-   await page.locator("#lock").click();await page.locator("#locked #unlock:not([disabled])").waitFor();
+   await page.locator("#diagnosticsTab").click();await page.locator("#lock").click();await page.locator("#locked #unlock:not([disabled])").waitFor();
    assert.equal(await page.locator("#rewardPool:visible").count(),0,"no credit figures on the sign-in screen");
    assert.equal(await page.locator("#rewardPool").innerText(),"—","figures are cleared, not just hidden");
    await page.locator("#password").fill(password);await page.locator("#unlock").click();

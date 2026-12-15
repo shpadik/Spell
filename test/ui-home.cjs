@@ -64,10 +64,18 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    assert.equal(await page.locator('a[href^="/dashboard"], a[href^="/settings"]').count(),0,"no links to old pages");
    await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();
    assert.equal(page.url(),base+"/#settings");
-   for(const id of ["creditCount","connectCredits","webhookForm","settingsConnection","passwordSettings","lock","revokeAll"]){
-    await page.locator("#"+id).scrollIntoViewIfNeeded();assert.equal(await page.locator("#"+id).isVisible(),true,id);}
-   assert.deepEqual(await page.locator("#settingsDialog .group-label").allInnerTexts(),["VIKTOR CONNECTION","CREDITS","WEBHOOKS","ACCOUNT & SECURITY"]);
-   assert.equal(await page.locator("#settingsDialog .advanced, #settingsDialog #saveSettings, #settingsDialog .info-button").count(),0,"no dead or saved-only controls");
+   assert.deepEqual((await page.getByRole("tab").allInnerTexts()).map(text=>text.replace(/\s+/g," ")),
+    ["Pool & Failover","Agent & Bus","Diagnostics & Sessions"]);
+   await page.locator("#savedLinks summary").click();
+   for(const [tab,ids] of [["pool",["persistentMode","creditCount","connectCredits","webhookForm","settingsConnection"]],
+       ["agent",["scopeLock","autoAttach"]],["diagnostics",["passwordSettings","lock","revokeAll"]]]){
+    await page.locator("#"+tab+"Tab").click();
+    for(const id of ids) {
+     await page.locator("#"+id).scrollIntoViewIfNeeded();assert.equal(await page.locator("#"+id).isVisible(),true,id);
+    }
+   }
+   assert.equal(await page.locator("#saveSettings").isDisabled(),true,"no job changes to save");
+   assert.equal(await page.locator("#settingsDialog .advanced, #settingsDialog #backupList, #settingsDialog .info-button").count(),0,"no dead or saved-only controls");
    assert.equal(await page.locator("#settingsDialog #gateForm, #settingsDialog #password, #settingsDialog #unlock").count(),0,"Settings has no sign-in of its own");
    await page.locator("#closeSettings").click();assert.equal(page.url(),base+"/");await inChat(page);
    await page.locator("#openHistory").click();await page.locator("#menuSettings").click();
@@ -93,7 +101,7 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    }
 
    // 5. Signed out again, sign-in is always the chat home page. Lock sits in Settings.
-   await page.locator("#lock").click();await signIn(page);
+   await page.locator("#diagnosticsTab").click();await page.locator("#lock").click();await signIn(page);
    await page.goto(base+"/");await signIn(page);
    assert.equal(await page.locator("#gateTitle").innerText(),"Welcome back");assert.equal(await page.locator("#gateErr").innerText(),"");
    await page.goto(base+"/dashboard");await page.waitForURL(base+"/#settings");await signIn(page);
@@ -103,7 +111,7 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    await page.locator("#password").fill(password);await page.locator("#unlock").click();
    await page.waitForURL(base+"/#settings");await page.locator("#settingsDialog[open]").waitFor();
    // Sign out everywhere: back on the sign-in, which says why (once).
-   page.once("dialog",d=>d.accept());await page.locator("#revokeAll").click();
+   await page.locator("#diagnosticsTab").click();page.once("dialog",d=>d.accept());await page.locator("#revokeAll").click();
    await page.waitForURL(base+"/#settings");await signIn(page);
    await page.locator("#gateErr").filter({hasText:"All sessions were revoked. Sign in again with your password."}).waitFor();
    await page.reload();await signIn(page);assert.equal(await page.locator("#gateErr").innerText(),"");

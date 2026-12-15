@@ -32,6 +32,7 @@ async function serve(root,port) {
   results[label]={deepLinkOpened:await page.locator("#settingsDialog").evaluate(el=>el.open)};
   await page.screenshot({path:path.join(out,`link-${label}-phone.png`)});
   if(!results[label].deepLinkOpened)await page.locator("#openSettings").click();
+  if(label==="after")await page.locator("#diagnosticsTab").click();
   await page.locator("#sessionCount").filter({hasText:/1/}).waitFor();
   results[label].phone=await page.evaluate(()=>{
    const drawer=document.querySelector("#settingsDialog"),scroll=document.querySelector("#settingsScroll");
@@ -69,17 +70,21 @@ async function serve(root,port) {
    assert.equal((await(await other.request.get(url+"/auth/status")).json()).authenticated,false);
    await page.locator("#closeSettings").click();
    await page.reload();await appReady(page);
-   // Nothing in the sheet waits for a Save button: there is none, and no saved-only routing controls.
+   // Password changes still take effect immediately; Save is only for job defaults.
    await page.locator("#openSettings").click();
-   assert.equal(await page.locator("#settingsDialog .advanced, #saveSettings").count(),0);
+   assert.equal(await page.locator("#settingsDialog .advanced, #backupList").count(),0);
+   assert.equal(await page.locator("#saveSettings").isDisabled(),true);
    await page.locator("#closeSettings").click();
    for(const width of [320,375,430,768,1440]){
     await page.setViewportSize({width,height:844});await page.locator("#openSettings").click();
-    assert.ok(await page.locator(".settings-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth),`overflow ${width}`);
+    for (const tab of ["pool","agent","diagnostics"]) {
+     await page.locator("#"+tab+"Tab").click();
+     assert.ok(await page.locator(".settings-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth),`overflow ${tab} ${width}`);
+    }
     await page.locator("#closeSettings").click();
    }
    // Signed-out #settings survives the successful login navigation.
-   await page.locator("#openSettings").click();await page.locator("#lock").click();await page.locator("#locked").waitFor({state:"visible"});
+   await page.locator("#openSettings").click();await page.locator("#diagnosticsTab").click();await page.locator("#lock").click();await page.locator("#locked").waitFor({state:"visible"});
    await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
    await page.locator("#password").fill(NEXT);await page.locator("#unlock").click();
    await page.locator("#settingsDialog[open]").waitFor();

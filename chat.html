@@ -312,10 +312,106 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .group-label:first-child{margin-top:6px}
 .group-label+.panel{margin-top:8px}
 .panel+.panel{margin-top:10px}
+/* The workspace strip keeps the project picker and job action in reach above chat. */
+.workspace{padding:2px 14px 6px;display:grid;gap:9px;grid-template-columns:minmax(0,1fr) auto;flex:none}
+.workspace>.done{margin:0;min-height:44px;padding:0 15px;font-size:14px;display:flex;align-items:center;gap:6px}
+.workspace svg{width:18px;height:18px;flex:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.project-pick,.pool-pill,.job-banner{display:flex;align-items:center;min-width:0;background:var(--glass);border:1px solid #fff;box-shadow:0 0 0 1px var(--border);border-radius:16px}
+.project-pick .ib{color:var(--link);width:42px;height:42px}
+.project-pick select{width:100%;min-width:0;height:42px;border:0;border-radius:12px;padding:0 4px 0 0;margin-right:9px;background:transparent;color:var(--text);font:600 14px var(--font);text-overflow:ellipsis;cursor:pointer}
+.pool-pill,.job-banner,.workspace>.msg{grid-column:1/-1}
+.pool-pill{border-radius:24px;padding:1px 2px 1px 10px;font-variant-numeric:tabular-nums}
+.pool-pill .ib{color:var(--link);width:44px;height:44px;border-radius:50%}
+.pool-pill[data-pending=true] .ib svg{animation:spin 2s linear infinite}
+.pool-summary{flex:1;display:flex;justify-content:space-evenly;align-items:center;gap:2px;min-width:0;min-height:44px;padding:0;border:0;border-radius:14px;background:none;cursor:pointer}
+.pool-summary>span{display:grid;gap:1px;font-size:11px;color:var(--muted);line-height:1.25}
+.pool-summary b{font-size:13px;font-weight:650;color:var(--text)}
+.pool-summary .freshness{text-align:left;min-width:61px;padding:0 6px 0 2px;border-right:1px solid var(--border)}
+.freshness b{display:flex;align-items:center;gap:5px}
+.freshness b:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dot)}
+.freshness[data-state=current] b:before{background:#17703f}
+.freshness[data-state=pending] b:before{background:var(--accent)}
+.freshness[data-state=stale] b:before{background:var(--bad)}
+.freshness[data-state=stale] #poolAge{color:var(--bad)}
+.job-banner{gap:10px;padding:10px 12px;background:var(--surface);text-align:left;cursor:pointer;box-shadow:0 0 0 1px var(--ring)}
+.job-banner .job-lead{flex:1;min-width:0;display:grid;gap:3px;font-size:13px}
+.job-lead small{color:var(--muted);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.job-banner .pill{font-size:12px;max-width:42%;white-space:normal;text-align:center}
+.job-banner svg{color:var(--accent)}
+.workspace>.msg{margin:0 6px;font-size:12px}
+.workspace>.msg:empty,.set-message:empty{display:none}
+@media(min-width:640px){
+  .workspace{grid-template-columns:minmax(0,1fr) minmax(300px,1.2fr) auto;gap:12px;padding-inline:16px}
+  .pool-pill{grid-area:1/2}.workspace>.done{grid-area:1/3}
+}
+@media(max-height:520px) and (max-width:639px){
+  .shell{overflow-y:auto}.thread{flex:1 0 118px}
+}
+/* Native job, project and settings sheets share the pearl controls. */
+.sheet .field-input:disabled,.sheet .set-input:disabled{opacity:.55}
+.sheet .toggle:has(input:disabled){cursor:not-allowed;opacity:.65}
+.sheet .toggle b{font-size:14px}
+.toggle input{width:40px;height:32px;right:4px;cursor:inherit}
+.toggle{position:relative}
+.toggle .switch{pointer-events:none}
+.sheet .toggle+.toggle{margin-top:12px}
+.field-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.field-pair .field-label{min-height:2.4em;align-items:end}
+.field-pair>*{min-width:0}
+.sheet .subhead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin:12px 0 0}
+.subhead h3{font-size:16px;margin:0}
+.subhead .field-label{margin:0;flex:1}
+.sheet .status-line{color:var(--muted);font-size:13px;line-height:1.5;margin:10px 0 2px;overflow-wrap:anywhere}
+.sheet .status-line:empty{display:none}
+.sheet .confirm{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.45;cursor:pointer;margin:12px 0}
+.confirm input{accent-color:var(--accent);width:20px;height:20px;flex:none}
+.packet{margin:10px 1px 0;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow-wrap:anywhere;font-size:13px}
+.packet summary{font-weight:600;line-height:1.5;cursor:pointer}
+.packet p{margin:4px 0 0;color:var(--muted);line-height:1.5;white-space:pre-wrap}
+.packet b{display:block;margin-top:12px}
+.busy-fields{border:0;margin:0;padding:0;min-width:0}
+#jobSummary,#projectSummary,#projectGoal,#jobText,#jobReason,.slot-main{overflow-wrap:anywhere;white-space:pre-wrap}
+#jobText{max-height:24dvh;overflow:auto}
+.sheet .rowlink .go{margin-left:auto}
+.slot-main strong{display:block}
+.sheet .slot-main small{line-height:1.5;margin-top:3px}
+.sheet .slots .linkbtn{flex:none}
+.settings{height:min(920px,calc(100dvh - 12px))}
+.settings>.grab,.settings>.sh,.settings-mode,.settings-tabs,.settings-foot{flex:none}
+.settings-mode{padding:12px 14px;margin:8px 1px 12px;background:var(--nacre);border-radius:18px}
+.settings-mode .toggle b{font-size:15px}
+.settings-mode .switch{border:1px solid var(--border)}
+.settings-mode .switch:after{top:2px}
+.toggle input:checked+.switch{background:var(--accent)}
+.settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:3px;background:var(--page);border-radius:17px;border:1px solid var(--border)}
+.settings-tabs button{position:relative;padding:4px;border:0;background:none;min-height:46px;font:600 13px/1.24 var(--font);color:var(--muted);border-radius:13px;cursor:pointer}
+.settings-tabs button[aria-selected=true]{background:var(--surface);color:var(--accent);box-shadow:0 0 0 1px var(--ring),0 3px 8px var(--border)}
+.settings-tabs button[data-dirty=true]:after,.settings-mode[data-dirty=true] b:after{display:inline-block;content:"";width:7px;height:7px;margin-left:4px;vertical-align:middle;border-radius:50%;background:var(--accent)}
+.settings-tabs button[data-dirty=true]:after{position:absolute;top:4px;right:4px}
+.settings-scroll{padding-top:12px;scroll-padding:12px 0}
+.settings-scroll .group-label{color:var(--muted)}
+.settings-scroll .credit-pool{padding:9px}
+.settings-foot{border-top:1px solid var(--border);padding:10px 0 max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px}
+.settings-foot .done{width:auto;min-width:90px;margin:0;padding:0 16px;min-height:44px}
+.settings-foot .set-message{margin:0;flex:1;line-height:1.35}
+.settings-foot .set-message:empty{display:block}
+.settings-foot .linkbtn{font-size:12px}
+#webhookUrl{-webkit-text-security:disc}
+@media(max-width:369px){
+  .settings-tabs button{font-size:12px;padding:3px 1px}
+  .workspace>.done{padding:0 10px;font-size:13px}
+  .settings-foot{gap:6px}
+}
+@media(max-height:540px){
+  .settings[open]{display:block;overflow:auto}
+  .settings-scroll{overflow:visible}
+  .settings-foot{position:sticky;bottom:0;background:var(--bg);z-index:1}
+}
 /* chats list: the preview's sheet, sliding in from the left */
 .drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(340px,calc(100vw - 38px));max-width:none;height:100dvh;max-height:100dvh;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));border:0;border-right:1px solid #fff;border-radius:0 28px 28px 0;background:#fcfbff;contain:layout paint;box-shadow:12px 0 50px rgba(40,20,120,.18);overflow:hidden}
 .drawer[open]{display:flex;flex-direction:column;animation:menuIn .32s cubic-bezier(.16,1,.3,1)}
 .drawer.closing{animation:menuOut .26s ease-in forwards}
+@media(max-height:500px){.drawer[open]{overflow-y:auto}}
 @keyframes menuIn{from{transform:translateX(-100%)}}
 @keyframes menuOut{to{transform:translateX(-100%)}}
 .drawer .sh{padding:0 0 0 4px}
@@ -377,6 +473,28 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <span class="sr-only"><i id="statusDot"></i><span id="connection" role="status">Not connected</span></span>
     <button class="ib" id="openSettings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg></button>
   </header>
+  <section class="workspace" id="workspaceStrip" aria-label="Jobs and workspace credits">
+    <div class="project-pick">
+      <button class="ib" type="button" id="openProjects" aria-label="Projects &amp; Context Bus" title="Projects &amp; Context Bus" aria-haspopup="dialog" aria-controls="projectsDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18"/></svg></button>
+      <select id="activeProject" aria-label="Active project" disabled><option value="">No project</option></select>
+    </div>
+    <button class="done" type="button" id="makeJob" aria-haspopup="dialog" aria-controls="jobDialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Make a Job</button>
+    <div class="pool-pill" id="poolPill">
+      <button class="pool-summary" type="button" id="openPool" aria-haspopup="dialog" aria-controls="settingsDialog" title="Workspace credit details">
+        <span class="freshness" id="poolFreshness"><b>Pool</b><span id="poolAge">Checking…</span></span>
+        <span>Reward<b id="stripReward">—</b></span><span>Billing<b id="stripBilling">—</b></span><span>Top-up<b id="stripTopUp">—</b></span>
+        <span hidden>Workspace<b id="stripBalance">—</b></span>
+      </button>
+      <button class="ib" type="button" id="syncPool" aria-label="Sync pool credits" title="Sync pool credits · may use credits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg></button>
+    </div>
+    <p class="msg" id="poolMessage" role="status"></p>
+    <button class="job-banner" id="activeJobBanner" type="button" aria-haspopup="dialog" aria-controls="jobStatusDialog" hidden>
+      <span class="job-lead"><b id="bannerTitle">Active Persistent Job</b><small id="bannerPrompt"></small></span>
+      <span id="bannerState" class="pill" role="status"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </button>
+    <p class="msg" id="jobMessage" role="status"></p>
+  </section>
   <main class="thread" id="content">
     <section class="welcome" id="welcome">
       <div class="welcome-mark" aria-hidden="true"></div>
@@ -476,8 +594,10 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 
 <dialog id="historyDialog" class="drawer" aria-labelledby="historyTitle">
   <div class="sh"><h2 id="historyTitle">Chats</h2><button id="closeHistory" class="ib" type="button" aria-label="Close side menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <button id="menuNew" class="rowlink" type="button">New chat <span class="go">＋</span></button>
+  <button id="menuNew" class="rowlink" type="button" disabled>New chat <span class="go">＋</span></button>
   <nav class="menu-nav" aria-label="Places">
+    <button id="menuProjects" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11H3zM3 11h18"/></svg>Projects &amp; Context Bus</button>
+    <button id="menuJobs" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM8 10h8M8 15h5"/></svg>Recent jobs</button>
     <button id="menuSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg>Credits &amp; settings</button>
     <button id="menuConnection" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Viktor connection</button>
   </nav>
@@ -486,17 +606,138 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   <div class="menu-foot"><span>Private to your workspace</span><button id="menuLock" class="linkbtn quiet" type="button">Lock</button></div>
 </dialog>
 
+<dialog class="sheet" id="jobDialog" aria-labelledby="jobTitle">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="jobTitle">Make a Job</h2><button class="ib" id="closeJob" aria-label="Close job form" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p class="pick">Start a new chat with the Balanced preset.</p>
+  <form id="jobForm" autocomplete="off">
+    <fieldset class="busy-fields" id="jobFields">
+      <label class="field-label" for="jobProject">Project</label>
+      <select class="field-input" id="jobProject"></select>
+      <label class="field-label" for="jobPrompt">Prompt</label>
+      <textarea class="field-input" id="jobPrompt" rows="4" required maxlength="100000" placeholder="What should Viktor do?"></textarea>
+      <label class="field-label" for="jobLimit">Credit limit <span>Optional</span></label>
+      <input class="field-input" id="jobLimit" type="number" min="0" step="1" inputmode="numeric" aria-describedby="jobLimitHelp">
+      <p class="help" id="jobLimitHelp">Leave blank for the default or use 0 for no limit. Spending is measured by the change in workspace credits, including other activity.</p>
+      <section class="panel" aria-label="Job options">
+        <label class="toggle"><span><b>Persistent Mode</b><small>Recover interrupted delivery and retry a temporary failure once.</small></span><input id="jobPersistent" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
+        <label class="toggle"><span><b>Pool failover</b><small id="jobFailoverHelp"></small></span><input id="jobFailover" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
+      </section>
+      <p class="status-line" id="jobGuardrail"></p>
+      <button class="done" id="dispatchJob" type="submit">Start job</button>
+    </fieldset>
+    <p id="jobFormMessage" class="set-message" role="status"></p>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="jobStatusDialog" aria-labelledby="jobStatusTitle">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="jobStatusTitle">Job details</h2><button class="ib" id="closeJobStatus" aria-label="Close job details" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <label class="field-label" id="recentLabel" for="recentJobs">Recent jobs</label>
+  <select class="field-input" id="recentJobs"></select>
+  <div id="jobDetails" hidden>
+    <section class="panel" aria-label="Dispatch status">
+      <h3 id="jobSummary"></h3>
+      <p id="jobText" tabindex="0" aria-label="Job prompt"></p>
+      <dl class="session-facts">
+        <dt>Endpoint</dt><dd id="jobEndpoint"></dd>
+        <dt>Retries · Handoffs</dt><dd id="jobCounts"></dd>
+        <dt>Limit</dt><dd id="jobBudget"></dd>
+        <dt>Workspace spend</dt><dd id="jobSpend"></dd>
+      </dl>
+      <p class="help">Workspace spending can include other activity. It isn’t a per-job bill.</p>
+      <p class="status-line" id="jobReason" role="status"></p>
+    </section>
+    <form id="resumeForm" hidden>
+      <label class="field-label" for="resumeLimit">Credit limit</label>
+      <input class="field-input" type="number" id="resumeLimit" min="0" step="1" inputmode="numeric" required>
+      <p class="help">Set a limit higher than the spend so far, or 0 for no limit.</p>
+      <label class="confirm" id="topupConsent" hidden><input type="checkbox" id="approveTopup">Allow this job to spend top-up credits</label>
+      <button type="submit" id="resumeJob" class="done">Resume job</button>
+    </form>
+    <button type="button" id="pauseJob" class="done">Pause job</button>
+    <button type="button" id="openJobChat" class="rowlink">View chat <span class="go">›</span></button>
+    <button type="button" id="cancelJob" class="rowlink danger">Cancel job</button>
+  </div>
+  <p class="set-message" id="jobStatusMessage" role="status"></p>
+</dialog>
+
+<dialog class="sheet" id="projectsDialog" aria-labelledby="projectsTitle">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="projectsTitle">Projects &amp; Context Bus</h2><button class="ib" id="closeProjects" type="button" aria-label="Close projects"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="projectView">
+    <div class="subhead"><label for="projectChoice" class="field-label">Project</label><button type="button" class="linkbtn" id="newProject">New project</button></div>
+    <select class="field-input" id="projectChoice"></select>
+    <p class="status-line" id="projectSummary"></p>
+    <section class="panel" aria-label="Project objective">
+      <h3>Pinned objective</h3><p id="projectGoal"></p>
+      <button type="button" class="linkbtn" id="editProject">Edit project</button>
+    </section>
+    <div class="subhead"><h3>Context Bus</h3><button id="refreshBus" class="linkbtn" type="button">Refresh</button></div>
+    <p class="help" id="busHelp"></p>
+    <div id="packets"></div>
+    <p class="set-message" role="status" id="busMessage"></p>
+    <button class="rowlink danger" id="clearBus" type="button" hidden>Clear handoff packets</button>
+  </div>
+  <form id="projectForm" hidden autocomplete="off">
+    <fieldset id="projectFields" class="busy-fields">
+      <label class="field-label" for="projectName">Project name</label>
+      <input class="field-input" id="projectName" type="text" maxlength="80" required>
+      <label class="field-label" for="projectDescription">Description</label>
+      <textarea class="field-input" id="projectDescription" rows="2" maxlength="2000"></textarea>
+      <label class="field-label" for="projectObjective">Pinned objective <output id="objectiveCount"></output></label>
+      <textarea class="field-input" id="projectObjective" rows="3" aria-describedby="objectiveCount"></textarea>
+      <div class="field-pair">
+        <div><label class="field-label" for="projectTier">Memory tier</label><select class="field-input" id="projectTier"></select></div>
+        <div><label class="field-label" for="projectScope">Scope lock</label><select class="field-input" id="projectScope"></select></div>
+      </div>
+      <label class="field-label" for="projectEndpoint">Primary endpoint</label>
+      <select class="field-input" id="projectEndpoint"></select>
+      <label class="toggle field"><span><b>Allow failover</b><small>Also requires pool failover in Settings.</small></span><input id="projectFailover" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
+      <button class="done" type="submit" id="saveProject">Create project</button>
+      <button class="linkbtn quiet" type="button" id="cancelProject">Cancel</button>
+    </fieldset>
+  </form>
+  <p class="set-message" role="status" id="projectMessage"></p>
+</dialog>
+
+<dialog class="sheet" id="endpointDialog" aria-labelledby="endpointTitle">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="endpointTitle">Add endpoint</h2><button class="ib" id="closeEndpoint" type="button" aria-label="Close endpoint"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p class="pick">Only use links in this Viktor workspace. Enabled endpoints can receive job prompts and context.</p>
+  <form id="endpointForm" autocomplete="off">
+    <fieldset id="endpointFields" class="busy-fields">
+      <div id="endpointLink">
+        <label class="field-label" for="endpointUrl">Private webhook link</label>
+        <input class="field-input" id="endpointUrl" type="password" autocomplete="off" spellcheck="false" required maxlength="4096">
+        <p class="help">The connection check sends no job. The link is never shown back.</p>
+      </div>
+      <label class="field-label" for="endpointLabel">Label (optional)</label>
+      <input class="field-input" id="endpointLabel" maxlength="60" placeholder="e.g. Research">
+      <label class="field-label" for="endpointPriority">Priority (1 goes first)</label>
+      <input class="field-input" type="number" inputmode="numeric" min="1" max="1000" id="endpointPriority" required>
+      <label class="toggle field"><b>Enabled for jobs</b><input type="checkbox" role="switch" id="endpointEnabled"><span class="switch" aria-hidden="true"></span></label>
+      <label class="confirm" id="workspaceConsent"><input id="sameWorkspace" type="checkbox" required>I confirm this endpoint belongs to the same Viktor workspace.</label>
+      <button class="done" type="submit" id="saveEndpoint">Check &amp; add endpoint</button>
+      <button class="rowlink danger" type="button" id="removeEndpoint" hidden>Remove endpoint</button>
+    </fieldset>
+    <p class="set-message" role="status" id="endpointMessage"></p>
+  </form>
+</dialog>
+
 <dialog id="settingsDialog" class="sheet settings" aria-labelledby="settingsTitle">
   <div class="grab" aria-hidden="true"></div>
   <div class="sh"><h2 id="settingsTitle">Settings</h2><button class="ib" id="closeSettings" type="button" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="settings-mode" id="modeCard">
+    <label class="toggle"><span><b>Persistent Mode</b><small>When on, new jobs recover interrupted delivery and retry a temporary failure once. Reload to reconnect. Chat never retries.</small></span><input id="persistentMode" type="checkbox" role="switch" data-setting="persistent_mode" disabled><span class="switch" aria-hidden="true"></span></label>
+  </div>
+  <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+    <button type="button" id="poolTab" role="tab" aria-selected="true" aria-controls="poolPanel">Pool &amp;<br>Failover</button>
+    <button type="button" id="agentTab" role="tab" aria-selected="false" aria-controls="agentPanel" tabindex="-1">Agent &amp;<br>Bus</button>
+    <button type="button" id="diagnosticsTab" role="tab" aria-selected="false" aria-controls="diagnosticsPanel" tabindex="-1">Diagnostics<br>&amp; Sessions</button>
+  </div>
   <div class="settings-scroll" id="settingsScroll">
-    <h3 class="group-label" id="chatConnectionTitle">Viktor connection</h3>
-    <section class="panel" aria-labelledby="chatConnectionTitle">
-      <p id="chatWebhookState">Checking connection…</p>
-      <button class="rowlink" id="settingsConnection" type="button" aria-haspopup="dialog" aria-controls="connectionDialog">Chat webhook link <span class="val" id="settingsConnectionValue">Manage</span><span class="go">›</span></button>
-      <p class="help">Every Chat message goes to this one link. Replacing it only changes future messages.</p>
-    </section>
-
+    <div id="poolPanel" role="tabpanel" aria-labelledby="poolTab">
     <h3 class="group-label" id="creditsTitle">Credits</h3>
     <section class="panel credits" aria-labelledby="creditsTitle">
       <div class="count" id="creditCount" aria-live="polite"><b id="remaining">—</b><span id="total">Unavailable</span></div>
@@ -517,9 +758,38 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <p class="addon-message" id="creditMessage" role="status" aria-live="polite"></p>
     </section>
 
+    <h3 class="group-label" id="guardrailsTitle">Credit guardrails</h3>
+    <section class="panel" aria-labelledby="guardrailsTitle">
+      <label class="toggle"><span><b>Protect top-up</b><small>Pause before spending top-up credits when billing and rewards reach the floor.</small></span><input id="protectTopup" data-setting="protect_topup" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
+      <div class="field-pair">
+        <div><label class="field-label" for="creditFloor">Low-credit floor</label><input class="field-input" id="creditFloor" data-setting="low_credit_floor" type="number" min="0" step="1" inputmode="numeric" required disabled></div>
+        <div><label class="field-label" for="defaultLimit">Default job limit</label><input class="field-input" id="defaultLimit" data-setting="default_job_credit_limit" type="number" min="0" step="1" inputmode="numeric" required disabled></div>
+      </div>
+      <p class="help">0 means no job limit. A low balance alone warns without stopping work. Spending includes other workspace activity.</p>
+      <p class="status-line" id="guardrailState"></p>
+    </section>
+    <h3 class="group-label" id="endpointsTitle">Pool endpoints</h3>
+    <section class="panel" aria-labelledby="endpointsTitle">
+      <label class="toggle"><span><b>Pool failover</b><small>Try the next eligible endpoint on delivery failure. All endpoints share one workspace’s credits.</small></span><input id="poolFailover" data-setting="pool_failover" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
+      <label class="field-label" for="jobTimeout">Delivery timeout</label>
+      <select class="field-input" id="jobTimeout" data-setting="job_timeout_s" disabled></select>
+      <p class="help">Not a time limit on the answer. A timed-out run may still use credits. Late replies are ignored after failover.</p>
+      <ul class="slots" id="endpoints" aria-label="Job pool endpoints"></ul>
+      <button class="rowlink" id="addEndpoint" type="button" aria-haspopup="dialog" aria-controls="endpointDialog">Add endpoint <span class="go">＋</span></button>
+      <p class="set-message" role="status" id="poolSettingsMessage"></p>
+    </section>
+    <h3 class="group-label" id="chatConnectionTitle">Viktor connection</h3>
+    <section class="panel" aria-labelledby="chatConnectionTitle">
+      <p id="chatWebhookState">Checking connection…</p>
+      <button class="rowlink" id="settingsConnection" type="button" aria-haspopup="dialog" aria-controls="connectionDialog">Chat webhook link <span class="val" id="settingsConnectionValue">Manage</span><span class="go">›</span></button>
+      <p class="help">Every Chat message goes to this one link. Replacing it only changes future messages.</p>
+    </section>
+
+    <details class="disclosure" id="savedLinks">
+      <summary>Saved webhook links<span>Batch paste · not enabled for jobs</span></summary>
     <h3 class="group-label" id="addonTitle">Webhooks</h3>
     <section class="panel addons" aria-labelledby="addonTitle">
-      <p id="addonHelp">Extra links you keep here. The provider is detected from each link.</p>
+      <p id="addonHelp">The provider is detected from each link. Confirm a link in Pool endpoints before it can receive jobs.</p>
       <form id="webhookForm" autocomplete="off">
         <label class="field-label" for="webhookUrl">Webhook links</label>
         <textarea class="field-input" id="webhookUrl" rows="3" placeholder="https://example.com/…&#10;https://another.example/…" autocomplete="off" spellcheck="false" required aria-describedby="addonHelp checkHelp"></textarea>
@@ -532,6 +802,39 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <ul class="list" id="webhookList" aria-label="Saved webhooks"></ul>
     </section>
 
+    </details>
+    </div>
+    <div id="agentPanel" role="tabpanel" aria-labelledby="agentTab" hidden>
+      <h3 class="group-label" id="agentTitle">Job defaults</h3>
+      <section class="panel" aria-labelledby="agentTitle">
+        <label class="toggle"><span><b>Plan first</b><small>Ask for a numbered plan before changes. Applies to jobs, not ordinary chat.</small></span><input id="planFirst" data-setting="plan_first" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
+        <label class="field-label" for="scopeLock">Scope lock</label>
+        <select class="field-input" id="scopeLock" data-setting="scope_lock" disabled></select>
+        <p class="help">Strict: named files only. Scoped: include related tests and modules. Wide: allow broader refactoring. Project scope takes priority.</p>
+      </section>
+      <h3 class="group-label" id="contextTitle">Context Bus</h3>
+      <section class="panel" aria-labelledby="contextTitle">
+        <label class="toggle"><span><b>Auto-attach context</b><small>Share the pinned objective and the two newest handoffs with the next job in this project.</small></span><input id="autoAttach" data-setting="auto_attach_context" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
+        <label class="field-label" for="memoryTier">Default memory tier</label>
+        <select class="field-input" id="memoryTier" data-setting="memory_tier" disabled></select>
+        <label class="field-label" for="pinnedObjective">Default objective <output id="defaultCount"></output></label>
+        <textarea class="field-input" id="pinnedObjective" data-setting="pinned_objective" rows="3" aria-describedby="defaultCount" disabled></textarea>
+        <p class="help">Used if the project has no pinned objective. The memory tier sets the character limit.</p>
+        <button class="rowlink" type="button" id="settingsProjects" aria-haspopup="dialog" aria-controls="projectsDialog">Projects &amp; Context Bus <span class="go">›</span></button>
+      </section>
+    </div>
+    <div id="diagnosticsPanel" role="tabpanel" aria-labelledby="diagnosticsTab" hidden>
+      <h3 class="group-label" id="diagnosticsTitle">Diagnostics</h3>
+      <section class="panel" aria-labelledby="diagnosticsTitle">
+        <dl class="session-facts">
+          <dt>Credit source</dt><dd id="diagSource">—</dd>
+          <dt>Last snapshot</dt><dd id="diagSync">—</dd>
+          <dt>Eligible endpoints</dt><dd id="diagEligible">—</dd>
+          <dt>Job status</dt><dd id="diagJob">—</dd>
+        </dl>
+        <button class="linkbtn" type="button" id="refreshDiagnostics">Refresh status</button>
+        <p class="set-message" id="diagnosticsMessage" role="status"></p>
+      </section>
     <h3 class="group-label" id="securityTitle">Account &amp; security</h3>
     <section class="panel" aria-labelledby="securityTitle">
       <p class="help">Your password is stored as a salted hash and there is no email reset, so keep it in a password manager. Up to five browsers stay signed in; a sixth signs out the oldest.</p>
@@ -564,13 +867,19 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         <p class="set-message" id="sessionMessage" role="status" aria-live="polite"></p>
       </div>
     </section>
+    </div>
     <p class="help" id="sessionNote" role="status"></p>
+  </div>
+  <div class="settings-foot">
+    <p id="settingsMessage" class="set-message" role="status">Loading settings…</p>
+    <button id="retrySettings" type="button" class="linkbtn" hidden>Retry</button>
+    <button id="discardSettings" type="button" class="linkbtn quiet" hidden>Discard</button>
+    <button id="saveSettings" type="button" class="done" disabled>Save changes</button>
   </div>
 </dialog>
 <script>
-// Credits, saved webhooks, account and advanced routing: the former dashboard page,
-// now the Settings sheet on the same page. The chat script below owns sign-in and
-// tells this one when a session starts or ends (window.routerSettings).
+// The signed-in workspace: settings, credit snapshots, endpoints and project forms.
+// The second script owns chat, session lifecycle and tracking a dispatched job.
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -581,6 +890,16 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 
   function fmt(n) { return n.toLocaleString("en-US", { maximumFractionDigits: 20 }); }
 
+  // Only display public fields. Never render the request, a whole response or
+  // a private link, even if one comes back in a label or an error.
+  const sensitive = value => /(?:\b(?:token|secret|(?:callback|session)_hash)=|[?&]key=|\/api\/(?:triggers\/in\/webhook|(?:billing|chat)\/callback)\/|\b[a-f0-9]{64}\b)/i.test(value);
+  function displayText(value) {
+    const text = typeof value === "string" ? value : "";
+    return sensitive(text) ? "Private content hidden" : text;
+  }
+  function endpointLabel(value) {
+    return typeof value === "string" && !/(:\/\/|token=|secret=)/i.test(value) && !sensitive(value) ? value : "Private link";
+  }
   function api(path, opts) {
     opts = opts || {};
     opts.credentials = "same-origin";
@@ -590,11 +909,17 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
           ended("This device was signed out. It may have expired or been revoked. Open this address in the same Chrome browser.");
           throw new Error("Sign in again");
         }
-        if (!res.ok) throw new Error(data.error || ("Request failed (" + res.status + ")"));
+        if (!res.ok) {
+          const message = typeof data.error === "string" && !data.error.includes("://") && !sensitive(data.error) ? data.error : "";
+          throw Object.assign(new Error(message || "Request failed (" + res.status + ")"), { status: res.status });
+        }
         return data;
       });
     });
   }
+  const write = (path, body, method = "POST") => api(path, {
+    method, headers: { "Content-Type":"application/json" }, body: JSON.stringify(body)
+  });
   // A session ended while Settings was talking to the server: the chat script shows the sign-in.
   function ended(message) { if (shell().end) shell().end(message || ""); else reset(); }
 
@@ -602,6 +927,9 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   function reset() {
     authenticated = false;
     clearInterval(dashboardTimer);
+    resetWorkspace();
+    credits = {};
+    $("jobs").textContent = "";
     $("webhookUrl").value = "";
     $("webhookList").replaceChildren();
     $("webhookResults").replaceChildren();
@@ -682,18 +1010,20 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       throw error;
     });
   }
-  ["connect","refresh","disconnect"].forEach(function(action) {
+  ["connect","disconnect"].forEach(function(action) {
     $(action + "Credits").addEventListener("click", function() {
       if (!authenticated) return;
-      var button = $(action + "Credits"); button.disabled = true;
+      var button = $(action + "Credits"), version = batchVersion; button.disabled = true;
       $("creditMessage").textContent = "";
       api("/api/billing/" + action, {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
         .then(function(data) {
+          if (!authenticated || version !== batchVersion) return;
+          if (action === "disconnect") { renderCredits({}); renderPool(null); }
           $("creditMessage").textContent = action === "disconnect" ? "Credit sharing disconnected. Saved snapshots cleared." :
             data.coalesced ? "A request is already pending or was made recently; no duplicate refresh sent." :
             "Snapshot requested. Use Refresh credits later for a newer reading.";
-          return loadCredits();
-        }).catch(function(error) { $("creditMessage").textContent = error.message; })
+          return Promise.all([loadCredits(), readPool()]);
+        }).catch(function(error) { if (authenticated && version === batchVersion) $("creditMessage").textContent = error.message; })
          .finally(function() {
           button.disabled = action === "connect" ? !authenticated || !(credits.bridge || {}).available || !!(credits.bridge || {}).enabled : !authenticated;
         });
@@ -712,15 +1042,17 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       $("webhookList").replaceChildren();
       data.webhooks.forEach(function (hook) {
         var li = document.createElement("li"), name = document.createElement("span"), detail = document.createElement("small");
-        name.textContent = hook.label;
+        name.textContent = endpointLabel(hook.label);
         detail.textContent = ((hook.provider || {}).label || "Unknown provider") + " · Balance unavailable · Usage unavailable · HTTP answer in " + hook.latency_ms + " ms";
         name.appendChild(detail);
         var remove = document.createElement("button");
         remove.type = "button"; remove.className = "linkbtn quiet"; remove.textContent = "Remove";
-        remove.setAttribute("aria-label", "Remove " + hook.label);
+        remove.setAttribute("aria-label", "Remove " + endpointLabel(hook.label));
         remove.addEventListener("click", function () {
           remove.disabled = true;
           api("/webhooks/" + encodeURIComponent(hook.id), { method: "DELETE" }).then(function () {
+            if (!authenticated || request !== webhookRequest) return;
+            window.routerSettings?.linksChanged();
             webhookMessage("Webhook removed. No credit balance was changed.");
             return Promise.all([loadWebhooks(), loadCredits()]);
           }).catch(function (err) { webhookMessage(err.message, true); remove.disabled = false; });
@@ -805,8 +1137,10 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         }
         links[i] = null; // Keep full links only while waiting to check them.
       }
-      if (authenticated && version === batchVersion)
+      if (authenticated && version === batchVersion) {
+        if (added) window.routerSettings?.linksChanged();
         webhookMessage(added + " added · " + (links.length - added) + " refused. Credit access is separate.");
+      }
     } finally {
       links.length = 0;
       $("addWebhook").disabled = false;
@@ -820,13 +1154,14 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   try { localStorage.removeItem("viktor_router_pin"); } catch (e) {}
 
   // ---- Settings & Controls ---------------------------------------------
-  // Session facts come from /settings; the parked routing preferences are no longer shown.
   var settingsRequest = 0, settingsVersion = 0;
   var settingsDialog = $("settingsDialog");
-  function setMessage(id, text, error) { $(id).textContent = text; $(id).dataset.error = String(!!error); }
-  function settingsPost(body) {
-    return api("/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  function setMessage(id, text, error) {
+    const el = $(id);
+    if (el.textContent !== text) el.textContent = text;
+    el.dataset.error = String(!!error);
   }
+  const settingsPost = body => write("/api/settings", body);
   function when(ms) { return ms ? new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"; }
   function renderSession(info) {
     $("sessionDevice").textContent = info.device_notice || "This device is remembered";
@@ -834,53 +1169,194 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     $("sessionCount").textContent = info.active_sessions + (info.active_sessions === 1 ? " (this device)" : "");
     $("sessionAttempts").textContent = info.locked_until ? "Locked until " + when(info.locked_until) : info.failed_attempts + " of 5";
   }
-  function loadChatConnection() {
-    return api("/api/chat/connection").then(function(data){
-      $("chatWebhookState").textContent=data.configured?"Viktor connected for Chat · your link stays hidden.":"Not connected. Paste the full tokenized link from your Viktor setup page.";
-      $("settingsConnectionValue").textContent=data.configured?"Connected · replace":"Not connected";
-    });
+  // Job defaults are an explicit draft. Immediate actions (account, links,
+  // credit connection) never save or replace it, even on a dashboard refresh.
+  const tabs = [...document.querySelectorAll("#settingsDialog [role=tab]")];
+  const fields = [...document.querySelectorAll("#settingsDialog [data-setting]")];
+  let baseline = null, saving = false;
+  function selectTab(tab, focus = false) {
+    for (const button of tabs) {
+      const selected = tab === button;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      $(button.getAttribute("aria-controls")).hidden = !selected;
+    }
+    $("settingsScroll").scrollTop = 0;
+    if (focus) tab.focus();
   }
-  // The one Chat webhook form lives in the connection sheet; it opens on top of Settings.
-  $("settingsConnection").addEventListener("click", function () { if (shell().openConnection) shell().openConnection(); });
-  $("connectionDialog").addEventListener("close", function () {
-    if (!authenticated || !settingsDialog.open) return;
-    loadChatConnection().catch(function(err){$("chatWebhookState").textContent=err.message;});
-    loadCredits().catch(function () {});
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => selectTab(tab);
+    tab.onkeydown = event => {
+      const target = { Home:0, End:tabs.length-1, ArrowLeft:(i+tabs.length-1)%tabs.length, ArrowRight:(i+1)%tabs.length }[event.key];
+      if (target === undefined) return;
+      event.preventDefault(); selectTab(tabs[target], true);
+    };
   });
+  function options(id, entries, chosen) {
+    $(id).replaceChildren(...entries.map(([value,label]) => new Option(label, value)));
+    if (chosen !== undefined) $(id).value = chosen;
+  }
+  function ruleOptions(scope, tier, rules) {
+    const title = key => key === "auto_boost" ? "Auto-boost" : key[0].toUpperCase()+key.slice(1);
+    options(scope, rules.limits.scope_locks.map(key => [key, title(key)]));
+    options(tier, Object.keys(rules.pinned_caps).map(key => [key, title(key)]));
+  }
+  function countGoal(id, output, cap) {
+    const input = $(id);
+    $(output).textContent = fmt(input.value.length) + " / " + fmt(cap);
+    input.setCustomValidity(sensitive(input.value) ? "Keep private links and credentials out of objectives." :
+      input.value.length > cap ? "Shorten the objective or choose a larger memory tier." : "");
+  }
+  function changedSettings() {
+    const changes = {};
+    if (!baseline) return changes;
+    for (const field of fields) {
+      const key = field.dataset.setting, saved = baseline.settings[key];
+      const value = field.type === "checkbox" ? field.checked :
+        typeof saved === "number" ? (field.value === "" ? NaN : Number(field.value)) : field.value;
+      if (saved !== value) changes[key] = value;
+    }
+    return changes;
+  }
+  function draftState(message) {
+    const changes = changedSettings(), dirty = Object.keys(changes).length > 0;
+    if (baseline) countGoal("pinnedObjective", "defaultCount", baseline.pinned_caps[$("memoryTier").value]);
+    for (const tab of tabs) {
+      const panel = $(tab.getAttribute("aria-controls"));
+      const marked = fields.some(f => panel.contains(f) && Object.hasOwn(changes, f.dataset.setting));
+      tab.dataset.dirty = String(marked);
+      tab.setAttribute("aria-description", marked ? "Unsaved changes" : "");
+    }
+    $("modeCard").dataset.dirty = String(Object.hasOwn(changes, "persistent_mode"));
+    $("discardSettings").hidden = !dirty;
+    $("saveSettings").disabled = !dirty || saving;
+    setMessage("settingsMessage", message || (dirty ? "Unsaved changes" : "No unsaved changes"));
+  }
+  function populateSettings(message) {
+    for (const field of fields) {
+      const value = baseline.settings[field.dataset.setting];
+      if (field.type === "checkbox") field.checked = value; else field.value = value;
+      if (field.type === "number") field.max = baseline.limits.credit_max;
+      field.disabled = false;
+    }
+    draftState(message);
+  }
+  fields.forEach(field => field.addEventListener("input", () => draftState()));
+  $("discardSettings").onclick = () => populateSettings("Changes discarded.");
   function loadSettings() {
-    var request = ++settingsRequest;
-    return api("/settings").then(function (data) {
+    const request = ++settingsRequest;
+    baseline = null;
+    fields.forEach(field => { field.disabled = true; });
+    $("retrySettings").hidden = true;
+    draftState("Loading settings…");
+    return api("/api/settings").then(data => {
       if (!authenticated || request !== settingsRequest) return;
       renderSession(data.session);
+      ruleOptions("scopeLock", "memoryTier", data);
+      options("jobTimeout", data.limits.job_timeouts_s.map(n => [n, n + " seconds"]));
+      data.settings.pinned_objective = displayText(data.settings.pinned_objective);
+      baseline = data;
+      populateSettings();
+    }).catch(() => {
+      if (!authenticated || request !== settingsRequest) return;
+      $("retrySettings").hidden = false;
+      setMessage("settingsMessage", "Settings unavailable.", true);
     });
   }
+  $("retrySettings").onclick = loadSettings;
+  $("saveSettings").onclick = async () => {
+    const changes = changedSettings();
+    if (saving || !Object.keys(changes).length) return;
+    const invalid = fields.find(f => !f.checkValidity());
+    if (invalid) {
+      const tab = tabs.find(b => $(b.getAttribute("aria-controls")).contains(invalid));
+      if (tab) selectTab(tab);
+      invalid.reportValidity();
+      setMessage("settingsMessage", "Check the highlighted field.", true);
+      return;
+    }
+    const version = settingsVersion;
+    saving = true;
+    fields.forEach(f => { f.disabled = true; });
+    $("discardSettings").disabled = $("saveSettings").disabled = true;
+    setMessage("settingsMessage", "Saving…");
+    try {
+      const data = await settingsPost({ action:"update", settings:changes });
+      if (!authenticated || version !== settingsVersion) return;
+      if (!data.ok || !data.settings) throw Error("Could not confirm the save.");
+      data.settings.pinned_objective = displayText(data.settings.pinned_objective);
+      baseline.settings = data.settings;
+      populateSettings("Changes saved.");
+      readPool();
+    } catch (err) {
+      if (authenticated && version === settingsVersion) setMessage("settingsMessage", "Not saved. " + err.message, true);
+    } finally {
+      saving = false;
+      if (authenticated && version === settingsVersion) {
+        fields.forEach(f => { f.disabled = false; });
+        $("discardSettings").disabled = false;
+        $("saveSettings").disabled = !Object.keys(changedSettings()).length;
+      }
+    }
+  };
+  function loadChatConnection() {
+    const version = settingsVersion;
+    return api("/api/chat/connection").then(data => {
+      if (!authenticated || version !== settingsVersion) return;
+      $("chatWebhookState").textContent=data.configured?"Viktor connected for Chat · your link stays hidden.":"Not connected. Paste the full tokenized link from your Viktor setup page.";
+      $("settingsConnectionValue").textContent=data.configured?"Connected · replace":"Not connected";
+    }).catch(() => { if (authenticated) $("chatWebhookState").textContent = "Connection status unavailable."; });
+  }
+  $("settingsConnection").onclick = () => shell().openConnection?.();
+  $("connectionDialog").addEventListener("close", function () {
+    if (!authenticated) return;
+    readPool();
+    if (settingsDialog.open) {
+      loadChatConnection(); loadEndpoints();
+      loadCredits().catch(() => {});
+    }
+  });
   function resetSettings() {
     settingsVersion++; settingsRequest++;
+    baseline = null;
     if (settingsDialog.open) settingsDialog.close();
     $("changePasswordForm").reset(); setMessage("passwordMessage", "");
-    setMessage("sessionMessage", "");
+    $("savedLinks").open = $("passwordSettings").open = false;
+    $("webhookUrl").value = "";
+    for (const field of fields) {
+      if (field.type === "checkbox") field.checked = false; else field.value = "";
+      field.disabled = true;
+    }
+    $("defaultCount").textContent = "";
+    for (const id of ["sessionMessage","settingsMessage","poolSettingsMessage","diagnosticsMessage"]) setMessage(id, "");
+    for (const id of ["sessionDevice","sessionExpires","sessionCount","sessionAttempts"]) $(id).textContent = "—";
   }
   function closeSettings() {
+    if (saving || (Object.keys(changedSettings()).length && !confirm("Discard unsaved changes to job settings?"))) return;
     clearInterval(dashboardTimer);
-    settingsDialog.close();
-    $("changePasswordForm").reset(); setMessage("passwordMessage", "");
-    if (location.hash === "#settings") history.replaceState(null, "", location.pathname + location.search);
+    resetSettings();
+    if (location.hash === "#settings") history.replaceState(null, "", location.pathname + location.search + (shell().chatHash?.() || ""));
     $("openSettings").focus();
-    return true;
   }
   function openSettings() {
     if (!authenticated || settingsDialog.open) return;
     settingsDialog.showModal();
+    selectTab(passwordChanged ? $("diagnosticsTab") : $("poolTab"));
+    if (passwordChanged) {
+      passwordChanged = false;
+      setMessage("passwordMessage", "Password changed. This browser stayed signed in; other browsers were signed out.");
+      $("passwordSettings").open = true;
+    }
     if (location.hash !== "#settings") history.replaceState(null, "", "#settings");
-    loadDashboard().catch(function (err) { $("sessionNote").textContent = err.message; });
-    loadChatConnection().catch(function(err){$("chatWebhookState").textContent=err.message;});
-    loadSettings().catch(function (err) { setMessage("sessionMessage", err.message, true); });
-    // Balances refresh while the sheet is open and visible, never in the background.
+    setMessage("sessionNote", "");
+    loadDashboard().catch(() => { if (authenticated) setMessage("sessionNote", "Could not refresh credits or saved links.", true); });
+    loadChatConnection(); loadSettings(); loadEndpoints(); readPool();
     clearInterval(dashboardTimer);
     dashboardTimer = setInterval(function () { if (authenticated && settingsDialog.open && !document.hidden) loadDashboard().catch(function () {}); }, 30000);
   }
   function openSettingsFromHash() { if (location.hash === "#settings") openSettings(); }
   $("openSettings").addEventListener("click", openSettings);
+  $("openPool").addEventListener("click", openSettings);
   window.addEventListener("hashchange", openSettingsFromHash);
   $("closeSettings").addEventListener("click", closeSettings);
   settingsDialog.addEventListener("cancel", function (event) { event.preventDefault(); closeSettings(); });
@@ -913,19 +1389,488 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   if (passwordChanged) history.replaceState(null, "", "/#settings");
   // ---- end Settings & Controls ------------------------------------------
 
-  window.routerSettings = {
-    // Called by the chat script once the session is confirmed.
-    signedIn: function () {
-      authenticated = true;
-      if (passwordChanged) {
-        passwordChanged = false;
-        setMessage("passwordMessage", "Password changed. This browser stayed signed in; other browsers were signed out.");
-        $("passwordSettings").open = true;
+  // ----- Credit strip: cache reads only. Only the Sync button asks for a snapshot.
+  let pool = null, poolRequest = 0, poolTimer = 0, poolNote = 0, syncing = false;
+  const compactCredits = new Intl.NumberFormat("en-US", { notation:"compact", maximumSignificantDigits:3 });
+  function stripAmount(value) {
+    const exact = fmt(value);
+    if (exact.length <= 6) return exact;
+    const short = compactCredits.format(value);
+    return short.length <= 6 ? short : value.toExponential(1);
+  }
+  const guardrailText = {
+    low_credit:"Credits are below your floor. Jobs can still run.",
+    topup_protected:"Top-up is protected. Jobs pause at the floor until credits recover or you approve spending.",
+    unknown:"Some balances are unavailable. Credit checks may not apply.",
+    ok:"No credit warning at the last check."
+  };
+  function poolNotice(text, failed = false) {
+    clearTimeout(poolNote);
+    setMessage("poolMessage", text, failed);
+    poolNote = setTimeout(() => setMessage("poolMessage", ""), 7000);
+  }
+  function renderPool(data, failed = false) {
+    pool = data;
+    // The guardrail's total and non_topup are internal, not spendable figures.
+    const credit = data?.credits || {}, source = credit.source, entries = credit.pools || {};
+    const bridge = data?.bridge || {}, pending = bridge.status === "pending" && !failed;
+    const apiBalance = source === "api";
+    let known = 0, stale = failed || !!credit.stale || bridge.status === "error";
+    for (const [key, id] of [["billing","stripBilling"],["reward","stripReward"],["top_up","stripTopUp"],["balance","stripBalance"]]) {
+      const el = $(id), metric = entries[key];
+      el.parentElement.hidden = (key === "balance") !== apiBalance;
+      const valid = !el.parentElement.hidden && ["bridge","api"].includes(source) &&
+        ["current","stale"].includes(metric?.status) && Number.isFinite(metric?.value) && metric.value >= 0 &&
+        Number.isFinite(Date.parse(metric.updated_at));
+      el.textContent = valid ? stripAmount(metric.value) : "—";
+      el.title = valid ? fmt(metric.value) : "Unavailable";
+      if (valid) { known++; stale ||= metric.status === "stale"; }
+    }
+    const age = Number.isFinite(credit.age_ms) ? credit.age_ms : null;
+    stale ||= age === null || age > 300000;
+    const minutes = age === null ? 0 : Math.floor(age / 60000);
+    const partial = known && (bridge.status === "partial" || (!apiBalance && known < 3));
+    const disconnected = !bridge.enabled && !bridge.api_available && !known && !failed;
+    let label = minutes > 0 ? minutes + "m ago" : "Just now";
+    if (!known) label = disconnected ? "Not linked" : "Unknown";
+    else if (stale) label = "Stale";
+    else if (partial) label = "Partial";
+    if (pending) label = "Syncing…";
+    $("poolAge").textContent = label;
+    $("poolFreshness").dataset.state = pending ? "pending" : failed || label === "Stale" ? "stale" : known ? "current" : "unknown";
+    $("poolPill").dataset.pending = String(pending || syncing);
+    $("syncPool").disabled = syncing || pending;
+    $("diagSource").textContent = apiBalance ? "Workspace API" : bridge.enabled ? "Workspace bridge" : "Not connected";
+    $("diagSync").textContent = known ? when(credit.synced_at) + " · " + label : label;
+    $("diagEligible").textContent = data ? data.endpoints.eligible + " of " + data.endpoints.total : "—";
+    const guard = guardrailText[data?.guardrail?.state] || guardrailText.unknown;
+    $("guardrailState").textContent = guard;
+    $("jobGuardrail").textContent = data?.guardrail?.state === "ok" && !stale ? "" : (known && stale ? "Last snapshot is stale. " : "") + guard;
+  }
+  async function readPool(sync = false) {
+    if (!authenticated || syncing || (document.hidden && !sync)) return;
+    clearTimeout(poolTimer);
+    const request = ++poolRequest, wasPending = pool?.bridge.status === "pending";
+    if (sync) {
+      syncing = $("syncPool").disabled = $("refreshCredits").disabled = true;
+      $("poolPill").dataset.pending = "true";
+      poolNotice("Requesting a credit snapshot…");
+    }
+    try {
+      const data = sync ? await write("/api/pool/sync", {}) : await api("/api/pool/status");
+      if (!authenticated || request !== poolRequest) return;
+      if (!data.credits || !data.bridge || !data.endpoints) throw Error("Missing snapshot.");
+      syncing = false;
+      renderPool(data);
+      if (!sync && !wasPending) return true;
+      const result = data.sync || {}, failed = result.refused || data.bridge.status === "error";
+      const note = failed ? "Could not refresh credits. Check the connection in Settings." :
+        result.coalesced ? "Already pending or requested recently. No duplicate sync sent." :
+        result.source === "none" ? "Connect workspace credits in Settings first." :
+        data.bridge.status === "pending" ? "Waiting for the workspace snapshot…" :
+        data.credits.stale ? "No fresh snapshot available." : "Workspace snapshot updated.";
+      poolNotice(note, failed);
+      if (settingsDialog.open) {
+        setMessage("creditMessage", note, failed);
+        loadCredits().catch(() => {});
       }
+      return true;
+    } catch {
+      if (!authenticated || request !== poolRequest) return;
+      syncing = false;
+      renderPool(pool, true);
+      const note = "Could not check credits. Try syncing again.";
+      poolNotice(note, true);
+      if (settingsDialog.open) setMessage("creditMessage", note, true);
+      return false;
+    } finally {
+      if (authenticated && request === poolRequest) {
+        $("refreshCredits").disabled = false;
+        if (!document.hidden) poolTimer = setTimeout(readPool, pool?.bridge.status === "pending" ? 2000 : 30000);
+      }
+    }
+  }
+  $("syncPool").onclick = $("refreshCredits").onclick = () => readPool(true);
+  $("refreshDiagnostics").onclick = async () => {
+    setMessage("diagnosticsMessage", "Checking…");
+    const ok = await readPool();
+    if (authenticated) setMessage("diagnosticsMessage", ok ? "Cached status refreshed." : "Status unavailable.", !ok);
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(poolTimer);
+    else if (authenticated) readPool();
+  });
+  window.addEventListener("online", () => readPool());
+
+  // ----- Pool endpoint management. Confirm a previously saved link explicitly.
+  const endpointPath = "/api/pool/endpoints";
+  let endpoints = [], endpointRequest = 0, editingEndpoint = null;
+  function renderEndpoints() {
+    $("endpoints").replaceChildren();
+    for (const endpoint of endpoints) {
+      const primary = endpoint.kind === "primary", unconfirmed = endpoint.status === "unconfirmed";
+      const li = document.createElement("li"), main = document.createElement("span");
+      const name = document.createElement("strong"), detail = document.createElement("small");
+      name.textContent = endpointLabel(endpoint.label);
+      const state = unconfirmed ? "Unconfirmed · no jobs" : !endpoint.enabled ? "Disabled" :
+        endpoint.status === "failing" ? "Last delivery failed" : endpoint.eligible ? "Eligible" : "Not connected";
+      detail.textContent = (primary ? "Primary" : "Priority " + endpoint.priority_order) + " · " + state;
+      main.className = "slot-main"; main.append(name, detail); li.append(main);
+      if (!primary) {
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "linkbtn";
+        button.textContent = unconfirmed ? "Confirm" : "Edit";
+        button.setAttribute("aria-label", button.textContent + " " + name.textContent);
+        button.onclick = () => editEndpoint(endpoint);
+        li.append(button);
+      }
+      $("endpoints").append(li);
+    }
+  }
+  async function loadEndpoints() {
+    const request = ++endpointRequest;
+    try {
+      const data = await api(endpointPath);
+      if (!authenticated || request !== endpointRequest) return;
+      endpoints = data.endpoints;
+      renderEndpoints();
+    } catch {
+      if (authenticated && request === endpointRequest) {
+        endpoints = []; renderEndpoints();
+        setMessage("poolSettingsMessage", "Could not load endpoints. Reopen Settings to retry.", true);
+      }
+    }
+  }
+  function editEndpoint(endpoint = null) {
+    editingEndpoint = endpoint;
+    const needsConsent = !endpoint || endpoint.status === "unconfirmed";
+    $("endpointForm").reset();
+    $("endpointFields").disabled = false;
+    $("endpointTitle").textContent = endpoint ? "Edit endpoint" : "Add endpoint";
+    $("endpointLink").hidden = $("endpointUrl").disabled = !!endpoint;
+    $("endpointLabel").value = endpoint && endpoint.label !== endpoint.masked ? endpointLabel(endpoint.label) : "";
+    $("endpointPriority").value = endpoint?.priority_order ?? 10;
+    $("endpointEnabled").checked = endpoint?.enabled ?? true;
+    $("workspaceConsent").hidden = $("sameWorkspace").disabled = !needsConsent;
+    $("saveEndpoint").textContent = !endpoint ? "Check & add endpoint" : needsConsent ? "Confirm endpoint" : "Save endpoint";
+    $("removeEndpoint").hidden = !endpoint;
+    setMessage("endpointMessage", "");
+    $("endpointDialog").showModal();
+  }
+  function linksChanged() {
+    if (!authenticated) return;
+    loadEndpoints(); readPool();
+  }
+  async function updateEndpoint(remove) {
+    const endpoint = editingEndpoint, version = settingsVersion;
+    if (!authenticated || $("endpointFields").disabled || (remove && (!endpoint || !confirm("Remove this endpoint? Jobs can no longer use it.")))) return;
+    const body = { label:$("endpointLabel").value.trim(), priority_order:$("endpointPriority").valueAsNumber,
+      enabled:$("endpointEnabled").checked };
+    if (!endpoint) {
+      body.url = $("endpointUrl").value.trim(); $("endpointUrl").value = "";
+      body.same_workspace = $("sameWorkspace").checked;
+    } else if (endpoint.status === "unconfirmed") body.confirm_same_workspace = $("sameWorkspace").checked;
+    $("endpointFields").disabled = true;
+    setMessage("endpointMessage", remove ? "Removing…" : "Saving…");
+    try {
+      const path = endpoint ? endpointPath + "/" + encodeURIComponent(endpoint.id) : endpointPath;
+      if (remove) await api(path, {method:"DELETE"}); else await write(path, body, endpoint ? "PATCH" : "POST");
+      if (!authenticated || version !== settingsVersion) return;
+      $("endpointDialog").close();
+      setMessage("poolSettingsMessage", remove ? "Endpoint removed." : "Endpoint saved.");
+      linksChanged(); loadWebhooks().catch(() => {});
+    } catch (err) {
+      if (authenticated && version === settingsVersion) setMessage("endpointMessage", err.message, true);
+    } finally {
+      delete body.url;
+      $("endpointFields").disabled = false;
+    }
+  }
+  $("addEndpoint").onclick = () => editEndpoint();
+  $("endpointForm").onsubmit = event => { event.preventDefault(); updateEndpoint(false); };
+  $("removeEndpoint").onclick = () => updateEndpoint(true);
+  $("closeEndpoint").onclick = () => { if (!$("endpointFields").disabled) $("endpointDialog").close(); };
+  $("endpointDialog").oncancel = event => { if ($("endpointFields").disabled) event.preventDefault(); };
+  $("endpointDialog").onclose = () => { $("endpointForm").reset(); editingEndpoint = null; };
+
+  // ----- Projects, Context Bus and Make a Job
+  // Only the opaque selector ID is remembered. Drafts, job payloads and
+  // packets stay out of browser storage; jobs are rediscovered from the API.
+  const selectedKey = "router-active-project";
+  let projects = [], projectRequest = 0, busRequest = 0, viewing = "", editing = "";
+  let activeProject = "", projectRules, jobRules, wantsFailover, sendingJob = false;
+  const findProject = id => projects.find(p => p.id === id);
+  const projectOptions = () => projects.map(p => [p.id, displayText(p.name)]);
+  function selectProject(id) {
+    activeProject = findProject(id)?.id || "";
+    $("activeProject").value = activeProject;
+    try {
+      if (activeProject) sessionStorage.setItem(selectedKey, activeProject);
+      else sessionStorage.removeItem(selectedKey);
+    } catch { /* Project selection also works with storage disabled. */ }
+  }
+  function projectPicker() {
+    options("activeProject", [["","No project"], ...projectOptions(), ["manage","Projects & Context Bus…"], ["new","New project…"]]);
+    $("activeProject").disabled = false;
+    selectProject(activeProject);
+  }
+  async function loadProjects() {
+    const request = ++projectRequest;
+    try {
+      const data = await api("/api/projects");
+      if (!authenticated || request !== projectRequest) return false;
+      projects = data.projects;
+      projectPicker();
+      return true;
+    } catch {
+      if (authenticated && request === projectRequest) {
+        $("activeProject").replaceChildren(new Option("Unavailable", ""));
+        $("activeProject").disabled = true;
+      }
+      return false;
+    }
+  }
+  $("activeProject").onchange = event => {
+    const value = event.target.value;
+    if (value === "manage" || value === "new") {
+      event.target.value = activeProject;
+      openProjects(value === "new");
+    } else selectProject(value);
+  };
+  const busPath = id => "/api/projects/" + encodeURIComponent(id) + "/context-bus";
+  function packetView(packet, first) {
+    const details = document.createElement("details"), summary = document.createElement("summary");
+    details.className = "packet"; details.open = first;
+    summary.textContent = endpointLabel(packet.source_endpoint_label) + " · " + when(packet.created_at);
+    details.append(summary);
+    for (const [name, text] of [["Goal",packet.goal_snapshot], ["Completed",packet.completed_summary], ["Remaining",packet.remaining_tasks]]) {
+      const label = document.createElement("b"), value = document.createElement("p");
+      label.textContent = name; value.textContent = displayText(text) || "—";
+      details.append(label, value);
+    }
+    return details;
+  }
+  async function loadBus() {
+    const id = viewing, request = ++busRequest;
+    if (!id || !$("projectsDialog").open || $("projectView").hidden) return;
+    $("clearBus").hidden = true; $("packets").replaceChildren(); $("busHelp").textContent = "";
+    setMessage("busMessage", "Checking handoffs…");
+    try {
+      const data = await api(busPath(id));
+      if (!authenticated || request !== busRequest || id !== viewing || data.project_id !== id) return;
+      $("busHelp").textContent = `Keeps ${data.keep} packets at no credit cost. Auto-attach shares the newest ${data.attach} with the next job.`;
+      $("packets").replaceChildren(...data.packets.map((packet,i) => packetView(packet, i === 0)));
+      $("clearBus").hidden = !data.packets.length;
+      setMessage("busMessage", data.packets.length ? "" : "No handoffs yet. Finish or pause a job here to create one.");
+    } catch {
+      if (authenticated && request === busRequest) setMessage("busMessage", "Could not load handoffs. Tap Refresh to try again.", true);
+    }
+  }
+  $("refreshBus").onclick = loadBus;
+  $("clearBus").onclick = async () => {
+    const id = viewing;
+    if (!id || !confirm("Clear all handoff packets for this project? Chats are kept. This cannot be undone.")) return;
+    const request = ++busRequest;
+    $("clearBus").disabled = true;
+    try {
+      await api(busPath(id), {method:"DELETE"});
+      if (!authenticated || request !== busRequest || id !== viewing) return;
+      $("packets").replaceChildren(); $("clearBus").hidden = true;
+      setMessage("busMessage", "Handoff packets cleared.");
+    } catch {
+      if (authenticated && request === busRequest) setMessage("busMessage", "Could not clear handoffs. Refresh and try again.", true);
+    } finally { $("clearBus").disabled = false; }
+  };
+  function showProject(id) {
+    const project = findProject(id);
+    if (!project) return editProject();
+    viewing = id;
+    $("projectForm").hidden = true; $("projectView").hidden = false;
+    options("projectChoice", projectOptions(), id);
+    $("projectSummary").textContent = displayText(project.description);
+    $("projectGoal").textContent = displayText(project.pinned_objective) || "No objective pinned. The workspace default applies.";
+    $("projectsDialog").scrollTop = 0;
+    setMessage("projectMessage", "");
+    loadBus();
+  }
+  function projectCount() {
+    countGoal("projectObjective", "objectiveCount", projectRules.pinned_caps[$("projectTier").value]);
+  }
+  $("projectObjective").oninput = $("projectTier").onchange = projectCount;
+  function editProject(project) {
+    editing = project?.id || "";
+    $("projectView").hidden = true; $("projectForm").hidden = false;
+    $("projectName").value = displayText(project?.name);
+    $("projectDescription").value = displayText(project?.description);
+    $("projectObjective").value = displayText(project?.pinned_objective);
+    ruleOptions("projectScope", "projectTier", projectRules);
+    $("projectTier").value = project?.memory_tier || projectRules.settings.memory_tier;
+    $("projectScope").value = project?.scope_lock || projectRules.settings.scope_lock;
+    $("projectFailover").checked = project?.failover_enabled ?? true;
+    const choices = [["primary","Viktor chat connection"], ...endpoints.filter(e => e.eligible && e.kind !== "primary")
+      .map(e => [e.id, endpointLabel(e.label)])];
+    const primary = project?.primary_endpoint_id || "primary";
+    const missing = !choices.some(([id]) => id === primary);
+    if (missing) choices.push([primary, "Unavailable endpoint"]);
+    options("projectEndpoint", choices, primary);
+    $("saveProject").textContent = editing ? "Save project" : "Create project";
+    $("projectsDialog").scrollTop = 0;
+    setMessage("projectMessage", missing ? "Choose an eligible endpoint before saving." : "", missing);
+    projectCount();
+  }
+  async function openProjects(create = false) {
+    if (!authenticated || $("projectsDialog").open) return;
+    $("projectView").hidden = $("projectForm").hidden = true;
+    $("projectsDialog").showModal();
+    setMessage("projectMessage", "Loading projects…");
+    try {
+      const [rules, loaded] = await Promise.all([api("/api/settings"), loadProjects(), loadEndpoints()]);
+      if (!authenticated || !$("projectsDialog").open) return;
+      if (!loaded) throw Error("Unavailable");
+      projectRules = rules;
+      viewing = activeProject || projects[0]?.id || "";
+      if (create || !viewing) editProject(); else showProject(viewing);
+    } catch {
+      if (authenticated) setMessage("projectMessage", "Could not load projects. Reopen to try again.", true);
+    }
+  }
+  $("openProjects").onclick = $("settingsProjects").onclick = () => openProjects();
+  $("projectChoice").onchange = event => { selectProject(event.target.value); showProject(activeProject); };
+  $("newProject").onclick = () => editProject();
+  $("editProject").onclick = () => editProject(findProject(viewing));
+  $("cancelProject").onclick = () => viewing ? showProject(viewing) : $("projectsDialog").close();
+  $("closeProjects").onclick = () => { if (!$("projectFields").disabled) $("projectsDialog").close(); };
+  $("projectsDialog").oncancel = event => { if ($("projectFields").disabled) event.preventDefault(); };
+  $("projectsDialog").onclose = () => { busRequest++; $("projectForm").reset(); $("packets").replaceChildren(); };
+  $("projectForm").onsubmit = async event => {
+    event.preventDefault();
+    const edit = editing, version = batchVersion;
+    if (!authenticated || $("projectFields").disabled) return;
+    const body = { name:$("projectName").value.trim(), description:$("projectDescription").value,
+      pinned_objective:$("projectObjective").value, memory_tier:$("projectTier").value,
+      scope_lock:$("projectScope").value, primary_endpoint_id:$("projectEndpoint").value,
+      failover_enabled:$("projectFailover").checked };
+    if (!body.name) return setMessage("projectMessage", "Give this project a name.", true);
+    if ([body.name,body.description,body.pinned_objective].some(sensitive))
+      return setMessage("projectMessage", "Keep private links and credentials out of project details.", true);
+    if (body.primary_endpoint_id !== "primary" && !endpoints.some(e => e.id === body.primary_endpoint_id && e.eligible))
+      return setMessage("projectMessage", "Choose an eligible endpoint.", true);
+    $("projectFields").disabled = true;
+    setMessage("projectMessage", "Saving…");
+    try {
+      const {project} = await write(edit ? "/api/projects/" + encodeURIComponent(edit) : "/api/projects", body, edit ? "PATCH" : "POST");
+      if (!authenticated || version !== batchVersion) return;
+      projects = [project, ...projects.filter(p => p.id !== project.id)];
+      activeProject = project.id;
+      projectPicker(); showProject(project.id);
+      setMessage("projectMessage", edit ? "Project saved." : "Project created.");
+    } catch (err) {
+      if (authenticated && version === batchVersion) setMessage("projectMessage", err.message, true);
+    } finally { $("projectFields").disabled = false; }
+  };
+
+  function allowFailover() {
+    const global = jobRules.settings.pool_failover, project = findProject($("jobProject").value);
+    const allowed = global && project?.failover_enabled !== false;
+    $("jobFailover").disabled = !allowed;
+    $("jobFailover").checked = allowed && wantsFailover;
+    $("jobFailoverHelp").textContent = !global ? "Off in workspace settings." :
+      !allowed ? "Off for this project." : "Use another eligible endpoint in this workspace if delivery fails.";
+    return allowed;
+  }
+  $("jobProject").onchange = allowFailover;
+  $("jobFailover").onchange = () => { wantsFailover = $("jobFailover").checked; };
+  $("makeJob").onclick = async () => {
+    if (!authenticated || sendingJob) return;
+    $("jobForm").reset(); $("jobFields").disabled = true;
+    $("jobDialog").showModal();
+    setMessage("jobFormMessage", "Checking job settings…");
+    try {
+      const [rules, loaded] = await Promise.all([api("/api/settings"), loadProjects(), readPool()]);
+      if (!authenticated || !$("jobDialog").open) return;
+      if (!loaded) throw Error("Unavailable");
+      jobRules = rules;
+      options("jobProject", [["","No project"], ...projectOptions()], activeProject);
+      $("jobLimit").max = rules.limits.credit_max;
+      $("jobLimit").placeholder = "Default: " + (rules.settings.default_job_credit_limit ? fmt(rules.settings.default_job_credit_limit) : "no limit");
+      $("jobPersistent").checked = rules.settings.persistent_mode;
+      wantsFailover = true; allowFailover();
+      $("jobFields").disabled = false;
+      $("dispatchJob").disabled = pool?.endpoints.eligible === 0;
+      setMessage("jobFormMessage", $("dispatchJob").disabled ? "Connect Viktor or enable a confirmed endpoint in Settings first." : "", $("dispatchJob").disabled);
+    } catch {
+      if (authenticated) setMessage("jobFormMessage", "Job settings are unavailable. Reopen to try again.", true);
+    }
+  };
+  $("closeJob").onclick = () => { if (!sendingJob) $("jobDialog").close(); };
+  $("jobDialog").oncancel = event => { if (sendingJob) event.preventDefault(); };
+  $("jobDialog").onclose = () => { $("jobForm").reset(); jobRules = null; };
+  $("jobForm").onsubmit = async event => {
+    event.preventDefault();
+    if (!authenticated || sendingJob || $("jobFields").disabled || $("dispatchJob").disabled) return;
+    const prompt = $("jobPrompt").value.trim(), version = batchVersion;
+    if (!prompt) return setMessage("jobFormMessage", "Enter a job prompt.", true);
+    if (sensitive(prompt)) return setMessage("jobFormMessage", "Keep private links and credentials out of prompts.", true);
+    // Always start in a fresh chat. Do not pass an unrelated thread to a
+    // different project. A unique chat ID also lets us recover a lost 202.
+    const body = { chat_id:crypto.randomUUID(), prompt, project_id:$("jobProject").value || null,
+      persistent_mode:$("jobPersistent").checked, failover_enabled:allowFailover() && $("jobFailover").checked };
+    if ($("jobLimit").value !== "") body.credit_limit = $("jobLimit").valueAsNumber;
+    sendingJob = $("jobFields").disabled = true;
+    setMessage("jobFormMessage", "Submitting…");
+    let job;
+    try {
+      ({job} = await write("/api/jobs", body));
+      if (!job) throw Error("Missing response");
+    } catch (err) {
+      if (!authenticated || version !== batchVersion) return;
+      if (err.status < 500) {
+        setMessage("jobFormMessage", err.message, true);
+      } else {
+        // Never retry a POST on a lost response. A GET can reattach.
+        try {
+          const data = await api("/api/jobs?limit=100");
+          job = data.jobs.find(j => j.chat_id === body.chat_id);
+        } catch { /* Still unconfirmed. */ }
+        if (!job && authenticated) setMessage("jobFormMessage", "Delivery unconfirmed. Check Recent jobs before sending again.", true);
+      }
+    } finally { sendingJob = $("jobFields").disabled = false; }
+    if (!authenticated || version !== batchVersion || !job) return;
+    $("jobDialog").close();
+    selectProject(job.project_id);
+    shell().showJob(job);
+  };
+  function resetWorkspace() {
+    poolRequest++; projectRequest++; endpointRequest++; busRequest++;
+    clearTimeout(poolNote); clearTimeout(poolTimer);
+    syncing = false;
+    renderPool(null);
+    projects = []; endpoints = []; projectRules = jobRules = null;
+    viewing = editing = "";
+    selectProject("");
+    for (const id of ["activeProject","projectChoice","jobProject","projectEndpoint","packets","endpoints"]) $(id).replaceChildren();
+    for (const id of ["projectForm","jobForm","endpointForm"]) $(id).reset();
+    $("jobLimit").placeholder = "";
+    for (const id of ["projectGoal","projectSummary","projectMessage","objectiveCount","busMessage","poolMessage","jobFormMessage","endpointMessage","diagJob"]) $(id).textContent = "";
+  }
+  window.routerSettings = {
+    signedIn() {
+      authenticated = true;
+      try { activeProject = sessionStorage.getItem(selectedKey) || ""; } catch { /* Storage is optional. */ }
       openSettingsFromHash();
+      if (!settingsDialog.open) readPool();
+      loadProjects();
     },
-    signedOut: reset,
-    open: openSettings
+    signedOut:reset, open:openSettings, linksChanged, displayText, endpointLabel,
+    restoreProject(id) {
+      if (!id || activeProject) return;
+      if ($("activeProject").disabled) activeProject = id; // Validated by projectPicker once loaded.
+      else selectProject(id);
+    },
+    jobChanged(job) {
+      readPool();
+      if (viewing && viewing === job.project_id) loadBus();
+    }
   };
 })();
 </script>
@@ -1100,9 +2045,266 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   const settingsSheet = () => window.routerSettings || {};
   if (new URLSearchParams(location.search).has("signed-in")) window.history.replaceState(null,"","/"+location.hash);
   // ---- end Sign-in
+  // Router job IDs are NOT chat message IDs. A handoff/resume replaces the
+  // latter. While this chat belongs to a Router job, only its job poll may
+  // change pending/paused state, so an old message can't win a race.
+  const jobStates = {
+    queued:"Queued", running:"Running", handed_off:"Handed off", paused_manual:"Paused",
+    paused_limit:"Limit reached", paused_topup:"Top-up protected", completed:"Completed", failed:"Failed"
+  };
+  const dispatching = job => ["queued","running","handed_off"].includes(job?.status);
+  const active = job => dispatching(job) || ["paused_manual","paused_limit","paused_topup"].includes(job?.status);
+  const jobHere = () => attached.find(job => job.chat_id === current);
+  const tracked = () => jobHere() || attached.find(job => job.persistent_mode) || attached[0];
+  const jobPath = job => "/api/jobs/" + encodeURIComponent(job.id);
+  const display = value => settingsSheet().displayText(value);
+  const jobLabel = job => jobStates[job.status] + " · " + display(job.prompt).slice(0, 80);
+  let attached = [], inspected = null, jobTimer, jobVersion = 0, jobRead = false, jobWrite = false;
+  let detailRequest = 0, jobsReady = false, jobNoticeTimer;
+  function jobNotice(text, failed = false) {
+    clearTimeout(jobNoticeTimer);
+    $("jobMessage").textContent = text;
+    $("jobMessage").dataset.error = String(failed);
+    if (!failed) jobNoticeTimer = setTimeout(() => { $("jobMessage").textContent = ""; }, 8000);
+  }
+  function jobBanner() {
+    const job = tracked();
+    $("activeJobBanner").hidden = !job;
+    $("diagJob").textContent = job ? jobStates[job.status] + " · " + attached.length + " active" : "None active";
+    if (!job) {
+      $("bannerPrompt").textContent = $("bannerState").textContent = "";
+      return;
+    }
+    $("bannerTitle").textContent = job.persistent_mode ? "Active Persistent Job" : "Active Job";
+    $("bannerPrompt").textContent = display(job.prompt).slice(0, 200);
+    const label = jobStates[job.status];
+    if ($("bannerState").textContent !== label) $("bannerState").textContent = label;
+    $("bannerState").dataset.status = dispatching(job) ? "ready" : "standby";
+  }
+  function describeJob(job) {
+    const changed = inspected?.id !== job.id || inspected?.status !== job.status;
+    inspected = job;
+    const option = $("recentJobs").selectedOptions[0];
+    if (option?.value === job.id && option.textContent !== jobLabel(job)) option.textContent = jobLabel(job);
+    $("jobDetails").hidden = false;
+    $("jobSummary").textContent = jobStates[job.status] + (job.persistent_mode ? " · Persistent Mode" : "");
+    $("jobText").textContent = display(job.prompt);
+    $("jobEndpoint").textContent = settingsSheet().endpointLabel(job.endpoint_label);
+    $("jobCounts").textContent = job.retry_count + " · " + job.handoff_count;
+    $("jobBudget").textContent = job.credit_limit ? job.credit_limit.toLocaleString("en-US") + " credits" : "No limit";
+    $("jobSpend").textContent = Number.isFinite(job.credits_before) && Number.isFinite(job.credits_after) ?
+      job.credits_spent.toLocaleString("en-US") + " credits" : "Not measured yet";
+    const reason = job.status === "paused_topup" ?
+      "Top-up is protected. Approve spending or wait for credits to recover." + (job.persistent_mode ? " This job can resume automatically." : "") :
+      job.status === "running" ? "Delivery accepted. Waiting for a reply." :
+      job.status === "completed" ? "The answer is in the chat." : settingsSheet().endpointLabel(job.pause_reason || job.last_error || "");
+    if ($("jobReason").textContent !== reason) $("jobReason").textContent = reason;
+    $("pauseJob").hidden = !dispatching(job) || !job.can_cancel;
+    $("cancelJob").hidden = !active(job) || !job.can_cancel;
+    $("resumeForm").hidden = !job.can_resume;
+    if (changed) {
+      $("resumeLimit").value = job.credit_limit;
+      $("approveTopup").checked = false;
+      $("approveTopup").required = job.status === "paused_topup";
+      $("topupConsent").hidden = !$("approveTopup").required;
+    }
+    $("openJobChat").disabled = !job.chat_id || (job.chat_id !== current && (busy || preparing));
+  }
+  function scheduleJob(delay = 1500) {
+    clearTimeout(jobTimer);
+    const job = tracked();
+    // A manual or limit pause needs an explicit user action. Only a protected
+    // top-up with Persistent Mode can recover on a subsequent server read.
+    if (!authenticated || document.hidden || !job || jobWrite) return;
+    if (dispatching(job) || (job.persistent_mode && job.status === "paused_topup")) {
+      jobTimer = setTimeout(checkJob, delay);
+    }
+  }
+  function rememberJob(job) {
+    attached = attached.filter(item => item.id !== job.id);
+    if (active(job)) attached.unshift(job);
+    jobBanner();
+    if ($("jobStatusDialog").open && inspected?.id === job.id) describeJob(job);
+  }
+  function applyJob(data) {
+    const {job, message, thread} = data, previous = attached.find(item => item.id === job.id);
+    rememberJob(job);
+    if (current === job.chat_id) {
+      error("");
+      if (thread?.id === current) {
+        applyThread(thread, true);
+      } else {
+        const changed = activeJob?.progress?.seq !== message?.progress?.seq;
+        activeJob = dispatching(job) ? message || null : null;
+        busy = dispatching(job);
+        updateControls();
+        if (changed) $("content").scrollTop = $("content").scrollHeight;
+      }
+    }
+    const transition = previous?.status !== job.status || previous?.handoff_count !== job.handoff_count;
+    if (transition) {
+      settingsSheet().jobChanged(job);
+      history().catch(() => {});
+    }
+    if (!active(job)) {
+      jobNotice(job.status === "completed" ? "Job completed. The answer is in its chat." : "Job stopped. See Recent jobs for details.", job.status === "failed");
+    } else if ($("jobMessage").dataset.error === "true") jobNotice("");
+  }
+  async function checkJob() {
+    const job = tracked(), version = jobVersion;
+    if (!authenticated || document.hidden || !job || jobRead || jobWrite) return;
+    jobRead = true;
+    let delay = 1500;
+    try {
+      const data = await api(jobPath(job) + "?updates=1");
+      if (!authenticated || version !== jobVersion || tracked()?.id !== job.id) return;
+      if (Number.isFinite(data.poll_ms)) delay = Math.max(500, data.poll_ms);
+      applyJob(data);
+    } catch {
+      if (authenticated && version === jobVersion) jobNotice("Job status unavailable. Reconnecting without resending.", true);
+      delay = 5000;
+    } finally {
+      jobRead = false;
+      scheduleJob(delay);
+    }
+  }
+  async function restoreJobs() {
+    const version = jobVersion;
+    try {
+      const {jobs} = await api("/api/jobs?active=1");
+      if (authenticated && version === jobVersion) {
+        attached = jobs.filter(active);
+        jobBanner();
+      }
+    } catch {
+      if (authenticated && version === jobVersion) {
+        $("diagJob").textContent = "Status unavailable";
+        jobNotice("Could not check active jobs. Open Recent jobs to reconnect.", true);
+      }
+    }
+  }
+  async function showJob(job) {
+    jobVersion++;
+    jobNotice("");
+    rememberJob(job);
+    settingsSheet().jobChanged(job);
+    // Keep unrelated drafts/attachments in their chat until the owner chooses
+    // View chat. Without a draft, move straight to the saved conversation.
+    if (!busy && !preparing && !attachments.length && !$("prompt").value.trim()) await openChat(job.chat_id);
+    scheduleJob(0); // Also recover if loading the chat failed.
+  }
+  async function inspectJob(id) {
+    const request = ++detailRequest;
+    inspected = null;
+    $("jobDetails").hidden = true;
+    $("jobStatusMessage").textContent = "Checking…";
+    try {
+      const data = await api("/api/jobs/" + encodeURIComponent(id) + "?updates=1");
+      if (!authenticated || request !== detailRequest || !$("jobStatusDialog").open) return;
+      $("jobStatusMessage").textContent = "";
+      describeJob(data.job);
+      if (active(data.job) || attached.some(j => j.id === id)) {
+        jobVersion++; applyJob(data); scheduleJob(data.poll_ms ?? 1500);
+      }
+    } catch {
+      if (authenticated && request === detailRequest) $("jobStatusMessage").textContent = "Could not check this job. Reopen to try again.";
+    }
+  }
+  async function openJobs() {
+    if (!authenticated) return;
+    const request = ++detailRequest;
+    $("jobStatusDialog").showModal();
+    $("jobDetails").hidden = $("recentJobs").hidden = $("recentLabel").hidden = true;
+    $("recentJobs").replaceChildren();
+    $("jobStatusMessage").textContent = "Loading jobs…";
+    try {
+      const {jobs} = await api("/api/jobs");
+      if (!authenticated || request !== detailRequest || !$("jobStatusDialog").open) return;
+      const selected = tracked() || jobs[0];
+      if (!selected) {
+        $("jobStatusMessage").textContent = "No jobs yet. Use Make a Job to start one.";
+        return;
+      }
+      if (!jobs.some(job => job.id === selected.id)) jobs.unshift(selected);
+      $("recentJobs").hidden = $("recentLabel").hidden = false;
+      $("recentJobs").replaceChildren(...jobs.map(j => new Option(jobLabel(j), j.id)));
+      $("recentJobs").value = selected.id;
+      await inspectJob(selected.id);
+    } catch {
+      if (authenticated && request === detailRequest) $("jobStatusMessage").textContent = "Could not load jobs. Reopen to try again.";
+    }
+  }
+  $("activeJobBanner").onclick = openJobs;
+  $("recentJobs").onchange = event => inspectJob(event.target.value);
+  $("closeJobStatus").onclick = () => { if (!jobWrite) $("jobStatusDialog").close(); };
+  $("jobStatusDialog").oncancel = event => { if (jobWrite) event.preventDefault(); };
+  $("jobStatusDialog").onclose = () => { detailRequest++; inspected = null; };
+  $("openJobChat").onclick = () => {
+    if (!inspected || jobWrite) return;
+    const id = inspected.chat_id;
+    if (id !== current && (attachments.length || $("prompt").value.trim())) {
+      if (!confirm("Discard the current draft and view the job chat?")) return;
+      $("prompt").value = ""; growPrompt();
+    }
+    $("jobStatusDialog").close();
+    if (id !== current) openChat(id);
+  };
+  async function changeJob(job, action, body = {}) {
+    if (!authenticated || jobWrite || !job) return;
+    const resume = action === "resume", verb = body.final ? "Cancel" : "Pause";
+    const warning = resume ? "Resume by sending this job again? An earlier run may still use credits." :
+      verb + " this job? Late replies will be ignored. A Viktor run already started may still use credits.";
+    if (!confirm(warning)) return;
+    const version = ++jobVersion;
+    jobWrite = true;
+    for (const id of ["recentJobs","pauseJob","cancelJob","resumeJob","stop"]) $(id).disabled = true;
+    $("jobStatusMessage").textContent = "Updating…";
+    try {
+      const data = await post(jobPath(job) + "/" + action, body);
+      if (!authenticated || version !== jobVersion) return;
+      applyJob(data);
+      $("jobStatusMessage").textContent = resume ? "Resume requested." : body.final ? "Job cancelled." : "Job paused.";
+      if (resume) $("jobStatusDialog").close();
+    } catch (err) {
+      if (!authenticated || version !== jobVersion) return;
+      const message = settingsSheet().endpointLabel(err.message);
+      if ($("jobStatusDialog").open) $("jobStatusMessage").textContent = message;
+      else jobNotice(message, true);
+    } finally {
+      jobWrite = false;
+      for (const id of ["recentJobs","pauseJob","cancelJob","resumeJob","stop"]) $(id).disabled = false;
+      scheduleJob(0);
+    }
+  }
+  $("pauseJob").onclick = () => changeJob(inspected, "cancel");
+  $("cancelJob").onclick = () => changeJob(inspected, "cancel", { final:true });
+  $("resumeForm").onsubmit = event => {
+    event.preventDefault();
+    if (!inspected?.can_resume) return;
+    const limit = $("resumeLimit").valueAsNumber;
+    if (limit && limit <= inspected.credits_spent) {
+      $("jobStatusMessage").textContent = "Raise the limit above the spend so far, or set it to 0.";
+      return;
+    }
+    const body = { credit_limit:limit };
+    if (inspected.status === "paused_topup") {
+      if (!$("approveTopup").checked) return;
+      body.approve_topup = true;
+    }
+    changeJob(inspected, "resume", body);
+  };
+  function resetJobs() {
+    jobVersion++; detailRequest++; jobsReady = false;
+    clearTimeout(jobTimer); clearTimeout(jobNoticeTimer);
+    attached = []; inspected = null;
+    jobBanner();
+    $("recentJobs").replaceChildren(); $("resumeForm").reset();
+    for (const id of ["jobMessage","jobStatusMessage","jobSummary","jobText","jobEndpoint","jobCounts","jobBudget","jobSpend","jobReason","liveReplyBody","error"]) $(id).textContent = "";
+  }
   function endSession(message = "") {
     cancelSpeech();
     authenticated = false; generation++; activeJob = null; busy = false; preparing = false;
+    resetJobs();
     settingsSheet().signedOut?.();
     $("attachmentStatus").textContent=""; $("attachmentStatus").hidden=true;
     $("app").hidden = true; $("locked").hidden = false;
@@ -1129,7 +2331,8 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   const openConnection = () => { $("connectionUrl").value=""; $("connectionMessage").textContent=""; $("connectionDialog").showModal(); };
   $("openConnection").onclick = openConnection;
   // Settings and the side menu open the same connection sheet.
-  window.routerShell = { end: message => endSession(message), openConnection };
+  window.routerShell = { end: message => endSession(message), openConnection, showJob,
+    chatHash: () => messages.length ? "#" + current : "" };
   $("closeConnection").onclick = () => { $("connectionUrl").value=""; $("connectionDialog").close(); };
   $("connectionDialog").addEventListener("close", () => { $("connectionUrl").value=""; });
   $("connectionForm").onsubmit = async event => {
@@ -1195,11 +2398,15 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   $("thinkToggle").onclick = () => { const open=$("thinkToggle").getAttribute("aria-expanded")!=="true"; $("thinkToggle").setAttribute("aria-expanded",String(open)); updatePending(); };
   function updateControls() {
     if(speech && (!authenticated || busy || preparing)) cancelSpeech();
-    $("voice").disabled=!SpeechInput || !authenticated || busy || preparing;
     $("composer").dataset.busy = String(busy);
-    $("send").disabled = !configured || !selected || busy || preparing || !!speech || !authenticated || !$("prompt").value.trim();
-    $("send").hidden = busy; $("stop").hidden = !busy || !activeJob;
-    for (const id of ["attach","openModel","prompt","menuNew"]) $(id).disabled = busy || preparing;
+    const managed = jobHere();
+    $("makeJob").disabled = !jobsReady || busy || preparing || !authenticated;
+    $("send").disabled = !jobsReady || !!managed || !configured || !selected || busy || preparing || !!speech || !authenticated || !$("prompt").value.trim();
+    $("send").hidden = busy; $("stop").hidden = !busy || (!activeJob && !managed);
+    $("stop").textContent = managed ? "Pause job" : "Stop waiting";
+    $("prompt").placeholder = managed && !busy ? "Job paused · resume or start a new chat" : "Message Viktor…";
+    for (const id of ["attach","openModel","prompt","voice"]) $(id).disabled = busy || preparing || !!managed || (id === "voice" && !SpeechInput);
+    $("menuNew").disabled = !jobsReady || busy || preparing;
     updatePending();
   }
   function renderAttachments() {
@@ -1249,9 +2456,11 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   function applyThread(data, scroll = false) {
     const changed = JSON.stringify(messages) !== JSON.stringify(data.messages);
     messages = data.messages; activeJob = data.job;
-    busy = !!activeJob && ["sending","waiting"].includes(activeJob.status);
+    const managed = jobHere();
+    busy = managed ? dispatching(managed) : !!activeJob && ["sending","waiting"].includes(activeJob.status);
+    if (managed && !busy) activeJob = null;
     if (changed) renderMessages(); else updateControls();
-    if (activeJob?.error) error(activeJob.error);
+    if (activeJob?.error && !managed) error(activeJob.error);
     if (changed && scroll) $("content").scrollTop = $("content").scrollHeight;
   }
   async function history() {
@@ -1261,7 +2470,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       el.replaceChildren();
       if (!data.threads.length) { const p = document.createElement("p"); p.className = "history-empty"; p.textContent = "A fresh start. Your conversations will appear here."; el.append(p); }
       for (const t of data.threads) {
-        const b = document.createElement("button"); b.textContent = (t.active_job ? "◌ " : "") + t.title; b.title = t.title;
+        const b = document.createElement("button"); b.textContent = (t.active_job ? "◌ " : "") + display(t.title); b.title = display(t.title);
         b.setAttribute("aria-current",String(t.id === current)); b.disabled = busy;
         b.onclick = () => openChat(t.id); el.append(b);
       }
@@ -1275,8 +2484,10 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     try {
       const data = await api("/api/chat/threads/" + id);
       if (!authenticated || generation !== version) return;
-      current = id; window.history.replaceState(null,"","#"+id);
+      current = id;
+      if (!$("settingsDialog").open) window.history.replaceState(null,"","#"+id);
       attachments = []; renderAttachments(); error(""); applyThread(data,true); closeDrawer();
+      jobBanner(); scheduleJob(0);
       await history();
     } catch(e) { error(e.message); }
   }
@@ -1287,6 +2498,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     $("attachmentStatus").textContent=""; $("attachmentStatus").hidden=true;
     window.history.replaceState(null,"",location.pathname);
     $("prompt").value = ""; error(""); renderAttachments(); renderMessages();
+    jobNotice(""); jobBanner(); scheduleJob();
     history().catch(e=>error(e.message)); $("prompt").focus();
   }
   function updateEffort() {
@@ -1429,6 +2641,9 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   $("menuNew").onclick=()=>{if(!busy&&!preparing)closeDrawer(newChat);};
   $("menuConnection").onclick=()=>closeDrawer(openConnection);
   $("menuSettings").onclick=()=>closeDrawer(()=>settingsSheet().open?.());
+  $("menuProjects").onclick=()=>closeDrawer(()=>$("openProjects").click());
+  $("menuJobs").onclick=()=>closeDrawer(openJobs);
+  $("workspaceStrip").addEventListener("click", cancelSpeech);
   $("menuLock").onclick=()=>$("lock").click();
   $("prompt").oninput = () => { growPrompt(); updateControls(); };
   // The box grows with the draft, up to its CSS max-height.
@@ -1544,14 +2759,16 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     finally { checking=false; updatePending(); }
   };
   $("stop").onclick = async () => {
+    if(jobHere()) return changeJob(jobHere(), "cancel");
     if(!activeJob || !confirm("Stop waiting? This cannot stop the Viktor run or refund credits. Late replies will not be saved in this chat.")) return;
     try { await post("/api/chat/jobs/"+activeJob.id+"/cancel"); await pollJob(); } catch(e) { error(e.message); }
   };
   $("lock").onclick = async () => { cancelSpeech(); updateControls(); try { await post("/auth/logout"); endSession(); } catch(e) { error(e.message); } };
   async function pollJob() {
+    if(jobHere()) return checkJob();
     if(!activeJob) return;
     const version=generation, id=activeJob.id, data=await api("/api/chat/jobs/"+id+"?updates=1");
-    if(!authenticated || version!==generation || activeJob?.id!==id) return;
+    if(!authenticated || version!==generation || activeJob?.id!==id || jobHere()) return;
     // A successful poll resolves transient connection errors. applyThread still
     // restores any actual job error returned by the server.
     if(data.thread) { error(""); applyThread(data.thread,true); }
@@ -1565,15 +2782,21 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   }
   async function heartbeat() {
     if(checking || !authenticated || document.hidden) return; checking=true;
-    try { const state=await api("/auth/status"); if(!state.authenticated) { endSession(endedNote(state)); return; } if(busy) await pollJob(); }
+    try { const state=await api("/auth/status"); if(!state.authenticated) { endSession(endedNote(state)); return; } if(busy && !jobHere()) await pollJob(); }
     catch(e) { if(authenticated) error("Connection interrupted. Your saved Viktor run is not resent; checking resumes when connected."); }
     finally { checking=false; updatePending(); }
   }
-  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) { heartbeat(); recheckGate(); } });
-  window.addEventListener("online",heartbeat);
-  // Fast bounded snapshot polling only while a message is active.
-  setInterval(()=>{ if(busy) heartbeat(); },500);
-  setInterval(()=>{ if(!busy) heartbeat(); },3000);
+  function reconnect() {
+    heartbeat(); recheckGate();
+    if (!authenticated || !jobsReady || document.hidden) return;
+    if (tracked()) checkJob();
+    else restoreJobs().then(() => scheduleJob(0));
+  }
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden) clearTimeout(jobTimer); else reconnect(); });
+  window.addEventListener("online", reconnect);
+  // Only ordinary Chat uses the 500 ms message poll. Jobs advertise poll_ms.
+  setInterval(()=>{ if(busy && !jobHere()) heartbeat(); },500);
+  setInterval(()=>{ if(!busy || jobHere()) heartbeat(); },3000);
   async function init() {
     try {
       const state=await api("/auth/status"), note=handoverNote();
@@ -1592,10 +2815,18 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       $("modelSelect").replaceChildren();
       catalog.forEach(m=>{const o=document.createElement("option");o.value=m.id;o.textContent=m.name;$("modelSelect").append(o);});
       $("modelSelect").value="claude-fable-5-2"; pickModel(); setMode("custom"); await refreshConnection();
-      const threads=await history(), requested=location.hash.slice(1);
-      if(/^[a-f0-9-]{36}$/.test(requested)) await openChat(requested);
-      else { const pending=threads.find(t=>t.active_job); if(pending) await openChat(pending.id); }
-      updateControls();
+      const [threads] = await Promise.all([history(), restoreJobs()]);
+      if (!authenticated || version !== generation) return;
+      // Bookmarks take priority. A plain mobile reopen also finds paused jobs,
+      // which have no active message in /api/chat/threads.
+      const requested = location.hash.slice(1);
+      const target = /^[a-f0-9-]{36}$/.test(requested) ? requested : tracked()?.chat_id || threads.find(t => t.active_job)?.id;
+      if (target) {
+        settingsSheet().restoreProject(attached.find(job => job.chat_id === target)?.project_id);
+        await openChat(target);
+      }
+      if (!authenticated) return;
+      jobsReady = true; scheduleJob(0); updateControls();
     } catch(e) {
       if(authenticated) { error(e.message); $("noticeTitle").textContent="Connection needs attention"; $("noticeText").textContent="Reload to try again. Credits and settings are unaffected. No message has been automatically resent."; }
       else { $("locked").hidden=false; $("gateErr").textContent=e.message; }
