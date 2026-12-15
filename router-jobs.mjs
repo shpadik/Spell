@@ -391,9 +391,11 @@ async function closeMessageJob(env, chatJobID, error) {
     q(env, "UPDATE workspace_chats SET active_job = NULL WHERE active_job = ?", chatJobID),
   ]);
 }
-async function messagePayload(env, deps, job, message, augmented, settings, origin) {
-  const thread = await deps.chat.thread(env, job.chat_id);
-  const messages = (thread?.messages || []).map(({ role, content }) => ({ role, content }));
+async function messagePayload(env, deps, job, message, augmented, settings, origin, tracked = false) {
+  // Tracked roles always get a fresh chat; their full context is the augmented
+  // task + bus. Avoid replay queries for a guaranteed single user message.
+  const thread = tracked ? null : await deps.chat.thread(env, job.chat_id);
+  const messages = tracked ? [{role:"user", content:augmented}] : (thread?.messages || []).map(({ role, content }) => ({ role, content }));
   for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") { messages[i] = { role: "user", content: augmented }; break; }
   // Same shape as a Chat message, so the existing workspace handler accepts it. job_id
   // is the idempotency key: a Persistent Mode retry resends this exact payload.
@@ -495,7 +497,7 @@ export async function runJob(env, url, ctx, deps, id, initial = null) {
       await q(env, `INSERT OR REPLACE INTO router_integration_sources (job_id, endpoint_id, connection_hash)
         VALUES (?, ?, ?)`, message.id, endpoint.id, await deps.chat.hash(endpoint._url)).run();
       const capability = await integrationCapabilityLine(env, endpoint.id, endpoint._url);
-      const payload = await messagePayload(env, deps, job, message, (await augment()) + (capability ? "\n\n" + capability : ""), settings, origin);
+      const payload = await messagePayload(env, deps, job, message, (await augment()) + (capability ? "\n\n" + capability : ""), settings, origin, !!parent);
       if (parent) {
         const marked = await q(env, `UPDATE router_jobs SET dispatch_started = ? WHERE id = ?
           AND status IN ('queued','handed_off') AND dispatch_started = 0 AND EXISTS

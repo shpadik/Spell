@@ -2,7 +2,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const {fork}=require("node:child_process"), path=require("node:path"), fs=require("node:fs");
 const assert=require("node:assert/strict");
-const origin="http://localhost:8798", out=process.env.PROOF_DIR||"/tmp/coding-proof";
+const origin="http://localhost:8798", out=process.env.PROOF_DIR||fs.mkdtempSync(path.join(require("node:os").tmpdir(),"router-coding-proof-"));
 const fixture=fork(path.join(__dirname,"honest-wait-fixture.mjs"),[],{env:{...process.env,PREVIEW_JOBS:"1"},stdio:["ignore","inherit","inherit","ipc"]});
 function wait(event,id) {return new Promise((resolve,reject)=>{
  const listener=m=>{if(m.event!==event||(id&&m.id!==id))return;clearTimeout(timer);fixture.off("message",listener);m.error?reject(Error(m.error)):resolve(m);};
@@ -41,6 +41,13 @@ let browser;
  await page.reload();await page.locator("#makeJob:not(:disabled)").waitFor();await click("openHistory");await click("showRuns");await text("runCache","Run the mobile verification suite.");
  page.once("dialog",d=>d.accept());await click("stopRun");await text("runSummary","stopped");
  assert.doesNotMatch(await at("runDialog").textContent(),/local-fixture|callback_hash|token=/);
+ await click("newCodingRun");await page.locator("#jobFields:not(:disabled)").waitFor();
+ assert.equal(await at("jobMode").inputValue(),"agent");
+ assert.deepEqual(await at("jobMode").locator("option").allTextContents(),["Agent","Orchestrator","Swarm"]);
+ await at("jobPrompt").fill("One focused tracked agent task.");await click("dispatchJob");
+ receipt=wait("receipt");await click("refreshRun");await receipt;await command("accept");
+ await command("reply",'{"complete":true,"files_touched":[],"current_state":"Focused task complete","exact_next_step":"None"}');
+ await click("refreshRun");await text("runSummary","completed");
  assert.deepEqual(errors,[]);
  console.log("PASS mobile sign-in → saved job → mode/persistent launcher → real fixture dispatch → structured handoff → pause/reopen/reload/stop; 320/390/768/1440 fit; blank top center.");
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await browser?.close();fixture.kill();});

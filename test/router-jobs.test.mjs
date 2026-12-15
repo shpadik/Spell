@@ -574,3 +574,210 @@ test("callback completion reconciles credits_after and credits_spent from a newe
   const listed = (await getJSON("/api/jobs")).jobs[0];
   assert.equal(listed.credits_spent, 120); assert.equal(listed.active, false); assert.equal(listed.can_resume, false);
 });
+
+// ---------- tracked coding runs ----------
+async function startRun(fields = {}) {
+  const project = await createProject();
+  const res = await call("/api/orchestrator", { method:"POST", body:{
+    project_id:project.id, objective:"Build and verify the requested coding change.", ...fields } });
+  assert.equal(res.status, 202, JSON.stringify(await res.clone().json()));
+  return (await res.json()).run;
+}
+const detail = async id => { const res = await call("/api/orchestrator/"+id); await drain(); return res.json(); };
+async function launched(run, count = 1) {
+  for (let n = 0; jobs().length < count && n < 12; n++) await detail(run.id);
+  assert.equal(jobs().length, count);
+  return jobs().at(-1).payload;
+}
+test("idempotent new and old D1 schemas, settings and mode columns", async () => {
+  await getJSON("/api/settings"); await getJSON("/api/orchestrator");
+  await jobsSchema({DB:env.DB});
+  for (const table of ["router_jobs","router_projects"]) {
+    const cols=env.DB.db.prepare(`PRAGMA table_info(${table})`).all();
+    assert.ok(cols.some(c=>c.name==="execution_mode" && c.dflt_value==="'agent'"));
+    assert.ok(cols.some(c=>c.name==="max_steps" && c.dflt_value==="12"));
+  }
+  assert.equal((await getJSON("/api/settings")).settings.wrap_up_floor,500);
+  assert.equal((await call("/api/settings",{method:"POST",body:{action:"update",settings:{wrap_up_floor:-1}}})).status,400);
+});
+test("sequential milestones, structured dense cache, explicit completion and concurrent polls", async () => {
+  const run=await startRun();
+  await Promise.all(Array.from({length:5},()=>detail(run.id)));
+  const first=await launched(run);
+  const answer=JSON.stringify({complete:false,files_touched:["worker.js"],current_state:"implemented "+"x".repeat(1200),
+    key_decisions:["single workspace"],exact_next_step:"Verify the implementation."});
+  await finish(first,{answer});
+  let data=await detail(run.id);
+  assert.ok(data.packets.some(p=>p.completed_summary.includes("exact_next_step")));
+  assert.ok(data.packets.some(p=>p.completed_summary.length>1200));
+  const second=await launched(run,2);
+  assert.match(JSON.stringify(second.messages),/Verify the implementation/);
+  await finish(second,{answer:JSON.stringify({complete:true,current_state:"Verified",exact_next_step:"None"})});
+  data=await detail(run.id);
+  assert.equal(data.run.status,"completed"); assert.equal(data.run.step_count,2); assert.equal(jobs().length,2);
+});
+test("swarm bounded to three specialized parallel slots, wave barrier and max_steps", async () => {
+  const run=await startRun({mode:"swarm",max_steps:1});
+  await launched(run,3);
+  let data=await detail(run.id);
+  assert.equal(data.tasks.length,3);
+  assert.deepEqual(data.tasks.map(t=>t.role),["planner/scout","builder","verifier"]);
+  await finish(jobs()[0].payload,{answer:'{"complete":false,"exact_next_step":"More work"}'});
+  for(let i=0;i<3;i++) await detail(run.id);
+  assert.equal(jobs().length,3,"no second wave before every role settles");
+  for (const j of jobs().slice(1)) await finish(j.payload,{answer:'{"complete":false}'});
+  for(let i=0;i<3;i++) data=await detail(run.id);
+  assert.equal(data.run.status,"paused_limit"); assert.equal(jobs().length,3);
+});
+test("500 inclusive wrap-up caches full handoff once; protected top-up and zero prohibit spend", async () => {
+  await setSettings({protect_topup:false});
+  await snapshot({billing:500,top_up:0,reward:0});
+  const run=await startRun();
+  const wrap=await launched(run);
+  assert.match(JSON.stringify(wrap.messages),/HIGH PRIORITY WRAP-UP/);
+  await Promise.all([detail(run.id),detail(run.id)]);
+  assert.equal(jobs().length,1);
+  await finish(wrap,{answer:JSON.stringify({complete:false,files_touched:["chat.html"],current_state:"Stable",
+    key_decisions:["Keep blank header"],exact_next_step:"Run browser tests."})});
+  const data=await detail(run.id);
+  assert.equal(data.run.status,"paused_topup"); assert.equal(data.run.wrap_up_sent,1);
+  assert.ok(data.packets.some(p=>p.completed_summary.includes("Run browser tests.")));
+  await snapshot({billing:0,top_up:0,reward:0});
+  assert.equal((await call("/api/orchestrator/"+run.id+"/resume",{method:"POST",body:{}})).status,409);
+});
+test("protection wins over wrap-up, known zero blocks, stale/unknown are labelled not invented", async () => {
+  const {runCreditDecision}=await import("../router-jobs.mjs");
+  assert.equal(runCreditDecision({non_topup:500,top_up:100,total:600},SETTINGS).status,"paused_topup");
+  assert.equal(runCreditDecision({non_topup:0,top_up:0,total:0},SETTINGS).status,"paused_topup");
+  assert.equal(runCreditDecision({non_topup:501,total:501},SETTINGS).wrap,false);
+  assert.equal(runCreditDecision({non_topup:null,total:null},SETTINGS).wrap,false);
+  const run=await startRun();
+  await snapshot({billing:400,top_up:100,reward:0});
+  const data=await detail(run.id); assert.equal(data.run.status,"paused_topup"); assert.equal(jobs().length,0);
+});
+test("heartbeat advances only persistent runs, stored validated origin and no fallback", async () => {
+  const run=await startRun();
+  async function tick() { const ctx=executionContext(); contexts.push(ctx); await worker.scheduled({},env,ctx); await drain(); }
+  await tick(); await tick(); assert.equal(jobs().length,1);
+  await finish(jobs()[0].payload,{answer:'{"complete":false,"exact_next_step":"Verify"}'});
+  await tick(); await tick(); assert.equal(jobs().length,2);
+  env.DB.db.prepare("UPDATE router_orchestrator_runs SET callback_origin = 'https://evil.example' WHERE id = ?").run(run.id);
+  await tick(); assert.equal(jobs().length,2,"no unsafe callback fallback");
+  env.DB.db.prepare("UPDATE router_orchestrator_runs SET callback_origin = ?, persistent_mode = 0 WHERE id = ?").run(ORIGIN,run.id);
+  await tick(); assert.equal(jobs().length,2);
+});
+test("pause, stop, auth, same-origin and secret-safe GETs including malicious handoffs", async () => {
+  assert.equal((await call("/api/orchestrator",{session:""})).status,401);
+  assert.equal((await call("/api/orchestrator",{headers:{Origin:"https://evil.example"}})).status,403);
+  const run=await startRun(); const first=await launched(run);
+  await finish(first,{answer:JSON.stringify({complete:false,current_state:PRIMARY,token:"fixture-primary-token-123",
+    callback_hash:"private-callback-hash",exact_next_step:"Check tests"})});
+  const data=await detail(run.id);
+  assertNoSecrets(JSON.stringify(data),"run GET");
+  assertNoSecrets(JSON.stringify(await getJSON("/api/projects/"+run.project_id+"/context-bus")),"bus GET");
+  assert.ok(!JSON.stringify(data).includes("private-callback-hash"));
+  assert.equal((await call("/api/orchestrator/"+run.id+"/pause",{method:"POST",body:{}})).status,200);
+  const before=jobs().length; await detail(run.id); assert.equal(jobs().length,before);
+  await call("/api/orchestrator/"+run.id+"/stop",{method:"POST",body:{}});
+  assert.equal((await detail(run.id)).run.status,"stopped");
+});
+test("warm busiest run invocations stay within D1 Free 50-query budget", async () => {
+  const run=await startRun({mode:"swarm"});
+  const counts=[];
+  for(let i=0;i<6;i++) {
+    env.DB.resetQueryCount();
+    await detail(run.id);
+    counts.push(env.DB.queryCount());
+  }
+  env.DB.resetQueryCount();
+  await finish(jobs()[0].payload,{answer:'{"complete":false,"exact_next_step":"Verify"}'});
+  counts.push(env.DB.queryCount());
+  console.error("D1 invocation counts (batch=1):",JSON.stringify(counts));
+  assert.ok(counts.every(n=>n<=50),counts.join(","));
+});
+test("credit drop before delivery skips ordinary queued work and sends only wrap-up", async () => {
+  await setSettings({protect_topup:false});
+  await snapshot({billing:2000,top_up:0,reward:0});
+  const run=await startRun(); await detail(run.id); // reserve ordinary job
+  await snapshot({billing:500,top_up:0,reward:0});
+  const payload=await launched(run);
+  assert.match(JSON.stringify(payload.messages),/HIGH PRIORITY WRAP-UP/);
+  assert.equal(jobs().length,1);
+});
+test("heartbeat and live reads cannot resend a partially sent reserved job", async () => {
+  const run=await startRun(); await detail(run.id);
+  const task=env.DB.db.prepare("SELECT * FROM router_agent_tasks WHERE run_id=?").get(run.id);
+  env.DB.db.prepare("UPDATE router_jobs SET dispatch_started=?, lease_until=0 WHERE id=?").run(Date.now(),task.job_id);
+  const ctx=executionContext(); contexts.push(ctx);
+  await Promise.all([worker.scheduled({},env,ctx),detail(run.id),detail(run.id)]); await drain();
+  assert.equal(jobs().length,0);
+  await detail(run.id);
+  assert.equal((await detail(run.id)).run.status,"paused_limit");
+});
+test("staged same-workspace failover preserves callback isolation and D1 budget", async () => {
+  await addEndpoint();
+  const run=await startRun();
+  respond=url=>url===PRIMARY?401:202;
+  const counts=[];
+  for(let i=0;i<5;i++){env.DB.resetQueryCount();await detail(run.id);counts.push(env.DB.queryCount());}
+  assert.equal(jobs().length,2);
+  assert.equal(jobs()[1].url,ADDON);
+  assert.notEqual(jobs()[0].payload.job_id,jobs()[1].payload.job_id);
+  console.error("D1 failover invocation counts:",JSON.stringify(counts));
+  assert.ok(counts.every(n=>n<=50),counts.join(","));
+  await finish(jobs()[0].payload,{answer:'{"complete":true}'});
+  assert.equal((await detail(run.id)).run.status,"running");
+});
+test("cold migration invocation stays within Free query budget", async () => {
+  env.DB.resetQueryCount();
+  await getJSON("/api/orchestrator");
+  const count=env.DB.queryCount();
+  console.error("D1 cold run schema invocation:",count);
+  assert.ok(count<=50,String(count));
+});
+
+test("non-topup threshold still wraps when top-up spending was allowed", async () => {
+  const {runCreditDecision}=await import("../router-jobs.mjs");
+  assert.equal(runCreditDecision({non_topup:400,top_up:1000,total:1400},{...SETTINGS,protect_topup:false}).wrap,true);
+  assert.equal(runCreditDecision({non_topup:0,top_up:1000,total:1000},{...SETTINGS,protect_topup:false}).wrap,true);
+});
+
+test("cold isolate stages migrations separately from paid dispatch", async () => {
+  const run=await startRun(); await detail(run.id);
+  env.DB=Object.create(env.DB); // same existing SQLite, new binding identity/cache
+  env.DB.resetQueryCount(); await detail(run.id);
+  const count=env.DB.queryCount();
+  assert.equal(jobs().length,0); assert.ok(count<=50,"cold detail "+count);
+  await detail(run.id); assert.equal(jobs().length,1);
+});
+
+test("transient persistent retry and failover remain in the query budget", async () => {
+  await addEndpoint(); const run=await startRun();
+  respond=url=>url===PRIMARY?503:202;
+  const counts=[];
+  for(let i=0;i<4;i++){env.DB.resetQueryCount();await detail(run.id);counts.push(env.DB.queryCount());}
+  assert.equal(jobs().length,3); assert.deepEqual(jobs()[0].payload,jobs()[1].payload);
+  console.error("D1 retry/failover counts:",JSON.stringify(counts));
+  assert.ok(counts.every(n=>n<=50),counts.join(","));
+});
+test("three-role protected-credit pause and completion callback respect Free query budget", async () => {
+  const run=await startRun({mode:"swarm"});
+  await launched(run,3);
+  await snapshot({billing:400,top_up:100,reward:0});
+  env.DB.resetQueryCount();
+  await finish(jobs()[0].payload,{answer:'{"complete":false,"current_state":"Saved state","exact_next_step":"Continue after top-up"}'});
+  const callbackCount=env.DB.queryCount();
+  env.DB.resetQueryCount(); const data=await detail(run.id); const getCount=env.DB.queryCount();
+  console.error("D1 three-role protected callback/detail:",callbackCount,getCount);
+  assert.ok(callbackCount<=50 && getCount<=50,[callbackCount,getCount].join(","));
+  assert.equal(data.run.status,"paused_topup"); assert.equal(jobs().length,3);
+});
+
+test("billing-enabled retry/failover retains D1 headroom", async () => {
+  await snapshot({billing:4000,top_up:300,reward:80});
+  await addEndpoint(); const run=await startRun(); respond=url=>url===PRIMARY?503:202;
+  const counts=[];
+  for(let i=0;i<4;i++){env.DB.resetQueryCount();await detail(run.id);counts.push(env.DB.queryCount());}
+  console.error("D1 billing-enabled retry/failover counts:",JSON.stringify(counts));
+  assert.ok(counts.every(n=>n<=50),counts.join(","));
+});
