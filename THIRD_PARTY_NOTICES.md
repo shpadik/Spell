@@ -23,3 +23,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Great Vibes (display font)
+
+`chat.html` inlines a Latin subset of Great Vibes (WOFF2 data URL, CSS family "Router Script")
+for display text only. Copyright 2015 The Great Vibes Pro Project Authors
+(https://github.com/googlefonts/great-vibes). Licensed under the SIL Open Font License,
+Version 1.1: https://openfontlicense.org. The font may be used, studied, modified and
+redistributed freely, provided it is not sold by itself.
