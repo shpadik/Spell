@@ -24,7 +24,8 @@ export async function integrationsSchema(env) {
 }
 export function validatedSetupURL(provider, value) {
   if (!Object.hasOwn(PROVIDERS, provider) || typeof value !== "string" || value.length > 8192 ||
-      /[\s\\\u0000-\u001f\u007f]/u.test(value) || /%0[ad]/i.test(value)) return "";
+      /[\s\\]/u.test(value) || [...value].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ||
+      /%0[ad]/i.test(value)) return "";
   try {
     if (/\[private/i.test(decodeURIComponent(value))) return "";
     const u = new URL(value);

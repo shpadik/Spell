@@ -80,6 +80,14 @@ test("strict HTTPS allowlist validates exact hosts, paths and Viktor redirect UR
     "https://dash.cloudflare.com@evil.test/","https://evil.test/","http://mcp.cloudflare.com/","https://mcp.cloudflare.com:444/"])
     assert.equal(validatedSetupURL("cloudflare",url),"",url);
 });
+test("URL control characters are refused without rejecting normal hyphens",()=>{
+  const url="https://github.com/apps/viktor-native/installations/new?state=fixture-state";
+  assert.equal(validatedSetupURL("github",url),url);
+  for(const n of [0,1,8,9,10,13,31,127]){
+    assert.equal(validatedSetupURL("github",String.fromCharCode(n)+url),"");
+    assert.equal(validatedSetupURL("github",url+String.fromCharCode(n)),"");
+  }
+});
 test("callback extractor accepts links in native prose/JSON and rejects ambiguous connection claims",()=>{
   assert.equal(extractIntegrationResult("github",`Approve [Viktor](${GH}).`).setup_url,GH);
   assert.equal(extractIntegrationResult("cloudflare",JSON.stringify({setup_url:CF})).setup_url,CF);
