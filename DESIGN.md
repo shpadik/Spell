@@ -113,3 +113,26 @@ surface above chat. Settings groups saved job defaults under Jobs, connection ac
 delivery defaults under Connections, and password/devices under Account with optional
 Diagnostics. Persistent Mode scrolls with Jobs rather than occupying every tab. The existing
 pearl kit, keyboard tabs and explicit save/discard safeguards are unchanged.
+
+## Iridescent display type and Settings
+
+The owner asked for the pearl look pushed further, after their two liquid-pearl references
+(white with pink, cyan and lilac sheen in soft folds); the reference images are not shipped.
+One display face joins the system stack: **Great Vibes** (SIL OFL 1.1), subset to Latin and
+inlined as a WOFF2 data URL as `"Router Script"` (`--script`), so there is still no runtime
+font request. It is for display words only, never body text, labels or numbers.
+
+- Home: “Where should we start?” is set in the script with iridescent ink (`--ink`, `.script-ink`)
+  that writes itself in (mask sweep), then flows slowly; a flourish draws under it, and the tagline
+  ends with a cursive word that cycles (your next idea / the right words / a tricky topic / whatever
+  comes next). The full sentence stays in the DOM for screen readers; the cycling words are
+  `aria-hidden`. The pearl mark floats with a soft glow; starters rise in.
+- Settings: pearl sheet with corner sheen, script title, icon tabs with an iridescent selected ring,
+  glass panels, iris-dot group labels, iridescent switches, chevron disclosures and a glass footer.
+  The credits panel is an iridescent “pearl card” with slow liquid folds; pools are glass tiles
+  (rows on phones, three columns above 480px, equal value size); actions are pills.
+- Reduced motion: every animation is off and each element rests in its finished state
+  (text fully written, flourish drawn, last tagline word shown).
+- Model and effort bars: unchanged design. They suppress tap highlight, text selection and the
+  touch callout, and their focus ring is a round ring shown for keyboard focus only
+  (`input:focus-visible ~ .energy-liquid`), so tapping or dragging draws no box.

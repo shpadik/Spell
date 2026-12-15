@@ -57,6 +57,24 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    assert.equal(await page.evaluate(()=>sessionStorage.getItem("fixture-filled-at-leave")),String(password.length),"password field intact until the page load");
    assert.equal(await page.locator("#locked").isVisible(),false);assert.equal(await credits(page),0);
    await shot(page,"signed-in-"+name);
+   // Home display text uses the inlined script face (no font request); reduced motion shows it fully written.
+   const heading=page.locator("#welcome h1");
+   assert.equal(await heading.innerText(),"Where should we start?");
+   assert.match(await heading.evaluate(el=>getComputedStyle(el).fontFamily),/^"?Router Script/);
+   assert.equal(await page.evaluate(async()=>{await document.fonts.load('48px "Router Script"');return document.fonts.check('48px "Router Script"');}),true);
+   assert.match(await heading.evaluate(el=>getComputedStyle(el).webkitMaskPosition||getComputedStyle(el).maskPosition),/^0(%|px) 0(%|px)$/,"written in, not masked");
+   // Model bar: pressing and dragging paints no tap highlight, selection or focus box; keyboard focus keeps a round ring.
+   await page.locator("#openModel").click();await page.locator("#modelDialog[open]").waitFor();await page.locator("#presetMode").click();
+   const bar=await page.locator("#presetSlider").boundingBox();
+   await page.mouse.move(bar.x+bar.width*.5,bar.y+bar.height/2);await page.mouse.down();await page.mouse.move(bar.x+bar.width*.9,bar.y+bar.height/2,{steps:5});
+   const pressed=await page.evaluate(()=>{const knob=getComputedStyle(document.querySelector("#presetBar .energy-liquid")),range=getComputedStyle(document.querySelector("#presetSlider"));
+    return {outline:knob.outlineStyle,ring:knob.boxShadow.includes("0px 0px 0px 5px"),tap:range.webkitTapHighlightColor,select:range.userSelect,selection:String(getSelection())};});
+   await page.mouse.up();
+   assert.deepEqual(pressed,{outline:"none",ring:false,tap:"rgba(0, 0, 0, 0)",select:"none",selection:""},"no box on the bar while pressed");
+   await page.locator("#presetMode").focus();await page.keyboard.press("Tab");
+   assert.equal(await page.evaluate(()=>document.activeElement.id),"presetSlider");
+   assert.equal(await page.locator("#presetBar .energy-liquid").evaluate(el=>getComputedStyle(el).boxShadow.includes("0px 0px 0px 5px")),true,"keyboard focus ring");
+   await page.locator("#customMode").click();await page.keyboard.press("Escape");await page.locator("#modelDialog").waitFor({state:"hidden"});
    await page.reload();await inChat(page);
    assert.equal(await page.locator("#locked").isVisible(),false,"remembered: no second sign-in");
 
