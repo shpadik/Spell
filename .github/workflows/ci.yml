@@ -15,13 +15,13 @@ jobs:
         with:
           node-version: 22
       - name: Syntax
-        run: node --check worker.js && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check keyless-billing.mjs && node --check router-jobs.mjs && node --check test/workerd-jobs.cjs && node --check test/workerd-billing.cjs && node --check test/ui-keyless-billing.cjs && node --check test/ui-credit-pools.cjs && node --check test/ui-chat.cjs && node --check test/ui-home.cjs && node --check test/ui-jobs.cjs && node --check test/ui-settings.cjs
+        run: node --check worker.js && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check keyless-billing.mjs && node --check router-jobs.mjs && node --check workspace-integrations.mjs && node --check test/ui-integrations.cjs && node --check test/workerd-integrations.cjs && node --check test/workerd-jobs.cjs && node --check test/workerd-billing.cjs && node --check test/ui-keyless-billing.cjs && node --check test/ui-credit-pools.cjs && node --check test/ui-chat.cjs && node --check test/ui-home.cjs && node --check test/ui-jobs.cjs && node --check test/ui-settings.cjs
       - name: Worker and chat tests
-        run: node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs test/keyless-billing.test.mjs test/router-jobs.test.mjs
+        run: node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs test/keyless-billing.test.mjs test/router-jobs.test.mjs test/integrations.test.mjs
       - name: Install isolated workerd test tooling
         run: npm install --prefix "$RUNNER_TEMP/router-workerd" miniflare@5.20261208.1 esbuild@0.28.2
       - name: Actual workerd dispatch, callback and redirect regression
-        run: WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-chat.cjs && WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-billing.cjs && WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-jobs.cjs
+        run: WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-chat.cjs && WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-billing.cjs && WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-jobs.cjs && WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-integrations.cjs
       - name: Install isolated browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/router-browser" playwright@1.58.2
@@ -38,5 +38,7 @@ jobs:
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-credit-pools.cjs
       - name: Mobile jobs, reattachment, settings, pool and context bus (local fixtures)
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-jobs.cjs
+      - name: Workspace integration setup cards (local callbacks, no live OAuth)
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-integrations.cjs
       - name: Password changes, remembered devices and tabbed Settings
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-settings.cjs "$PWD" "$RUNNER_TEMP/router-sessions"

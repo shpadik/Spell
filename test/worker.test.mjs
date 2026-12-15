@@ -882,7 +882,7 @@ test("Revoke All Sessions clears the active session hash and signs this device o
   assert.equal(status.authenticated, false); assert.equal(status.configured, true);
   assert.equal((await call("/auth/login", { method: "POST", cookie: "", body: { password: PASSWORD } }, dashboard)).status, 200, "the password still works");
 });
-test("settings has a Persistent Mode switch, three labelled tabs, live job defaults and no parked pipeline", async () => {
+test("settings has a Persistent Mode switch, four labelled tabs, live job defaults and no parked pipeline", async () => {
   const html = await (await call("/", {}, dashboard)).text();
   for (const text of ['id="openSettings"', '<dialog id="settingsDialog" class="sheet settings"', 'id="settingsConnection"', 'id="connectCredits"',
     'id="webhookForm"', 'id="changePasswordForm"', 'id="lock"', "Sign out everywhere", 'action: "revoke_sessions"', "resetSettings();"])
@@ -891,7 +891,7 @@ test("settings has a Persistent Mode switch, three labelled tabs, live job defau
   assert.deepEqual(groups, ["Credits", "Credit guardrails", "Pool endpoints", "Viktor connection", "Webhooks",
     "Job defaults", "Context Bus", "Diagnostics", "Account &amp; security"]);
   const tabs = [...html.matchAll(/id="(\w+)Tab" role="tab"/g)].map(m => m[1]);
-  assert.deepEqual(tabs, ["pool","agent","diagnostics"]);
+  assert.deepEqual(tabs, ["pool","agent","integrations","diagnostics"]);
   assert.ok(html.indexOf('id="persistentMode"') < html.indexOf('role="tablist"'));
   assert.ok(html.includes('id="saveSettings"'));
   assert.deepEqual([...html.matchAll(/data-setting="(\w+)"/g)].map(m => m[1]).sort(), [

@@ -2,6 +2,7 @@
 // The one page: chat, credits, webhooks and settings (Settings is a sheet, not a route).
 import APP_PAGE from "./chat.html";
 import { webhookChat, chatCallback, jobChat } from "./webhook-chat.js";
+import { integrationsSchema, resetEndpointIntegrations } from "./workspace-integrations.mjs";
 import { webhookMetadata } from "./webhook-metadata.mjs";
 import { readBridge, resetBridge, requestBridge, billingRoute, billingCallback } from "./keyless-billing.mjs";
 import { routerJobsRoute, settleJobCallback, addMissingColumns, POOL_COLUMNS, JOB_SETTING_COLUMNS, JOB_SETTING_DEFAULTS,
@@ -527,6 +528,7 @@ async function settings(request, env, url, extended = false) {
 const jobDeps = () => ({ chat: jobChat, settingsSchema, maskedWebhook, webhookURL, checkWebhook,
   stillSignedIn: async (request, env) => signedIn(request, await authRow(env), env) });
 async function schema(env) {
+  await integrationsSchema(env);
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS jobs (job_id TEXT PRIMARY KEY, status TEXT, result TEXT)"),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS pipelines (
@@ -679,7 +681,7 @@ export default {
     const bridgeRoute = path.startsWith("/api/billing/");
     // Projects, Jobs and the pool. /api/settings is the extended settings API; /settings stays as it was.
     const jobsRoute = ["/api/projects", "/api/jobs"].includes(path) || path.startsWith("/api/projects/") ||
-      path.startsWith("/api/jobs/") || path.startsWith("/api/pool/");
+      path.startsWith("/api/jobs/") || path.startsWith("/api/pool/") || path === "/api/integrations" || path.startsWith("/api/integrations/");
     const apiSettingsRoute = path === "/api/settings" && ["GET", "POST"].includes(method);
     const api = workspaceChatRoute || bridgeRoute || jobsRoute || apiSettingsRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
@@ -713,7 +715,11 @@ export default {
       }
       return response;
     }
-    if (webhookRoute) return webhooks(request, env, url);
+    if (webhookRoute) {
+      const response = await webhooks(request, env, url);
+      if (method === "DELETE" && response.ok) await resetEndpointIntegrations(env, path.slice("/webhooks/".length));
+      return response;
+    }
     if (settingsRoute) return settings(request, env, url);
     await schema(env);
     if (path === "/credits") {

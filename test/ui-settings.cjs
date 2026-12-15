@@ -23,6 +23,8 @@ async function serve(root,port) {
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>{errors.push(String(e));console.log(label,"PAGE ERROR",String(e))});
   page.on("response",async r=>{if(r.status()>=400)console.log(label,"HTTP",r.status(),r.url(),await r.text())});
   await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
+  // The gate schedules initial autofocus: let it finish before confirmation typing.
+  await page.waitForFunction(()=>document.activeElement===document.getElementById("password"));
   await page.locator("#password").fill(PASSWORD);await page.locator("#confirmPassword").fill(PASSWORD);
   await page.locator("#unlock").click();
   // Sign-in and Settings share the one page; a Settings link survives the sign-in and opens the sheet.
@@ -77,7 +79,7 @@ async function serve(root,port) {
    await page.locator("#closeSettings").click();
    for(const width of [320,375,430,768,1440]){
     await page.setViewportSize({width,height:844});await page.locator("#openSettings").click();
-    for (const tab of ["pool","agent","diagnostics"]) {
+    for (const tab of ["pool","agent","integrations","diagnostics"]) {
      await page.locator("#"+tab+"Tab").click();
      assert.ok(await page.locator(".settings-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth),`overflow ${tab} ${width}`);
     }

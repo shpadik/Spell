@@ -1,5 +1,7 @@
 // One workspace webhook, asynchronous replies, message-scoped callback capabilities.
 // The single webhook URL is write-only in D1; no reusable callback secret is sent.
+import { integrationsSchema, resetEndpointIntegrations, setupPrompt, extractIntegrationResult,
+  integrationMessage, integrationStatements } from "./workspace-integrations.mjs";
 import CATALOG from "./chat-models.json";
 
 const PENDING = ["sending", "waiting"];
@@ -49,6 +51,7 @@ function callbackOrigin(url, env) {
   return null;
 }
 async function schema(env) {
+  await integrationsSchema(env);
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chats (
       id TEXT PRIMARY KEY, title TEXT NOT NULL,
@@ -167,6 +170,27 @@ function contentStatements(env, id, content, kind = "answer") {
   }
   return statements;
 }
+// Drop known capabilities even when a native handler accidentally echoes them.
+// Never use caught exceptions, response bodies or arbitrary account labels in diagnostics.
+async function publicReplySanitizer(env, token) {
+  const urls = [(await q(env, "SELECT url FROM router_chat_connection WHERE id = 1").first())?.url];
+  const haveAddons = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'addon_webhooks'").first();
+  if (haveAddons) urls.push(...(await env.DB.prepare("SELECT url FROM addon_webhooks").all()).results.map(r => r.url));
+  const secrets = [token, ...urls, ...Object.entries(env).filter(([key, value]) =>
+    /SECRET|TOKEN|API_KEY|WEBHOOK_URL/.test(key) && typeof value === "string").map(([,value]) => value)].filter(Boolean);
+  for (const value of urls.filter(Boolean)) {
+    try { secrets.push(...[...new URL(value).searchParams].map(([,v]) => v).filter(Boolean)); } catch { /* stored private metadata */ }
+  }
+  return text => {
+    let out = String(text || "");
+    for (const value of secrets) {
+      out = out.split(value).join("[private]");
+      out = out.split(encodeURIComponent(value)).join("[private]");
+    }
+    return out.replace(/https?:\/\/[^\s<>"']*(?:\/api\/(?:triggers\/in\/webhook|chat\/callback|billing\/callback)\/|[?&](?:token|secret)=)[^\s<>"']*/gi, "[private link]")
+      .replace(/\b[a-f0-9]{64}\b/gi, "[private]");
+  };
+}
 async function deliver(env, destination, payload) {
   const started = Date.now();
   let stage = "fetch", httpStatus = 0;
@@ -239,6 +263,10 @@ export async function chatCallback(request, env, url) {
   const parsed = await readJSON(request);
   if (parsed.response) return parsed.response;
   const data = parsed.data;
+  const requestMessage = await q(env, "SELECT metadata FROM workspace_chat_messages WHERE chat_id = ? AND role = 'user' ORDER BY seq DESC LIMIT 1", job.chat_id).first();
+  const options = JSON.parse(requestMessage?.metadata || "{}");
+  const setup = options.integration_setup;
+  const sanitize = await publicReplySanitizer(env, token);
   if (data?.status === "progress") {
     if (data.job_id !== id || !Number.isInteger(data.seq) || data.seq < 1 || data.seq > 1000 ||
         typeof data.answer !== "string" || !data.answer.trim() || [...data.answer].length > 4000 ||
@@ -254,7 +282,7 @@ export async function chatCallback(request, env, url) {
         WHERE j.id = ? AND j.status IN ('sending','waiting') AND j.expires_at > ? AND c.active_job = j.id)
       ON CONFLICT(job_id) DO UPDATE SET seq = excluded.seq, answer = excluded.answer, updated_at = excluded.updated_at
       WHERE excluded.seq > workspace_chat_progress.seq`,
-      id, data.seq, data.answer, Date.now(), id, Date.now()).run();
+      id, data.seq, setup ? "Waiting for Viktor to return an authorization link." : sanitize(data.answer), Date.now(), id, Date.now()).run();
     return reply(result.meta?.changes ? { ok: true } : { ok: true, duplicate: true });
   }
   if (data?.job_id !== id || !["done", "error"].includes(data.status) || typeof data.answer !== "string" ||
@@ -264,11 +292,52 @@ export async function chatCallback(request, env, url) {
     return reply({ error: "Invalid callback body." }, 400);
   // One in-flight message per chat: its last user message owns the request options.
   // Old messages predate these fields and retain Basic AI / planning-off semantics.
-  const requestMessage = await q(env, "SELECT metadata FROM workspace_chat_messages WHERE chat_id = ? AND role = 'user' ORDER BY seq DESC LIMIT 1", job.chat_id).first();
-  const options = JSON.parse(requestMessage?.metadata || "{}");
+  data.answer = sanitize(data.answer);
+  if (data.plan) data.plan = sanitize(data.plan);
+  if (data.reasoning) data.reasoning = sanitize(data.reasoning);
+  let integrationResult = null;
+  const messageID = crypto.randomUUID();
+  const discovered = [], discoveryStatements = [];
+  if (!setup && data.status === "done") {
+    const source = await q(env, "SELECT * FROM router_integration_sources WHERE job_id = ?", id).first();
+    const current = source?.endpoint_id === "primary" ? await webhookURL(env) :
+      source ? (await q(env, "SELECT url FROM addon_webhooks WHERE id = ?", source.endpoint_id).first())?.url : null;
+    if (source && current && source.connection_hash === await hash(current)) {
+      for (const provider of ["github","cloudflare"]) {
+        const result = extractIntegrationResult(provider, data.answer);
+        if (result.status !== "link_ready") continue;
+        discovered.push({ endpoint_id:source.endpoint_id, provider });
+        discoveryStatements.push(q(env, `INSERT INTO router_integration_requests (endpoint_id, provider, job_id, connection_hash)
+          SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM router_integration_sources WHERE job_id = ?)
+          AND EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?)
+          AND NOT EXISTS (SELECT 1 FROM router_workspace_integrations WHERE endpoint_id = ? AND provider = ? AND status = 'pending')
+          ON CONFLICT(endpoint_id, provider) DO UPDATE SET job_id = excluded.job_id, connection_hash = excluded.connection_hash`,
+          source.endpoint_id, provider, id, source.connection_hash, id, messageID, source.endpoint_id, provider));
+        discoveryStatements.push(q(env, `INSERT INTO router_workspace_integrations
+          (endpoint_id, provider, status, setup_url, updated_at)
+          SELECT ?, ?, 'link_ready', ?, ? WHERE EXISTS (SELECT 1 FROM router_integration_sources WHERE job_id = ?)
+          AND EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?)
+          AND EXISTS (SELECT 1 FROM router_integration_requests WHERE endpoint_id = ? AND provider = ? AND job_id = ?)
+          ON CONFLICT(endpoint_id, provider) DO UPDATE SET status = 'link_ready',
+          setup_url = excluded.setup_url, updated_at = excluded.updated_at
+          WHERE router_workspace_integrations.status != 'pending'`,
+          source.endpoint_id, provider, result.setup_url, Date.now(), id, messageID, source.endpoint_id, provider, id));
+      }
+    }
+  }
+  if (setup) {
+    const generation = await q(env, "SELECT * FROM router_integration_requests WHERE job_id = ?", id).first();
+    const source = setup.endpoint_id === "primary" ?
+      await webhookURL(env) : (await q(env, "SELECT url FROM addon_webhooks WHERE id = ?", setup.endpoint_id).first())?.url;
+    if (generation && source && generation.connection_hash === await hash(source))
+      integrationResult = extractIntegrationResult(setup.provider, data.answer, data.status);
+    data.answer = integrationMessage(integrationResult || { status:"error" });
+    data.plan = ""; data.reasoning = "";
+  }
   const assistant = { reasoning: data.reasoning || "", mode: options.mode === "viktor" ? "viktor" : "basic",
-    planning: options.planning === true, model: job.model, effort: job.effort };
-  const now = Date.now(), messageID = crypto.randomUUID();
+    planning: options.planning === true, model: job.model, effort: job.effort,
+    ...(setup ? { integration:setup } : {}), ...(discovered.length ? { integrations:discovered } : {}) };
+  const now = Date.now();
   await env.DB.batch([
     q(env, `UPDATE workspace_chat_jobs SET status = ?, error = ?
       WHERE id = ? AND status IN ('sending', 'waiting') AND expires_at > ?`,
@@ -278,6 +347,8 @@ export async function chatCallback(request, env, url) {
       AND EXISTS (SELECT 1 FROM workspace_chat_jobs WHERE id = ? AND status = ?)`,
     messageID, job.chat_id, JSON.stringify(assistant), job.chat_id, id, id, data.status),
     q(env, "DELETE FROM workspace_chat_progress WHERE job_id = ?", id),
+    ...discoveryStatements,
+    ...(integrationResult ? integrationStatements(env, setup.endpoint_id, setup.provider, integrationResult, id, now, messageID) : []),
     ...contentStatements(env, messageID, data.answer),
     ...(data.plan ? contentStatements(env, messageID, data.plan, "plan") : []),
     q(env, `UPDATE workspace_chats SET active_job = NULL, updated_at = ? WHERE id = ? AND active_job = ?
@@ -291,6 +362,7 @@ export async function webhookChat(request, env, url, ctx) {
     if (method === "GET") return reply({ configured: !!await webhookURL(env) });
     if (method === "DELETE") {
       await connectionSchema(env);
+      await resetEndpointIntegrations(env, "primary");
       await env.DB.prepare("DELETE FROM router_chat_connection WHERE id = 1").run();
       return reply({ ok: true, configured: false });
     }
@@ -300,6 +372,7 @@ export async function webhookChat(request, env, url, ctx) {
       const destination = validatedConnection(parsed.data?.url, env);
       if (!destination) return reply({ error: "Paste your full tokenized api.viktor.com chat webhook link. It is never shown back." }, 400);
       await connectionSchema(env);
+      await resetEndpointIntegrations(env, "primary");
       await q(env, `INSERT INTO router_chat_connection (id, url, updated_at) VALUES (1, ?, ?)
         ON CONFLICT(id) DO UPDATE SET url = excluded.url, updated_at = excluded.updated_at`, destination, Date.now()).run();
       return reply({ ok: true, configured: true });
@@ -388,6 +461,9 @@ export async function webhookChat(request, env, url, ctx) {
     q(env, `INSERT INTO workspace_chat_messages (id, chat_id, role, metadata)
       SELECT ?, ?, 'user', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)`,
       messageID, data.id, JSON.stringify({ mode, planning, ...(attachments.length ? { attachments } : {}) }), data.id, id),
+    q(env, `INSERT INTO router_integration_sources (job_id, endpoint_id, connection_hash)
+      SELECT ?, 'primary', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)`,
+      id, await hash(destination), data.id, id),
     ...contentStatements(env, messageID, data.text.trim()),
   ]);
   if (!claim[0].meta?.changes) return reply({ error: "This chat already has a message in progress. Reopen it to keep waiting." }, 409);
@@ -403,5 +479,48 @@ export async function webhookChat(request, env, url, ctx) {
 }
 // Jobs (router-jobs.mjs) reuse this module's one-message capabilities, storage and
 // thread replay. The saved connection URL is only ever handed to the dispatcher.
-export const jobChat = Object.freeze({ catalog: CATALOG, ttl: TTL, schema, expire, hash, capability,
+async function startIntegrationSetup(env, ctx, endpoint, provider, origin) {
+  await schema(env); await expire(env);
+  const id = crypto.randomUUID(), chatID = crypto.randomUUID(), messageID = crypto.randomUUID();
+  const token = capability(), now = Date.now(), model = CATALOG.find(m => m.id === "gpt-6.1-sol") || CATALOG[0];
+  const effort = model.recommended_effort;
+  const prompt = setupPrompt(provider), meta = { mode:"viktor", planning:false,
+    integration_setup:{ endpoint_id:endpoint.id, provider } };
+  const claim = await env.DB.batch([
+    q(env, `INSERT INTO router_integration_requests (endpoint_id, provider, job_id, connection_hash) VALUES (?, ?, ?, ?)
+      ON CONFLICT(endpoint_id, provider) DO UPDATE SET job_id = excluded.job_id, connection_hash = excluded.connection_hash
+      WHERE NOT EXISTS (SELECT 1 FROM workspace_chat_jobs WHERE id = router_integration_requests.job_id
+        AND status IN ('sending','waiting') AND expires_at > ?)`,
+      endpoint.id, provider, id, await hash(endpoint._url), now),
+    q(env, `INSERT INTO router_workspace_integrations (endpoint_id, provider, status, updated_at)
+      SELECT ?, ?, 'pending', ? WHERE EXISTS (SELECT 1 FROM router_integration_requests WHERE job_id = ?)
+      ON CONFLICT(endpoint_id, provider) DO UPDATE SET status = 'pending', setup_url = '', account_label = '', updated_at = excluded.updated_at`,
+      endpoint.id, provider, now, id),
+    q(env, `INSERT INTO workspace_chats (id, title, updated_at, active_job)
+      SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM router_integration_requests WHERE job_id = ?)`,
+      chatID, provider === "github" ? "GitHub integration setup" : "Cloudflare MCP integration setup", now, id, id),
+    q(env, `INSERT INTO workspace_chat_jobs (id, chat_id, model, effort, status, callback_hash, expires_at, created_at)
+      SELECT ?, ?, ?, ?, 'sending', ?, ?, ? WHERE EXISTS (SELECT 1 FROM router_integration_requests WHERE job_id = ?)`,
+      id, chatID, model.id, effort, await hash(token), now + TTL, now, id),
+    q(env, `INSERT INTO workspace_chat_messages (id, chat_id, role, metadata)
+      SELECT ?, ?, 'user', ? WHERE EXISTS (SELECT 1 FROM router_integration_requests WHERE job_id = ?)`,
+      messageID, chatID, JSON.stringify(meta), id),
+    ...contentStatements(env, messageID, provider === "github" ? "Connect GitHub for this workspace." : "Connect Cloudflare MCP for this workspace."),
+  ]);
+  if (!claim[0].meta?.changes) {
+    const pending = await q(env, `SELECT j.id, j.chat_id FROM router_integration_requests r
+      JOIN workspace_chat_jobs j ON j.id = r.job_id WHERE r.endpoint_id = ? AND r.provider = ?`, endpoint.id, provider).first();
+    return pending ? { job_id:pending.id, chat_id:pending.chat_id, pending:true } :
+      { integration:{status:"disconnected",setup_url:"",account_label:"",updated_at:0}, pending:false };
+  }
+  const payload = { kind:"chat.message", job_id:id, model:model.id, effort, mode:"viktor", planning:false,
+    messages:[{ role:"user", content:prompt }],
+    callback_url:`${origin}/api/chat/callback/${id}?token=${token}` };
+  ctx.waitUntil(deliver(env, endpoint._url, payload).then(async () => {
+    const job = await q(env, "SELECT status FROM workspace_chat_jobs WHERE id = ?", id).first();
+    if (job?.status === "error") await env.DB.batch(integrationStatements(env, endpoint.id, provider, {status:"error",setup_url:""}, id, Date.now()));
+  }).catch(() => {}));
+  return { job_id:id, chat_id:chatID, pending:true };
+}
+export const jobChat = Object.freeze({ startIntegrationSetup, catalog: CATALOG, ttl: TTL, schema, expire, hash, capability,
   contentStatements, thread, publicJob, destination: webhookURL, callbackOrigin });
