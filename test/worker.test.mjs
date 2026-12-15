@@ -895,7 +895,7 @@ test("settings has a Persistent Mode switch, four labelled tabs, live job defaul
   assert.ok(html.indexOf('id="persistentMode"') < html.indexOf('role="tablist"'));
   assert.ok(html.includes('id="saveSettings"'));
   assert.deepEqual([...html.matchAll(/data-setting="(\w+)"/g)].map(m => m[1]).sort(), [
-    "persistent_mode", "pool_failover", "low_credit_floor", "default_job_credit_limit", "protect_topup", "scope_lock",
+    "persistent_mode", "pool_failover", "low_credit_floor", "wrap_up_floor", "default_job_credit_limit", "protect_topup", "scope_lock",
     "plan_first", "auto_attach_context", "pinned_objective", "memory_tier", "job_timeout_s"
   ].sort(), "only fields used by Jobs, never saved-only pipeline controls");
   for (const gone of ["Execution &amp; Speed", "Elastic Shared Memory", "Reliability &amp; Failover", 'id="backupList"',

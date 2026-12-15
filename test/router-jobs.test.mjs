@@ -147,7 +147,7 @@ test("settings sanitization clamps stored values; /api/settings validates strict
   assert.deepEqual(sanitizeJobSettings({}), JOB_SETTING_DEFAULTS);
   assert.deepEqual(sanitizeJobSettings({ persistent_mode: 0, pool_failover: "1", low_credit_floor: -5, default_job_credit_limit: 1e12,
     protect_topup: null, scope_lock: "galaxy", plan_first: 1, auto_attach_context: 0 }),
-  { persistent_mode: false, pool_failover: true, low_credit_floor: 0, default_job_credit_limit: 100000000, protect_topup: true,
+  { persistent_mode: false, pool_failover: true, wrap_up_floor: 500, low_credit_floor: 0, default_job_credit_limit: 100000000, protect_topup: true,
     scope_lock: "scoped", plan_first: true, auto_attach_context: false });
   assert.equal(sanitizeJobSettings({ low_credit_floor: "abc" }).low_credit_floor, 1500);
   const got = await getJSON("/api/settings");

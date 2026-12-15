@@ -347,6 +347,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 @media(max-height:520px) and (max-width:639px){
   .shell{overflow-y:auto}.thread{flex:1 0 118px}
 }
+.handoff-body{white-space:pre-wrap;overflow-wrap:anywhere}
 /* Native job, project and settings sheets share the pearl controls. */
 .sheet .field-input:disabled,.sheet .set-input:disabled{opacity:.55}
 .sheet .toggle:has(input:disabled){cursor:not-allowed;opacity:.65}
@@ -482,16 +483,16 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 <div id="app" class="shell" hidden>
   <header class="top">
     <button class="ib" id="openHistory" aria-label="Chats" aria-haspopup="dialog" aria-controls="historyDialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
-    <b>Viktor Router</b>
+    <b aria-hidden="true"></b>
     <span class="sr-only"><i id="statusDot"></i><span id="connection" role="status">Not connected</span></span>
     <button class="ib" id="openSettings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg></button>
   </header>
   <section class="workspace" id="workspaceStrip" aria-label="Jobs and workspace credits">
     <div class="project-pick">
-      <button class="ib" type="button" id="openProjects" aria-label="Projects &amp; Context Bus" title="Projects &amp; Context Bus" aria-haspopup="dialog" aria-controls="projectsDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18"/></svg></button>
-      <select id="activeProject" aria-label="Active project" disabled><option value="">No project</option></select>
+      <button class="ib" type="button" id="openProjects" aria-label="Jobs &amp; Context Bus" title="Jobs &amp; Context Bus" aria-haspopup="dialog" aria-controls="projectsDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18"/></svg></button>
+      <select id="activeProject" aria-label="Active job" disabled><option value="">No job</option></select>
     </div>
-    <button class="done" type="button" id="makeJob" aria-haspopup="dialog" aria-controls="jobDialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Make a Job</button>
+    <button class="done" type="button" id="makeJob" aria-haspopup="dialog" aria-controls="jobDialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Start job</button>
     <div class="pool-pill" id="poolPill">
       <button class="pool-summary" type="button" id="openPool" aria-haspopup="dialog" aria-controls="settingsDialog" title="Workspace credit details">
         <span class="freshness" id="poolFreshness"><b>Pool</b><span id="poolAge">Checking…</span></span>
@@ -609,7 +610,8 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   <div class="sh"><h2 id="historyTitle">Chats</h2><button id="closeHistory" class="ib" type="button" aria-label="Close side menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <button id="menuNew" class="rowlink" type="button" disabled>New chat <span class="go">＋</span></button>
   <nav class="menu-nav" aria-label="Places">
-    <button id="menuProjects" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11H3zM3 11h18"/></svg>Projects &amp; Context Bus</button>
+    <button id="menuProjects" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11H3zM3 11h18"/></svg>Jobs &amp; Context Bus</button>
+    <button type="button" id="showRuns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Coding runs</button>
     <button id="menuJobs" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM8 10h8M8 15h5"/></svg>Recent jobs</button>
     <button id="menuSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg>Credits &amp; settings</button>
     <button id="menuConnection" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Viktor connection</button>
@@ -621,26 +623,42 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 
 <dialog class="sheet" id="jobDialog" aria-labelledby="jobTitle">
   <div class="grab" aria-hidden="true"></div>
-  <div class="sh"><h2 id="jobTitle">Make a Job</h2><button class="ib" id="closeJob" aria-label="Close job form" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sh"><h2 id="jobTitle">Start job</h2><button class="ib" id="closeJob" aria-label="Close job form" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <p class="pick">Start a new chat with the Balanced preset.</p>
   <form id="jobForm" autocomplete="off">
     <fieldset class="busy-fields" id="jobFields">
-      <label class="field-label" for="jobProject">Project</label>
+      <label class="field-label" for="jobProject">Job</label>
       <select class="field-input" id="jobProject"></select>
-      <label class="field-label" for="jobPrompt">Prompt</label>
+      <label class="field-label" for="jobMode">Mode</label>
+      <select class="field-input" id="jobMode"><option value="agent">Agent</option><option value="orchestrator">Orchestrator</option><option value="swarm">Swarm</option></select>
+      <label class="field-label" for="runSteps">Maximum milestones</label>
+      <input class="field-input" id="runSteps" type="number" min="1" max="50" value="12" required>
+      <p class="help">Orchestrator and Swarm need a saved job. Swarm shares findings between up to three roles per wave. Only the builder edits implementation files.</p>
+      <label class="field-label" for="jobPrompt">Objective</label>
       <textarea class="field-input" id="jobPrompt" rows="4" required maxlength="100000" placeholder="What should Viktor do?"></textarea>
       <label class="field-label" for="jobLimit">Credit limit <span>Optional</span></label>
       <input class="field-input" id="jobLimit" type="number" min="0" step="1" inputmode="numeric" aria-describedby="jobLimitHelp">
       <p class="help" id="jobLimitHelp">Leave blank for the default or use 0 for no limit. Spending is measured by the change in workspace credits, including other activity.</p>
       <section class="panel" aria-label="Job options">
-        <label class="toggle"><span><b>Persistent Mode</b><small>Recover interrupted delivery and retry a temporary failure once.</small></span><input id="jobPersistent" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
+        <label class="toggle"><span><b>Persistent Mode</b><small>24/7 heartbeat while this browser is closed; credit protection always applies.</small></span><input id="jobPersistent" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
         <label class="toggle"><span><b>Pool failover</b><small id="jobFailoverHelp"></small></span><input id="jobFailover" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
       </section>
-      <p class="status-line" id="jobGuardrail"></p>
+      <p class="status-line" id="jobGuardrail"></p><p class="help">One workspace balance. Wrap-up starts at 500 credits by default; protected top-up credits take priority. Unknown or stale balances are not a spending guarantee.</p>
       <button class="done" id="dispatchJob" type="submit">Start job</button>
     </fieldset>
     <p id="jobFormMessage" class="set-message" role="status"></p>
   </form>
+</dialog>
+
+<dialog class="sheet" id="runDialog" aria-labelledby="runTitle">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="runTitle">Coding run</h2><button class="ib" id="closeRun" aria-label="Close run" type="button">×</button></div>
+  <button class="done" type="button" id="newCodingRun">Start job</button><label class="field-label" for="runChoice">Recent runs</label><select class="field-input" id="runChoice"></select>
+  <section class="panel"><h3 id="runSummary">Loading…</h3><p id="runReason" role="status"></p><p class="help">Roles launch in bounded slots; the heartbeat checks every two minutes. Callbacks and live-view checks save handoffs without an extra model call.</p></section>
+  <h3>Milestones &amp; roles</h3><ul class="slots" id="runTasks"></ul>
+  <h3>Handoff cache</h3><div id="runCache"></div>
+  <button class="done" id="refreshRun" type="button">Refresh run</button>
+  <div class="form-grid"><button class="linkbtn" id="pauseRun" type="button">Pause run</button><button class="linkbtn" id="resumeRun" type="button">Resume run</button><button class="linkbtn danger" id="stopRun" type="button">Stop run</button></div>
 </dialog>
 
 <dialog class="sheet" id="jobStatusDialog" aria-labelledby="jobStatusTitle">
@@ -677,14 +695,14 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 
 <dialog class="sheet" id="projectsDialog" aria-labelledby="projectsTitle">
   <div class="grab" aria-hidden="true"></div>
-  <div class="sh"><h2 id="projectsTitle">Projects &amp; Context Bus</h2><button class="ib" id="closeProjects" type="button" aria-label="Close projects"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sh"><h2 id="projectsTitle">Jobs &amp; Context Bus</h2><button class="ib" id="closeProjects" type="button" aria-label="Close jobs"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="projectView">
-    <div class="subhead"><label for="projectChoice" class="field-label">Project</label><button type="button" class="linkbtn" id="newProject">New project</button></div>
+    <div class="subhead"><label for="projectChoice" class="field-label">Job</label><button type="button" class="linkbtn" id="newProject">New job</button></div>
     <select class="field-input" id="projectChoice"></select>
     <p class="status-line" id="projectSummary"></p>
     <section class="panel" aria-label="Project objective">
       <h3>Pinned objective</h3><p id="projectGoal"></p>
-      <button type="button" class="linkbtn" id="editProject">Edit project</button>
+      <button type="button" class="linkbtn" id="editProject">Edit job</button>
     </section>
     <div class="subhead"><h3>Context Bus</h3><button id="refreshBus" class="linkbtn" type="button">Refresh</button></div>
     <p class="help" id="busHelp"></p>
@@ -707,7 +725,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <label class="field-label" for="projectEndpoint">Primary endpoint</label>
       <select class="field-input" id="projectEndpoint"></select>
       <label class="toggle field"><span><b>Allow failover</b><small>Also requires pool failover in Settings.</small></span><input id="projectFailover" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
-      <button class="done" type="submit" id="saveProject">Create project</button>
+      <button class="done" type="submit" id="saveProject">Create job</button>
       <button class="linkbtn quiet" type="button" id="cancelProject">Cancel</button>
     </fieldset>
   </form>
@@ -784,7 +802,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <section class="panel" aria-labelledby="guardrailsTitle">
       <label class="toggle"><span><b>Protect top-up</b><small>Pause before spending top-up credits when billing and rewards reach the floor.</small></span><input id="protectTopup" data-setting="protect_topup" type="checkbox" role="switch" disabled><span class="switch" aria-hidden="true"></span></label>
       <div class="field-pair">
-        <div><label class="field-label" for="creditFloor">Low-credit floor</label><input class="field-input" id="creditFloor" data-setting="low_credit_floor" type="number" min="0" step="1" inputmode="numeric" required disabled></div>
+        <div><label class="field-label" for="wrapFloor">Wrap-up floor</label><input class="field-input" id="wrapFloor" data-setting="wrap_up_floor" type="number" min="0" step="1" inputmode="numeric" required disabled></div><div><label class="field-label" for="creditFloor">Low-credit floor</label><input class="field-input" id="creditFloor" data-setting="low_credit_floor" type="number" min="0" step="1" inputmode="numeric" required disabled></div>
         <div><label class="field-label" for="defaultLimit">Default job limit</label><input class="field-input" id="defaultLimit" data-setting="default_job_credit_limit" type="number" min="0" step="1" inputmode="numeric" required disabled></div>
       </div>
       <p class="help">0 means no job limit. A low balance alone warns without stopping work. Spending includes other workspace activity.</p>
@@ -842,7 +860,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         <label class="field-label" for="pinnedObjective">Default objective <output id="defaultCount"></output></label>
         <textarea class="field-input" id="pinnedObjective" data-setting="pinned_objective" rows="3" aria-describedby="defaultCount" disabled></textarea>
         <p class="help">Used if the project has no pinned objective. The memory tier sets the character limit.</p>
-        <button class="rowlink" type="button" id="settingsProjects" aria-haspopup="dialog" aria-controls="projectsDialog">Projects &amp; Context Bus <span class="go">›</span></button>
+        <button class="rowlink" type="button" id="settingsProjects" aria-haspopup="dialog" aria-controls="projectsDialog">Jobs &amp; Context Bus <span class="go">›</span></button>
       </section>
     </div>
     <div id="diagnosticsPanel" role="tabpanel" aria-labelledby="diagnosticsTab" hidden>
@@ -1691,14 +1709,19 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       name.textContent = endpointLabel(endpoint.label);
       const state = unconfirmed ? "Unconfirmed · no jobs" : !endpoint.enabled ? "Disabled" :
         endpoint.status === "failing" ? "Last delivery failed" : endpoint.eligible ? "Eligible" : "Not connected";
-      detail.textContent = (primary ? "Primary" : "Priority " + endpoint.priority_order) + " · " + state;
+      detail.textContent = (primary ? "Priority 0" : "Priority " + endpoint.priority_order) + " · " + state + " · " + (endpoint.latency_ms === null ? "Latency unavailable" : endpoint.latency_ms + " ms");
       main.className = "slot-main"; main.append(name, detail); li.append(main);
       if (!primary) {
         const button = document.createElement("button");
         button.type = "button"; button.className = "linkbtn";
         button.textContent = unconfirmed ? "Confirm" : "Edit";
         button.setAttribute("aria-label", button.textContent + " " + name.textContent);
-        button.onclick = () => editEndpoint(endpoint);
+        button.onclick = async () => {
+          if (!unconfirmed) return editEndpoint(endpoint);
+          if (!confirm("Confirm this endpoint belongs to this same workspace? Credits never pool across accounts.")) return;
+          try { await write(endpointPath + "/" + endpoint.id, {confirm_same_workspace:true}, "PATCH"); await loadEndpoints(); }
+          catch (err) { setMessage("poolSettingsMessage", err.message, true); }
+        };
         li.append(button);
       }
       $("endpoints").append(li);
@@ -1787,7 +1810,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     } catch { /* Project selection also works with storage disabled. */ }
   }
   function projectPicker() {
-    options("activeProject", [["","No project"], ...projectOptions(), ["manage","Projects & Context Bus…"], ["new","New project…"]]);
+    options("activeProject", [["","No job"], ...projectOptions(), ["manage","Projects & Context Bus…"], ["new","New job…"]]);
     $("activeProject").disabled = false;
     selectProject(activeProject);
   }
@@ -1890,7 +1913,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     const missing = !choices.some(([id]) => id === primary);
     if (missing) choices.push([primary, "Unavailable endpoint"]);
     options("projectEndpoint", choices, primary);
-    $("saveProject").textContent = editing ? "Save project" : "Create project";
+    $("saveProject").textContent = editing ? "Save project" : "Create job";
     $("projectsDialog").scrollTop = 0;
     setMessage("projectMessage", missing ? "Choose an eligible endpoint before saving." : "", missing);
     projectCount();
@@ -1946,6 +1969,72 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     } finally { $("projectFields").disabled = false; }
   };
 
+  let runID = null, runTimer = null, runVersion = 0, codingRunLaunch = false;
+  function stopRunPoll() { clearTimeout(runTimer); runVersion++; }
+  async function readRun() {
+    clearTimeout(runTimer);
+    const version = ++runVersion, id = runID;
+    if (!authenticated || !id || !$("runDialog").open || document.hidden) return;
+    try {
+      const data = await api("/api/orchestrator/" + id);
+      if (!authenticated || version !== runVersion || id !== runID || !$("runDialog").open) return;
+      const r = data.run;
+      $("runSummary").textContent = r.mode + " · " + r.status.replaceAll("_"," ") + " · " + r.step_count + "/" + r.max_steps + " milestones";
+      $("runReason").textContent = (r.wrap_up_sent ? "Wrap-up requested · " : "") + (r.pause_reason || (r.persistent_mode ? "Persistent Mode · 24/7" : "Persistent Mode off"));
+      $("runTasks").replaceChildren();
+      for (const t of data.tasks) {
+        const li = document.createElement("li"), text = document.createElement("span");
+        text.className = "slot-main"; text.textContent = "Wave " + t.wave + " · " + t.role + " · " + t.status;
+        li.append(text); $("runTasks").append(li);
+      }
+      $("runCache").replaceChildren();
+      for (const packet of data.packets.filter(p => !data.packets.some(other => other.id !== p.id && other.source_job_id === p.source_job_id && other.completed_summary.startsWith("{")) || p.completed_summary.startsWith("{"))) {
+        const card = document.createElement("section"), body = document.createElement("p");
+        card.className = "panel";
+        try {
+          const handoff = JSON.parse(packet.completed_summary);
+          body.textContent = "Files: " + (Array.isArray(handoff.files_touched) ? handoff.files_touched.join(", ") : "Not recorded") +
+            "\nState: " + (handoff.current_state || "Not recorded") + "\nDecisions: " +
+            (Array.isArray(handoff.key_decisions) ? handoff.key_decisions.join("; ") : "Not recorded") +
+            "\nNext: " + (handoff.exact_next_step || packet.remaining_tasks);
+        } catch { body.textContent = packet.completed_summary + "\n" + packet.remaining_tasks; }
+        body.className = "handoff-body"; card.append(body); $("runCache").append(card);
+      }
+      if (!data.packets.length) $("runCache").textContent = "No handoff cached yet.";
+      $("pauseRun").disabled = !["running","wrapping_up"].includes(r.status);
+      $("resumeRun").disabled = !r.status.startsWith("paused_");
+      $("stopRun").disabled = ["completed","stopped"].includes(r.status);
+      if (["running","wrapping_up"].includes(r.status)) runTimer = setTimeout(readRun, 3000);
+    } catch(err) {
+      if (authenticated && version === runVersion) $("runReason").textContent = err.message;
+    }
+  }
+  async function openRun(id) {
+    stopRunPoll(); runID = id;
+    if (!$("runDialog").open) $("runDialog").showModal();
+    $("runSummary").textContent = "Loading…"; $("runTasks").replaceChildren(); $("runCache").replaceChildren();
+    try {
+      const data = await api("/api/orchestrator");
+      if (!authenticated || !$("runDialog").open) return;
+      options("runChoice", data.runs.map(r => [r.id, r.mode + " · " + r.objective.slice(0,60)]), id);
+      runID = id || data.runs[0]?.id;
+      if (!runID) { $("runSummary").textContent = "No coding runs yet. Start one from Start job."; return; }
+      await readRun();
+    } catch(err) { if (authenticated) $("runReason").textContent = err.message; }
+  }
+  $("newCodingRun").onclick = () => { $("runDialog").close(); $("makeJob").click(); codingRunLaunch = true; };
+  $("showRuns").onclick = () => { if (authenticated) { $("historyDialog").close(); openRun(null); } };
+  $("closeRun").onclick = () => $("runDialog").close();
+  $("runDialog").onclose = stopRunPoll;
+  $("runChoice").onchange = () => { stopRunPoll(); runID = $("runChoice").value; readRun(); };
+  $("refreshRun").onclick = readRun;
+  for (const action of ["pause","resume","stop"]) $(action + "Run").onclick = async () => {
+    if (!runID || !authenticated) return;
+    if (action === "stop" && !confirm("Stop this run? In-flight remote work may still spend credits.")) return;
+    try { await write("/api/orchestrator/" + runID + "/" + action, {}); await readRun(); }
+    catch(err) { if (authenticated) $("runReason").textContent = err.message; }
+  };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopRunPoll(); else readRun(); });
   function allowFailover() {
     const global = jobRules.settings.pool_failover, project = findProject($("jobProject").value);
     const allowed = global && project?.failover_enabled !== false;
@@ -1959,6 +2048,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   $("jobFailover").onchange = () => { wantsFailover = $("jobFailover").checked; };
   $("makeJob").onclick = async () => {
     if (!authenticated || sendingJob) return;
+    codingRunLaunch = false;
     $("jobForm").reset(); $("jobFields").disabled = true;
     $("jobDialog").showModal();
     setMessage("jobFormMessage", "Checking job settings…");
@@ -1967,7 +2057,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       if (!authenticated || !$("jobDialog").open) return;
       if (!loaded) throw Error("Unavailable");
       jobRules = rules;
-      options("jobProject", [["","No project"], ...projectOptions()], activeProject);
+      options("jobProject", [["","No job"], ...projectOptions()], activeProject);
       $("jobLimit").max = rules.limits.credit_max;
       $("jobLimit").placeholder = "Default: " + (rules.settings.default_job_credit_limit ? fmt(rules.settings.default_job_credit_limit) : "no limit");
       $("jobPersistent").checked = rules.settings.persistent_mode;
@@ -1988,6 +2078,18 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     const prompt = $("jobPrompt").value.trim(), version = batchVersion;
     if (!prompt) return setMessage("jobFormMessage", "Enter a job prompt.", true);
     if (sensitive(prompt)) return setMessage("jobFormMessage", "Keep private links and credentials out of prompts.", true);
+    if (codingRunLaunch || $("jobMode").value !== "agent") {
+      if (!$("jobProject").value) return setMessage("jobFormMessage", "Choose a saved job first in Jobs & Context Bus.", true);
+      if ($("jobLimit").value !== "") return setMessage("jobFormMessage", "For multi-step runs use the workspace default per-role limit in Settings; leave this Agent-only field blank.", true);
+      sendingJob = $("jobFields").disabled = true;
+      try {
+        const data = await write("/api/orchestrator", {project_id:$("jobProject").value, objective:prompt,
+          mode:$("jobMode").value, max_steps:$("runSteps").valueAsNumber, persistent_mode:$("jobPersistent").checked});
+        $("jobDialog").close(); await openRun(data.run.id);
+      } catch(err) { setMessage("jobFormMessage", err.message, true); }
+      finally { sendingJob = $("jobFields").disabled = false; }
+      return;
+    }
     // Always start in a fresh chat. Do not pass an unrelated thread to a
     // different project. A unique chat ID also lets us recover a lost 202.
     const body = { chat_id:crypto.randomUUID(), prompt, project_id:$("jobProject").value || null,
@@ -2018,6 +2120,9 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     shell().showJob(job);
   };
   function resetWorkspace() {
+    stopRunPoll(); runID = null; codingRunLaunch = false; $("runDialog").close();
+    for (const id of ["runChoice","runTasks","runCache"]) $(id).replaceChildren();
+    $("runSummary").textContent = $("runReason").textContent = "";
     poolRequest++; projectRequest++; endpointRequest++; busRequest++;
     clearTimeout(poolNote); clearTimeout(poolTimer);
     syncing = false;

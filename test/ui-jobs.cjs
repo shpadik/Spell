@@ -182,9 +182,9 @@ async function endpoints() {
   await hidden("#endpoints button");
   // A legacy saved link is ineligible until confirmed independently.
   await click("#savedLinks summary"); await at("#webhookUrl").fill(url); await click("#addWebhook");
-  await text("#endpoints","Unconfirmed"); await click("#endpoints button");
-  await visible("#workspaceConsent"); assert.equal(await at("#sameWorkspace").isChecked(),false);
-  await at("#endpointLabel").fill("Research backup"); await click("#sameWorkspace"); await click("#saveEndpoint");
+  await text("#endpoints","Unconfirmed"); dialog(true); await click("#endpoints button");
+  await text("#endpoints","Eligible"); await click("#endpoints button");
+  await at("#endpointLabel").fill("Research backup"); await click("#saveEndpoint");
   await hidden("#endpointDialog"); await text("#endpoints","Research backup");
   assert.equal(await at("#webhookUrl").inputValue(),"");
   assert.doesNotMatch(await at("body").textContent(),/hidden-ui-value|local-fixture|callback_hash|session_hash/);

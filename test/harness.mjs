@@ -33,23 +33,27 @@ export function fakeDB(rows = []) {
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE jobs (job_id TEXT PRIMARY KEY, status TEXT, result TEXT)");
   for (const r of rows) db.prepare("INSERT INTO jobs VALUES (?, ?, ?)").run(r.job_id, r.status, r.result ?? null);
+  let queryCount = 0, inBatch = false;
+  const count = () => { if (!inBatch) queryCount++; };
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
-    async all() { return { results: db.prepare(sql).all(...args) }; },
-    async first() { return db.prepare(sql).get(...args) ?? null; },
-    run() { return { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }; },
+    async all() { count(); return { results: db.prepare(sql).all(...args) }; },
+    async first() { count(); return db.prepare(sql).get(...args) ?? null; },
+    run() { count(); return { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }; },
   });
   return {
     prepare: (sql) => stmt(sql),
     async batch(statements) {
+      queryCount++; inBatch = true;
       db.exec("BEGIN");
       try {
         const results = [];
         for (const s of statements) results.push(s.run());
         db.exec("COMMIT");
         return results;
-      } catch (e) { db.exec("ROLLBACK"); throw e; }
+      } catch (e) { db.exec("ROLLBACK"); throw e; } finally { inBatch = false; }
     },
+    queryCount: () => queryCount, resetQueryCount: () => { queryCount = 0; },
     db,
   };
 }
