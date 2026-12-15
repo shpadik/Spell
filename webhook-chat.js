@@ -401,3 +401,7 @@ export async function webhookChat(request, env, url, ctx) {
   ctx.waitUntil(deliver(env, destination, payload));
   return reply({ job_id: id, thread: saved }, 202);
 }
+// Jobs (router-jobs.mjs) reuse this module's one-message capabilities, storage and
+// thread replay. The saved connection URL is only ever handed to the dispatcher.
+export const jobChat = Object.freeze({ catalog: CATALOG, ttl: TTL, schema, expire, hash, capability,
+  contentStatements, thread, publicJob, destination: webhookURL, callbackOrigin });

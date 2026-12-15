@@ -1,9 +1,11 @@
 // Parked single-workspace chat; add-on webhooks are stored and counted only.
 // The one page: chat, credits, webhooks and settings (Settings is a sheet, not a route).
 import APP_PAGE from "./chat.html";
-import { webhookChat, chatCallback } from "./webhook-chat.js";
+import { webhookChat, chatCallback, jobChat } from "./webhook-chat.js";
 import { webhookMetadata } from "./webhook-metadata.mjs";
 import { readBridge, resetBridge, requestBridge, billingRoute, billingCallback } from "./keyless-billing.mjs";
+import { routerJobsRoute, settleJobCallback, addMissingColumns, POOL_COLUMNS, JOB_SETTING_COLUMNS, JOB_SETTING_DEFAULTS,
+  JOB_SETTING_RULES, SCOPE_LOCKS, CREDIT_MAX, sanitizeJobSettings } from "./router-jobs.mjs";
 
 // This switch controls only the legacy pipeline. The separate Chat tab needs DB.
 const CHAT_ENABLED = false;
@@ -245,6 +247,9 @@ async function webhookSchema(env) {
     try { await env.DB.prepare("ALTER TABLE addon_webhooks ADD COLUMN credits INTEGER NOT NULL DEFAULT 0").run(); }
     catch (error) { if (!await hasCredits()) throw error; }
   }
+  // Pool columns (label, enabled, priority_order, status, updated_at). Existing links become
+  // 'unconfirmed': they never join job failover until the owner confirms them.
+  await addMissingColumns(env, "addon_webhooks", POOL_COLUMNS);
 }
 function canonicalHost(host) {
   let end = host.length;
@@ -334,9 +339,10 @@ async function webhooks(request, env, url) {
   // The device may have been revoked or expired during the network check.
   if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again." }, 401);
   const id = crypto.randomUUID();
-  // The unique URL constraint also protects simultaneous adds.
-  const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at)
-    VALUES (?, ?, ?, ?)`,
+  // The unique URL constraint also protects simultaneous adds. A link saved here is not a
+  // pool endpoint until the owner confirms it is in this same workspace (/api/pool/endpoints).
+  const result = await stmt(env, `INSERT OR IGNORE INTO addon_webhooks (id, url, latency_ms, created_at, status)
+    VALUES (?, ?, ?, ?, 'unconfirmed')`,
     id, target.href, latency, Date.now()).run();
   if (!result.meta?.changes) return json({ error: "That webhook is already saved." }, 409);
   return json({ ok: true, id, label: maskedWebhook(target.href), latency_ms: latency, ...webhookMetadata(target.href) }, 201);
@@ -375,6 +381,8 @@ async function settingsSchema(env) {
       enabled INTEGER NOT NULL DEFAULT 1, latency_ms INTEGER, check_ok INTEGER NOT NULL DEFAULT 1,
       checked_at INTEGER NOT NULL, created_at INTEGER NOT NULL)`),
   ]);
+  // Jobs, pool and context-bus controls: added only when missing, so old rows keep their values.
+  await addMissingColumns(env, "router_settings", JOB_SETTING_COLUMNS);
 }
 async function currentSettings(env) {
   const row = await env.DB.prepare("SELECT * FROM router_settings WHERE id = 1").first();
@@ -383,6 +391,11 @@ async function currentSettings(env) {
   for (const key of Object.keys(SETTINGS_DEFAULTS))
     out[key] = typeof SETTINGS_DEFAULTS[key] === "boolean" ? !!row[key] : row[key];
   return out;
+}
+// /api/settings: the same settings plus the Jobs, pool and context-bus controls.
+async function extendedSettings(env) {
+  const row = await env.DB.prepare("SELECT * FROM router_settings WHERE id = 1").first();
+  return { ...await currentSettings(env), ...sanitizeJobSettings(row || {}) };
 }
 async function backupList(env) {
   const rows = (await env.DB.prepare("SELECT slot, url, enabled, latency_ms, check_ok, checked_at FROM router_backup_slots ORDER BY slot").all()).results;
@@ -396,14 +409,16 @@ async function backupList(env) {
   });
 }
 const backupSlot = (value) => Number.isInteger(value) && value >= 1 && value <= BACKUP_SLOTS;
-async function settings(request, env, url) {
+async function settings(request, env, url, extended = false) {
   await settingsSchema(env);
   const row = await authRow(env);
   if (request.method === "GET") {
     const device = await deviceSession(request, row, env);
     const others = await stmt(env, "SELECT COUNT(*) AS n FROM router_sessions WHERE expires_at > ?", Date.now()).first();
     return json({
-      settings: await currentSettings(env), defaults: SETTINGS_DEFAULTS, pinned_caps: PINNED_CAPS,
+      settings: extended ? await extendedSettings(env) : await currentSettings(env),
+      defaults: extended ? { ...SETTINGS_DEFAULTS, ...JOB_SETTING_DEFAULTS } : SETTINGS_DEFAULTS, pinned_caps: PINNED_CAPS,
+      ...(extended ? { limits: { credit_max: CREDIT_MAX, scope_locks: SCOPE_LOCKS, job_timeouts_s: [15, 30, 60] } } : {}),
       threshold: THRESHOLD, backups: await backupList(env), backup_limit: BACKUP_SLOTS, chat_enabled: CHAT_ENABLED,
       session: { this_device: true, ...rememberedDevice, legacy_pin: legacyCredential(row), active_sessions: others.n + (row?.session_hash && row.expires_at > Date.now() ? 1 : 0), max_devices: MAX_DEVICES,
         expires_at: device?.expires_at,
@@ -422,10 +437,11 @@ async function settings(request, env, url) {
   if (action === "update") {
     const changes = data.settings;
     if (!changes || typeof changes !== "object" || Array.isArray(changes)) return json({ error: "Send a settings object." }, 400);
-    const next = await currentSettings(env);
+    const rules = extended ? { ...SETTING_RULES, ...JOB_SETTING_RULES } : SETTING_RULES;
+    const next = extended ? await extendedSettings(env) : await currentSettings(env);
     for (const [key, value] of Object.entries(changes)) {
-      if (!Object.hasOwn(SETTING_RULES, key)) return json({ error: `Unknown setting: ${String(key).slice(0, 40)}` }, 400);
-      const valid = SETTING_RULES[key](value);
+      if (!Object.hasOwn(rules, key)) return json({ error: `Unknown setting: ${String(key).slice(0, 40)}` }, 400);
+      const valid = rules[key](value);
       if (valid !== true) return json({ error: valid }, 400);
       next[key] = value;
     }
@@ -433,14 +449,20 @@ async function settings(request, env, url) {
     if (next.pinned_objective.length > cap)
       return json({ error: `The pinned objective is ${next.pinned_objective.length.toLocaleString("en-US")} characters; this memory tier allows ${cap.toLocaleString("en-US")}.` }, 400);
     next.updated_at = Date.now();
-    await stmt(env, `INSERT INTO router_settings (id, default_mode, auto_threshold, merge_strategy, job_timeout_s,
+    const save = stmt(env, `INSERT INTO router_settings (id, default_mode, auto_threshold, merge_strategy, job_timeout_s,
       memory_tier, pinned_objective, auto_summarize, stage_retry, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET default_mode = excluded.default_mode, auto_threshold = excluded.auto_threshold,
       merge_strategy = excluded.merge_strategy, job_timeout_s = excluded.job_timeout_s, memory_tier = excluded.memory_tier,
       pinned_objective = excluded.pinned_objective, auto_summarize = excluded.auto_summarize,
       stage_retry = excluded.stage_retry, updated_at = excluded.updated_at`,
       next.default_mode, next.auto_threshold, next.merge_strategy, next.job_timeout_s, next.memory_tier,
-      next.pinned_objective, next.auto_summarize ? 1 : 0, next.stage_retry ? 1 : 0, next.updated_at).run();
+      next.pinned_objective, next.auto_summarize ? 1 : 0, next.stage_retry ? 1 : 0, next.updated_at);
+    if (!extended) await save.run();
+    else await env.DB.batch([save, stmt(env, `UPDATE router_settings SET persistent_mode = ?, pool_failover = ?,
+      low_credit_floor = ?, default_job_credit_limit = ?, protect_topup = ?, scope_lock = ?, plan_first = ?,
+      auto_attach_context = ? WHERE id = 1`, next.persistent_mode ? 1 : 0, next.pool_failover ? 1 : 0, next.low_credit_floor,
+      next.default_job_credit_limit, next.protect_topup ? 1 : 0, next.scope_lock, next.plan_first ? 1 : 0,
+      next.auto_attach_context ? 1 : 0)]);
     return json({ ok: true, settings: next });
   }
   if (action === "add_backup") {
@@ -501,6 +523,9 @@ async function settings(request, env, url) {
   }
   return json({ error: "Unknown settings action." }, 400);
 }
+// What the Jobs module borrows from this file. Never the request body or a saved URL.
+const jobDeps = () => ({ chat: jobChat, settingsSchema, maskedWebhook, webhookURL, checkWebhook,
+  stillSignedIn: async (request, env) => signedIn(request, await authRow(env), env) });
 async function schema(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS jobs (job_id TEXT PRIMARY KEY, status TEXT, result TEXT)"),
@@ -630,8 +655,13 @@ export default {
       return billingCallback(request, env, url);
     // Agent replies authenticate with a random, expiring capability for this
     // message only, not a browser cookie or the parked CALLBACK_SECRET.
-    if (method === "POST" && path.startsWith("/api/chat/callback/"))
-      return chatCallback(request, env, url);
+    if (method === "POST" && path.startsWith("/api/chat/callback/")) {
+      const response = await chatCallback(request, env, url);
+      // A Job's message settles its job (status, context bus, credits) after the reply is saved.
+      if (response.status === 200) ctx.waitUntil(settleJobCallback(env, url, ctx, jobDeps(),
+        path.slice("/api/chat/callback/".length)).catch(() => {}));
+      return response;
+    }
     const chatRoute = path === "/callback" || path === "/run" || path === "/memory/clear" || path.startsWith("/job/");
     if (chatRoute && !CHAT_ENABLED) return json({ error: "Chat is paused. No jobs are being sent." }, 503);
     if (chatRoute && (!env.VIKTOR_WEBHOOK_URL || !env.CALLBACK_SECRET))
@@ -647,14 +677,26 @@ export default {
     const settingsRoute = path === "/settings" && ["GET", "POST"].includes(method);
     const workspaceChatRoute = path.startsWith("/api/chat/");
     const bridgeRoute = path.startsWith("/api/billing/");
-    const api = workspaceChatRoute || bridgeRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
+    // Projects, Jobs and the pool. /api/settings is the extended settings API; /settings stays as it was.
+    const jobsRoute = ["/api/projects", "/api/jobs"].includes(path) || path.startsWith("/api/projects/") ||
+      path.startsWith("/api/jobs/") || path.startsWith("/api/pool/");
+    const apiSettingsRoute = path === "/api/settings" && ["GET", "POST"].includes(method);
+    const api = workspaceChatRoute || bridgeRoute || jobsRoute || apiSettingsRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
     if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // Reads are private too. Do not loosen the parked webhook route switch.
-    if (workspaceChatRoute && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if ((workspaceChatRoute || jobsRoute || apiSettingsRoute) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if (apiSettingsRoute) return settings(request, env, url, true);
+    if (jobsRoute) {
+      const response = await routerJobsRoute(request, env, url, ctx, jobDeps());
+      // Sync and endpoint checks may wait on the network: a session revoked meanwhile gets nothing.
+      if (!await signedIn(request, await authRow(env), env))
+        return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
+      return response;
+    }
     if (bridgeRoute) {
       const response = await billingRoute(request, env, url, ctx);
       if (!await signedIn(request, await authRow(env), env))

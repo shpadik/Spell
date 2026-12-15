@@ -28,7 +28,7 @@ The setup, sign-in and PIN-upgrade form is on the one page (`/`); Settings has n
 
 The browser necessarily handles the link while you paste/submit it; HTTPS and the signed-in session protect that transfer. It is **not** recoverable through the UI or browser API afterward. It remains readable to the Cloudflare/D1 operator and backups; this is not application-level encryption at rest. Never commit the link, put it in an issue, or send it to chat. Saving validates its exact HTTPS Viktor inbound-webhook host/path/token shape but deliberately makes **no network call or paid run**. A saved connection is not a successful live delivery test.
 
-Only one chat webhook slot exists: no workspace pooling, provider fallback, OpenRouter keys or model-provider requests. Add-on and standby-backup URLs still block `viktor.com` and all its subdomains; the dedicated chat connection is a separate slot that intentionally accepts Viktor's inbound URL.
+Only one chat webhook slot exists for Chat: no workspace pooling across accounts, provider fallback, OpenRouter keys or model-provider requests. **Jobs** (below) may fail over to add-on endpoints the owner has explicitly confirmed are in this same Viktor workspace; credits are never pooled across accounts. Add-on and standby-backup URLs still block `viktor.com` and all its subdomains; the dedicated chat connection is a separate slot that intentionally accepts Viktor's inbound URL.
 
 Without a connection, Chat explains what is missing and disables sending. Credits and Settings continue working. All browser chat routes require the same active session and same-origin protection as Settings.
 
@@ -41,7 +41,7 @@ Without a connection, Chat explains what is missing and disables sending. Credit
 - Every send saves a user message and job, returns **202**, and dispatches one webhook through `waitUntil`. The full conversation is replayed oldest first, with attachments on the newest message only. Prior plans and reasoning summaries are not replayed. A reload resumes polling without resending. One in-flight message per conversation preserves ordering; distinct chats are unrestricted.
 - Runs use **Viktor credits and Viktor's limits**. There are **no site rate/day/spending caps, output-token budgets, answer-length caps or conversation-message-count limits**. The site does not truncate answers. Answer content is chunked in D1 to avoid a single-value size ceiling. Recent 50 chats is a navigation window, not a creation cap; older data is retained until deleted.
 - This is asynchronous, **not token streaming**. Runs can take minutes, especially with high effort. The answer and optional **Reasoning summary** arrive together when the agent finishes. The summary is a short agent-written account, not raw or live model thinking. Answers are rendered safely as text; Markdown syntax is preserved but not interpreted.
-- No automatic resends/retries: uncertain webhook delivery remains waiting because another send could charge twice. Explicit non-2xx refusal becomes an error. The **15-second deadline is only webhook delivery**, not generation. Stop waiting cannot cancel/refund Viktor; it ignores late replies. Deleting a chat also ignores late replies.
+- Chat messages have no automatic resends/retries: uncertain webhook delivery remains waiting because another send could charge twice. (Jobs with Persistent Mode on are the one exception: one idempotent retry with the same `job_id` and capability, see below.) Explicit non-2xx refusal becomes an error. The **15-second deadline is only webhook delivery**, not generation. Stop waiting cannot cancel/refund Viktor; it ignores late replies. Deleting a chat also ignores late replies.
 - Each message gets a random, one-message callback capability; only its SHA-256 hash is stored. Duplicate/concurrent callbacks acknowledge without rewriting. The token expires after **24 hours for security**, not as a model output budget. Completed-job metadata is pruned after its retention window on API access.
 - D1 chat tables retain titles, messages, plans, attachment data and summaries until deletion; operator backups may retain deleted data. Viktor retains webhook event payloads for **at least 14 days**. Deleting here cannot delete those Viktor files.
 - Choose **Basic AI** for a direct model answer through Viktor (the default, lower-cost option), or **Viktor** for the workspace's skills, files and allowed read access. Viktor mode does not send, spend or change things outside the workspace; that permission boundary is enforced by the workspace handler, not a browser tool runner. All models still come through the same Viktor webhook.
@@ -85,7 +85,7 @@ The callback may also include an optional `"plan": "<Markdown string>"`; the han
 - Memory: tier, pinned Core Goal and auto-summarize. Existing field-validation sizes remain, but no active Chat context is cut by them.
 - Reliability: stage retry and up to five own-app standby backup endpoints. Their HEAD checks measure reachability only; neither Chat nor the paused pipeline sends work to these slots.
 
-Save settings persists preferences in `router_settings`; it does not activate features. Disconnect/revoke controls are separate immediate actions.
+Save settings persists preferences in `router_settings`; the routing fields above do not activate features. The Jobs controls below (served by `/api/settings`) are live. Disconnect/revoke controls are separate immediate actions.
 
 ## Dashboard and paused legacy pipeline
 
@@ -101,7 +101,7 @@ Before an authorized deployment, verify the key identity/scopes and the shared-p
 
 Only masked `host/…` labels are returned; private-provider hosts show `Private link`. The existing HEAD-only reachability check remains separate from pure provider detection. Add/remove has no app-level link-count cap.
 
-The add-on and backup checker still do one manual-redirect **HEAD** with a 900 ms deadline; no POST, GET, job, retry or redirect-follow. Timely statuses below 500 are reachability answers, not proof of ownership. URL credentials and IP/local hostnames are refused, and a redirect response is never followed. Network/D1 scheduling can add elapsed time. Saved add-on/backup links are never used for Chat.
+The add-on and backup checker still do one manual-redirect **HEAD** with a 900 ms deadline; no POST, GET, job, retry or redirect-follow. Timely statuses below 500 are reachability answers, not proof of ownership. URL credentials and IP/local hostnames are refused, and a redirect response is never followed. Network/D1 scheduling can add elapsed time. Saved add-on/backup links are never used for Chat. Add-on links become Job pool endpoints only after the owner confirms them as same-workspace endpoints (`/api/pool/endpoints`); standby backup slots are never sent work.
 
 `CHAT_ENABLED=false` continues to park only the **legacy** `/run`, `/callback`, `/job/*`, `/memory/clear` pipeline. Its production logic, old mode orchestration, context and credit accounting remain untouched. That old implementation still refers to `env.VIKTOR_WEBHOOK_URL` and `env.CALLBACK_SECRET`; the new Chat tab neither reads them nor needs them. Re-enabling the old pipeline is a separate change. Its old prompt/result bounds do not apply to the new chat.
 
@@ -124,7 +124,15 @@ The add-on and backup checker still do one manual-redirect **HEAD** with a 900 m
 | `POST /api/chat/send` | Protected persisted asynchronous send. |
 | `GET /api/chat/jobs/:id`, `POST /api/chat/jobs/:id/cancel` | Protected polling / stop waiting. |
 | `POST /api/chat/callback/:id?token=...` | One-message capability; no session/origin required. |
+| `GET/POST /api/settings` | Extended settings (the `/settings` fields plus Jobs, pool and context-bus controls), strict validation. `/settings` is unchanged. |
+| `GET/POST /api/projects`, `PATCH/DELETE /api/projects/:id` | Projects (pinned objective, memory tier, scope lock, primary endpoint, failover). |
+| `GET/DELETE /api/projects/:id/context-bus` | Read or clear a project's zero-credit handoff packets. |
+| `GET/POST /api/jobs`, `GET /api/jobs/:id`, `POST /api/jobs/:id/resume`, `POST /api/jobs/:id/cancel` | Persistent Jobs; reads also reattach interrupted jobs. |
+| `GET/POST /api/pool/endpoints`, `PATCH/DELETE /api/pool/endpoints/:id` | Pool endpoints: masked labels only, same-workspace confirmation required. |
+| `POST /api/pool/sync`, `GET /api/pool/status` | Cooldown-respecting credit refresh and freshness-labelled guardrail status. |
 | Legacy `/run`, `/callback`, `/job/*`, `/memory/clear` | Paused / 503 unchanged. |
+
+Every `/api/projects`, `/api/jobs`, `/api/pool` and `/api/settings` request (reads included) needs the signed-in session and a same-origin request.
 
 ## Development and verification
 
@@ -132,11 +140,12 @@ Node 22, built-in `node:sqlite`, no install step:
 
 ```sh
 node --test test/chat.test.mjs
-node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs
+node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs test/keyless-billing.test.mjs test/router-jobs.test.mjs
 node --check worker.js && node --check webhook-chat.js
 # Actual workerd + local D1, fail-closed synthetic outbound service:
 npm install --prefix /tmp/router-workerd miniflare@5.20261208.1 esbuild@0.28.2
 WORKERD_TEST_MODULES=/tmp/router-workerd/node_modules node test/workerd-chat.cjs
+WORKERD_TEST_MODULES=/tmp/router-workerd/node_modules node test/workerd-jobs.cjs
 node test/dev-server.mjs
 # Explicit local asynchronous webhook/callback fixture, never a paid agent:
 PREVIEW_WORKSPACE=1 PORT=8788 node test/dev-server.mjs
@@ -279,3 +288,15 @@ prominently with independent zero/unavailable/stale states and a shared-billing
 caveat. The orb is labelled Pools rather than repeating a billing-only zero.
 This display change does not alter the bridge/callback protocol, enable polling,
 request more account data, or change manual refresh.
+
+
+## Projects, Jobs, pool failover and the context bus
+
+Backend in `router-jobs.mjs`; the mobile UI for it follows in its own change. The full request/response contract is in the pull request that added it.
+
+- **A Job** is a prompt sent as a normal Chat message (same one-message callback capability, same `workspace_chat_*` storage, so it shows up in its chat), tracked in `router_jobs` with status `queued`, `running`, `handed_off`, `paused_limit`, `paused_topup`, `paused_manual`, `completed` or `failed`. The owner's words are saved; only the dispatch carries the rules/context block.
+- **Settings** (`/api/settings`): `persistent_mode` (on), `pool_failover` (on), `low_credit_floor` (1500), `default_job_credit_limit` (0 = none), `protect_topup` (on), `scope_lock` (`strict`/`scoped`/`wide`, default `scoped`), `plan_first` (off), `auto_attach_context` (on). Stored values are clamped on read; writes are strictly validated.
+- **Pool**: the primary Chat connection, then enabled, confirmed add-on endpoints by `priority_order`. Adding one needs `same_workspace: true` and the usual HEAD-only check; links saved before this change are `unconfirmed` and get no work until confirmed. Labels are masked; URLs are never returned. A dispatch refusal, network error or no 2xx within `job_timeout_s` (the delivery deadline, not a generation limit) hands the job to the next endpoint with a handoff packet, `handoff_count + 1`, `handed_off` → `running`. The old endpoint's capability is cancelled; a timed-out run may still use credits and its late answer is ignored.
+- **Persistent Mode**: job state lives in D1. Reading `/api/jobs` or `/api/jobs/:id` reattaches: interrupted dispatches resume (or become `paused_manual` when Persistent Mode is off), finished messages settle and `paused_topup` jobs resume once credits allow. A transient failure (network, timeout, 5xx, 408/425/429) gets **one** retry of the identical payload; `job_id` is the idempotency key for the handler.
+- **Credit guardrails** use the cached bridge snapshot (or the optional API adapter) with `synced_at`, `age_ms` and `stale`. Before each dispatch and after each job callback the Router asks for a refresh through the existing bridge rules (30-second cooldown, approved source and origin only) or the API cache (60 seconds). `protect_topup` pauses a job (`paused_topup`) when billing + reward credits are at or below the floor while top-up credits remain; resume with `approve_topup: true`. Below the floor without top-up at risk the job runs and reports `low_credit`. A per-job `credit_limit` pauses a running job (`paused_limit`) once the workspace total has dropped by that much since dispatch; resume with a higher limit or 0. **Every pool endpoint shares this one workspace's credits, so credit guardrails pause rather than fail over.** Spend is a workspace-balance delta and can include other activity in the workspace at the same time.
+- **Context bus** (`router_context_bus`): completion, pauses and handoffs write a short deterministic packet (goal, completed, remaining; 0 credits, no network). With `auto_attach_context` and a project, the newest two packets plus the pinned objective are put in front of the job prompt; the scope-lock rule and the plan-first line are always included. 20 packets are kept per project.
