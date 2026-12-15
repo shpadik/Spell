@@ -358,3 +358,61 @@ Offline tests: `node --test test/integrations.test.mjs`. Browser proof:
 `PROOF_DIR` optionally captures the phone and desktop states. These fixtures do
 not prove live native-handler support or real provider approval; no production
 OAuth, account, webhook, Cloudflare deployment or D1 data is touched.
+
+
+## Bounded coding runs
+
+The top-center heading is intentionally blank for a future replacement. The existing pearl
+controls and private Chat stay intact. **Start job** still offers a focused Agent job; choose
+Orchestrator or Swarm for tracked milestones. **☰ → Coding runs → Start job** also starts a
+tracked, single-milestone Agent run. Tracked runs require a saved job/context-bus container.
+
+- **Agent**: one focused dispatch. **Orchestrator**: sequential milestones driven by structured
+  callback handoffs. **Swarm**: at most three roles per wave (read-only planner/scout,
+  builder, read-only verifier). Role scope is an instruction to the workspace handler, not a
+  new filesystem permission boundary. Only the builder is instructed to edit implementation.
+- Every role returns JSON: `complete`, `files_touched`, `current_state`, `key_decisions`,
+  `exact_next_step`. Only explicit verified completion ends a multi-step objective; invalid
+  output remains readable context and the milestone limit bounds further work.
+- The unified endpoint list shows priority, last delivery state and measured latency (or
+  unavailable). Legacy endpoints need an explicit same-workspace confirmation. No balance is
+  pooled across accounts and no manual credit figure or invented combined meter is displayed.
+- Settings has a separate **wrap-up floor** (default 500). The existing low-credit/protected
+  top-up threshold stays 1,500, deliberately preserving existing owner settings and protections.
+  At/below the wrap-up floor, a tracked run stops launching normal work and enters
+  `wrapping_up`. Already accepted roles finish before the single final stabilization/handoff
+  dispatch, avoiding concurrent edits with wrap-up. That callback is cached and the run pauses.
+  Zero known spendable credits, protected top-up or a role's spending limit always win: no
+  wrap-up request bypasses them. Unknown/stale snapshots remain labelled and cannot guarantee
+  a spending cap. Real spend is workspace-wide, not isolated attribution.
+- Structured handoffs are retained densely (up to 24,000 characters per packet; newest 20
+  packets per saved job) and attached to later roles. URLs, labelled credentials and callback
+  hashes are scrubbed; raw connection URLs and callback capabilities stay server-only.
+- Persistent Mode uses `*/2 * * * *`. It is a bounded heartbeat, **not** a continuously running
+  model: one run and one launch/delivery slot per tick; live-view checks also advance slots.
+  Reserving a Job and delivering it occur in separate invocations to honor D1 Free's
+  50-query budget. Swarm roles can overlap after their separate slots launch.
+  Only an actual schema upgrade uses a schema-only tick; a persisted schema version lets every later cold heartbeat progress without browser activity.
+- Delivery retries reuse the same message capability/idempotency key. Refusal/HTTP timeout
+  failover yields before trying the next confirmed endpoint. A crash after sending begins or
+  an accepted callback that expires pauses for review instead of risking another paid run.
+  Heartbeats use only the callback origin validated and stored on authenticated start; there
+  is no guessed production origin or fallback destination.
+
+Private same-origin API: `POST /api/orchestrator` with `project_id`, `objective`, `mode`,
+`max_steps` (1–50, default 12), `persistent_mode`, `failover_enabled`; `GET /api/orchestrator`;
+`GET /api/orchestrator/:id` (run, tasks, handoff cache);
+`POST /api/orchestrator/:id/{pause,resume,stop}`. Resume requires recovered credits above the
+wrap-up floor, keeps cached handoffs and skips old interrupted slots rather than resending them.
+Stopped/completed runs cannot resume. Wrap-up waves have independent monotonic wave IDs:
+they do not consume the normal-milestone budget or count as Agent implementation completion.
+After a refill, an initially wrapped run can still execute its first normal milestone with
+the cached exact next step. Only the newest wrap-up's own callback settles that wrap.
+The normal milestone cap remains in force across refills. Review max-step pauses before
+starting a new bounded run.
+
+Local proof only: `node --test test/*.test.mjs`, `test/ui-orchestrator.cjs` through real mobile
+controls and `test/workerd-jobs.cjs` against bundled workerd/local D1. Tests assert concurrent
+claims, staged swarm/failover, wrap-up precedence, redaction, scheduled advancement and per-
+invocation D1 counts (batches count once). No live agent, webhook, billing account or deploy is
+used. Merging main still follows this repository's existing deployment workflow.

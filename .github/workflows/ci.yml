@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 22
       - name: Syntax
-        run: node --check worker.js && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check keyless-billing.mjs && node --check router-jobs.mjs && node --check workspace-integrations.mjs && node --check test/ui-integrations.cjs && node --check test/workerd-integrations.cjs && node --check test/workerd-jobs.cjs && node --check test/workerd-billing.cjs && node --check test/ui-keyless-billing.cjs && node --check test/ui-credit-pools.cjs && node --check test/ui-chat.cjs && node --check test/ui-home.cjs && node --check test/ui-jobs.cjs && node --check test/ui-settings.cjs
+        run: node --check worker.js && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check keyless-billing.mjs && node --check router-jobs.mjs && node --check workspace-integrations.mjs && node --check test/ui-integrations.cjs && node --check test/workerd-integrations.cjs && node --check test/workerd-jobs.cjs && node --check test/workerd-billing.cjs && node --check test/ui-keyless-billing.cjs && node --check test/ui-credit-pools.cjs && node --check test/ui-chat.cjs && node --check test/ui-home.cjs && node --check test/ui-jobs.cjs && node --check test/ui-settings.cjs && node --check test/ui-orchestrator.cjs
       - name: Worker and chat tests
         run: node --test test/worker.test.mjs test/chat.test.mjs test/password.test.mjs test/keyless-billing.test.mjs test/router-jobs.test.mjs test/integrations.test.mjs
       - name: Install isolated workerd test tooling
@@ -42,3 +42,5 @@ jobs:
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-integrations.cjs
       - name: Password changes, remembered devices and tabbed Settings
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-settings.cjs "$PWD" "$RUNNER_TEMP/router-sessions"
+      - name: Coding run mobile launch and handoff (local fixtures)
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-orchestrator.cjs

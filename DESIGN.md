@@ -89,3 +89,17 @@ complete failures preserve old values as stale. No redesign or external font.
 Local browser fixture covers real sign-in/connect/refresh/disconnect/Settings/Chat,
 plus zero/stale/error/partial layouts at 1440/768/390/320px. These are explicitly
 fabricated account values, not proof of live external billing delivery.
+
+
+## Coding run controls
+
+The pearl native-control kit gains Mode, Maximum milestones and Wrap-up floor fields;
+a Coding runs drawer entry; a live run sheet with milestone/role records, readable dense
+handoff cards and pause/resume/stop. Start job preserves the existing focused Agent path;
+the run sheet's Start job also supports a tracked Agent. Top center is deliberately blank:
+no replacement mark or logo. Endpoint rows show priority/status/latency with explicit
+same-workspace confirmation. No cross-account pool language or fabricated credit total.
+The handoff body uses a shared wrapping/preformatted class, not runtime inline styling.
+320/390/768/1440 fixture checks cover overflow, reload, native dialogs and the complete
+launch-to-handoff path. Live agent quality, remote role permission enforcement, installed
+cron execution and deployed CPU/load remain unverified without an authorized deployment.

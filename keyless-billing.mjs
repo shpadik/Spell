@@ -29,7 +29,9 @@ function approvedOrigin(url, env) {
   return url.origin === BRIDGE_ORIGIN || (env.CHAT_LOCAL_PREVIEW === "1" &&
     url.protocol === "http:" && url.hostname === "localhost" && !url.username && !url.password);
 }
+const migrated = new WeakSet();
 async function schema(env) {
+  if (migrated.has(env.DB)) return;
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_chat_connection (
       id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL, updated_at INTEGER NOT NULL)`),
@@ -45,6 +47,7 @@ async function schema(env) {
       ON router_billing_requests(generation,status,expires_at)`),
   ]);
   await q(env, "INSERT OR IGNORE INTO router_billing_bridge (id,generation) VALUES (1,?)",crypto.randomUUID()).run();
+  migrated.add(env.DB);
 }
 async function saved(env) {
   return (await env.DB.prepare("SELECT url FROM router_chat_connection WHERE id=1").first())?.url || null;

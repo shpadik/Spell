@@ -5,7 +5,7 @@ import { webhookChat, chatCallback, jobChat } from "./webhook-chat.js";
 import { integrationsSchema, resetEndpointIntegrations } from "./workspace-integrations.mjs";
 import { webhookMetadata } from "./webhook-metadata.mjs";
 import { readBridge, resetBridge, requestBridge, billingRoute, billingCallback } from "./keyless-billing.mjs";
-import { routerJobsRoute, settleJobCallback, addMissingColumns, POOL_COLUMNS, JOB_SETTING_COLUMNS, JOB_SETTING_DEFAULTS,
+import { routerJobsRoute, orchestratorHeartbeat, settleJobCallback, addMissingColumns, POOL_COLUMNS, JOB_SETTING_COLUMNS, JOB_SETTING_DEFAULTS,
   JOB_SETTING_RULES, SCOPE_LOCKS, CREDIT_MAX, sanitizeJobSettings } from "./router-jobs.mjs";
 
 // This switch controls only the legacy pipeline. The separate Chat tab needs DB.
@@ -368,7 +368,9 @@ const SETTING_RULES = {
   auto_summarize: v => typeof v === "boolean" || "Auto-summarize must be on or off.",
   stage_retry: v => typeof v === "boolean" || "Stage retry must be on or off.",
 };
+const settingsMigrated = new WeakSet();
 async function settingsSchema(env) {
+  if (settingsMigrated.has(env.DB)) return;
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_settings (
       id INTEGER PRIMARY KEY CHECK(id = 1), default_mode TEXT NOT NULL DEFAULT 'auto',
@@ -384,6 +386,7 @@ async function settingsSchema(env) {
   ]);
   // Jobs, pool and context-bus controls: added only when missing, so old rows keep their values.
   await addMissingColumns(env, "router_settings", JOB_SETTING_COLUMNS);
+  settingsMigrated.add(env.DB);
 }
 async function currentSettings(env) {
   const row = await env.DB.prepare("SELECT * FROM router_settings WHERE id = 1").first();
@@ -460,8 +463,8 @@ async function settings(request, env, url, extended = false) {
       next.pinned_objective, next.auto_summarize ? 1 : 0, next.stage_retry ? 1 : 0, next.updated_at);
     if (!extended) await save.run();
     else await env.DB.batch([save, stmt(env, `UPDATE router_settings SET persistent_mode = ?, pool_failover = ?,
-      low_credit_floor = ?, default_job_credit_limit = ?, protect_topup = ?, scope_lock = ?, plan_first = ?,
-      auto_attach_context = ? WHERE id = 1`, next.persistent_mode ? 1 : 0, next.pool_failover ? 1 : 0, next.low_credit_floor,
+      wrap_up_floor = ?, low_credit_floor = ?, default_job_credit_limit = ?, protect_topup = ?, scope_lock = ?, plan_first = ?,
+      auto_attach_context = ? WHERE id = 1`, next.persistent_mode ? 1 : 0, next.pool_failover ? 1 : 0, next.wrap_up_floor, next.low_credit_floor,
       next.default_job_credit_limit, next.protect_topup ? 1 : 0, next.scope_lock, next.plan_first ? 1 : 0,
       next.auto_attach_context ? 1 : 0)]);
     return json({ ok: true, settings: next });
@@ -636,6 +639,9 @@ async function callback(request, env, url, ctx) {
   return json({ ok: true });
 }
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(orchestratorHeartbeat(env, ctx, jobDeps()));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, method = request.method;
     // One page holds chat, sign-in, credits and settings. Old addresses land on it:
@@ -681,7 +687,7 @@ export default {
     const bridgeRoute = path.startsWith("/api/billing/");
     // Projects, Jobs and the pool. /api/settings is the extended settings API; /settings stays as it was.
     const jobsRoute = ["/api/projects", "/api/jobs"].includes(path) || path.startsWith("/api/projects/") ||
-      path.startsWith("/api/jobs/") || path.startsWith("/api/pool/") || path === "/api/integrations" || path.startsWith("/api/integrations/");
+      path === "/api/orchestrator" || path.startsWith("/api/orchestrator/") || path.startsWith("/api/jobs/") || path.startsWith("/api/pool/") || path === "/api/integrations" || path.startsWith("/api/integrations/");
     const apiSettingsRoute = path === "/api/settings" && ["GET", "POST"].includes(method);
     const api = workspaceChatRoute || bridgeRoute || jobsRoute || apiSettingsRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));

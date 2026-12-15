@@ -62,6 +62,20 @@ async function eventually(read, predicate) {
     const cancel = await call("/api/jobs?active=1");
     assert.equal((await cancel.json()).jobs.length, 1);
     console.log("PASS workerd jobs: the next job in the project receives the zero-credit handoff packet");
+    const start = await call("/api/orchestrator", {body:{project_id:project.id,objective:"Synthetic bounded coding objective",mode:"orchestrator",max_steps:2}});
+    assert.equal(start.status,202);
+    const runID=(await start.json()).run.id;
+    const readRun=async()=> (await (await call("/api/orchestrator/"+runID)).json());
+    await eventually(async()=>{await readRun();return state.receipts.length;},n=>n===5);
+    const tracked=state.receipts.at(-1);
+    assert.match(tracked.messages.at(-1).content,/one bounded milestone/);
+    assert.equal((await call(tracked.callback_url,{cookie:"",body:{job_id:tracked.job_id,status:"done",answer:JSON.stringify({
+      complete:true,files_touched:["worker.js"],current_state:"Verified",key_decisions:["Single workspace"],exact_next_step:"None"
+    })}})).status,200);
+    const trackedDone=await eventually(readRun,data=>data.run.status==="completed");
+    assert.equal(trackedDone.tasks.length,1);
+    assert.ok(trackedDone.packets.some(p=>p.completed_summary.includes("exact_next_step")));
+    console.log("PASS workerd coding run: persisted start → staged dispatch → structured callback → context cache → objective complete");
     assert.deepEqual(state.unexpected, [], "no other destination was contacted");
   } finally { await mf.dispose(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

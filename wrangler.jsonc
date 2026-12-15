@@ -5,6 +5,7 @@
   "compatibility_date": "2026-12-13",
   "workers_dev": true,
   "keep_vars": true,
+  "triggers": { "crons": ["*/2 * * * *"] },
   "observability": { "enabled": true },
   // chat.html (the one page) is imported by worker.js as a text module
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
