@@ -827,3 +827,41 @@ test("cold-only billing-enabled heartbeat retry keeps Free D1 headroom",async()=
   assert.ok(counts.every(n=>n<=50),counts.join(","));
   assert.equal(jobs().at(-1).url,ADDON);
 });
+
+for (const mode of ["agent","orchestrator"]) test(`positive top-up resume preserves the first bounded ${mode} objective`,async()=>{
+  await setSettings({protect_topup:false});await snapshot({billing:400,top_up:0,reward:0});
+  const run=await startRun({mode,max_steps:1,failover_enabled:false});
+  const wrap=await launched(run);
+  await finish(wrap,{answer:JSON.stringify({complete:true,current_state:"Stabilized only",exact_next_step:"Implement original objective now."})});
+  assert.equal((await detail(run.id)).run.step_count,0,"wrap is not an implementation milestone");
+  await snapshot({billing:3000,top_up:0,reward:0});
+  assert.equal((await call("/api/orchestrator/"+run.id+"/resume",{method:"POST",body:{}})).status,200);
+  const regular=await launched(run,2);
+  assert.match(JSON.stringify(regular.messages),/Implement original objective now/);
+  assert.doesNotMatch(regular.messages.at(-1).content.split("[Task]").at(-1).split("Objective:")[0],/HIGH PRIORITY WRAP-UP/);
+  await finish(regular,{answer:'{"complete":false,"current_state":"One implementation milestone","exact_next_step":"More work"}'});
+  const data=await detail(run.id);
+  assert.equal(data.run.step_count,1);
+  assert.equal(data.run.status,mode==="agent"?"completed":"paused_limit");
+  for(let i=0;i<3;i++)await detail(run.id);
+  assert.equal(jobs().length,2,"one wrap plus at most one paid normal milestone");
+});
+test("a later wrap waits for its own callback, and stop is terminal after recovery",async()=>{
+  await setSettings({protect_topup:false});await snapshot({billing:400,top_up:0,reward:0});
+  const run=await startRun({max_steps:2});
+  await finish(await launched(run),{answer:'{"complete":true,"exact_next_step":"Implement from saved cache"}'});
+  await snapshot({billing:3000,top_up:0,reward:0});
+  await call("/api/orchestrator/"+run.id+"/resume",{method:"POST",body:{}});
+  const regular=await launched(run,2);
+  await snapshot({billing:400,top_up:0,reward:0});
+  await finish(regular,{answer:'{"complete":false,"exact_next_step":"Verify changes"}'});
+  const later=await launched(run,3);
+  assert.equal((await detail(run.id)).run.status,"wrapping_up","old wrap cannot settle the new one");
+  assert.equal((await detail(run.id)).run.step_count,1);
+  await finish(later,{answer:'{"complete":false,"exact_next_step":"Verify after refill"}'});
+  assert.equal((await detail(run.id)).run.status,"paused_topup");
+  await call("/api/orchestrator/"+run.id+"/stop",{method:"POST",body:{}});
+  await snapshot({billing:3000,top_up:0,reward:0});
+  assert.equal((await call("/api/orchestrator/"+run.id+"/resume",{method:"POST",body:{}})).status,409);
+  assert.equal((await detail(run.id)).run.status,"stopped");assert.equal(jobs().length,3);
+});

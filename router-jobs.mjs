@@ -1175,7 +1175,7 @@ export async function advanceRun(env, url, ctx, deps, id, { dispatch = true } = 
     if (changes.length) { await env.DB.batch(changes); tasks = await tasksFor(env, id); }
     const decision = runCreditDecision(await currentCredits(env), settings);
     if (decision.status) { await pauseRunJobs(env, deps, run, decision.status, decision.reason); return; }
-    if (run.wrap_up_sent && tasks.some(t => t.role === "wrap-up" && t.status === "completed")) {
+    if (run.wrap_up_sent && tasks.filter(t => t.role === "wrap-up").at(-1)?.status === "completed") {
       await pauseRunJobs(env, deps, run, "paused_topup", "Wrap-up cached. Add credits and resume from the handoff.");
       return;
     }
@@ -1192,7 +1192,8 @@ export async function advanceRun(env, url, ctx, deps, id, { dispatch = true } = 
       pending = null;
     }
     if (!pending && !active.length) {
-      const latestWave = tasks.filter(t => t.wave === run.step_count && t.status === "completed");
+      const normalWave = Math.max(0, ...tasks.filter(t => t.role !== "wrap-up").map(t => t.wave));
+      const latestWave = tasks.filter(t => t.role !== "wrap-up" && t.wave === normalWave && t.status === "completed");
       const complete = latestWave.length && latestWave.every(t => {
         try { return JSON.parse(t.output_summary).complete === true; } catch { return false; }
       });
@@ -1207,14 +1208,16 @@ export async function advanceRun(env, url, ctx, deps, id, { dispatch = true } = 
       // Callback invocations cache and settle only. Poll/heartbeat dispatches
       // the next wave, leaving D1 headroom for callback persistence and billing.
       if (!dispatch) return;
-      const wrapping = run.status === "wrapping_up", wave = run.step_count + 1;
+      const wrapping = run.status === "wrapping_up", wave = Math.max(0, ...tasks.map(t => t.wave)) + 1;
+      // Wave IDs include wrap-ups; the hard normal-work budget does not.
+      const normalSteps = run.step_count + (wrapping ? 0 : 1);
       const roles = wrapping ? ["wrap-up"] : run.mode === "swarm" ? ["planner/scout", "builder", "verifier"] : ["agent"];
       const context = tasks.filter(t => t.status === "completed").slice(-3).map(t => `${t.role}: ${t.output_summary}`).join("\n").slice(-12000);
       const statements = [q(env, `UPDATE router_orchestrator_runs SET step_count = ?, wrap_up_sent = ?, updated_at = ? WHERE id = ?`,
-        wave, wrapping ? 1 : run.wrap_up_sent, now, id)];
+        normalSteps, wrapping ? 1 : run.wrap_up_sent, now, id)];
       for (const role of roles) statements.push(q(env, `INSERT INTO router_agent_tasks
         (id, run_id, job_id, role, prompt, status, wave, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'reserved', ?, ?, ?)`,
-      crypto.randomUUID(), id, crypto.randomUUID(), role, runPrompt({...run, step_count: wave}, role, context), wave, now, now));
+      crypto.randomUUID(), id, crypto.randomUUID(), role, runPrompt({...run, step_count: normalSteps}, role, context), wave, now, now));
       await env.DB.batch(statements);
       run = await runRow(env, id); tasks = await tasksFor(env, id); pending = tasks.find(t => t.status === "reserved");
     }
@@ -1253,12 +1256,11 @@ async function orchestratorRoute(request, env, url, ctx, deps, cold = false) {
     const id = crypto.randomUUID(), now = Date.now();
     // Only one live run per saved job. Batch keeps competing starts single-owner.
     const inserted = await q(env, `INSERT INTO router_orchestrator_runs
-      (id, project_id, mode, objective, status, max_steps, persistent_mode, created_at, updated_at, callback_origin)
-      SELECT ?, ?, ?, ?, 'running', ?, ?, ?, ?, ? WHERE NOT EXISTS
+      (id, project_id, mode, objective, status, max_steps, persistent_mode, created_at, updated_at, callback_origin, failover_enabled)
+      SELECT ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
       (SELECT 1 FROM router_orchestrator_runs WHERE project_id = ? AND status NOT IN ('completed','stopped'))`,
-    id, data.project_id, mode, objective, max, data.persistent_mode === false ? 0 : 1, now, now, origin, data.project_id).run();
+    id, data.project_id, mode, objective, max, data.persistent_mode === false ? 0 : 1, now, now, origin, data.failover_enabled === false ? 0 : 1, data.project_id).run();
     if (!inserted.meta?.changes) return reply({ error: "This job already has an unfinished run. Resume or stop it." }, 409);
-    await q(env, "UPDATE router_orchestrator_runs SET failover_enabled = ? WHERE id = ?", data.failover_enabled === false ? 0 : 1, id).run();
     await q(env, "UPDATE router_projects SET execution_mode = ?, max_steps = ? WHERE id = ?", mode, max, data.project_id).run();
     // Start returns promptly; the next private live-view poll advances one slot.
     return reply({ run: publicRun(await runRow(env, id)) }, 202);
@@ -1278,7 +1280,7 @@ async function orchestratorRoute(request, env, url, ctx, deps, cold = false) {
   if (method !== "POST" || !action) return reply({ error: "Not found." }, 404);
   if (action === "resume") {
     if (!run.status.startsWith("paused_")) return reply({ error: "Only a paused run can resume." }, 409);
-    if (run.step_count >= run.max_steps && !run.wrap_up_sent) return reply({ error: "Milestone limit reached; start a new run after review." }, 409);
+    if (run.step_count >= run.max_steps) return reply({ error: "Milestone limit reached; start a new run after review." }, 409);
     const decision = runCreditDecision(await currentCredits(env), await readSettings(env, deps));
     if (decision.status || decision.wrap) return reply({ error: decision.reason || "Add credits above the wrap-up floor before resuming." }, 409);
     await retireRunSlots(env, id);

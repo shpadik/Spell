@@ -404,7 +404,12 @@ Private same-origin API: `POST /api/orchestrator` with `project_id`, `objective`
 `GET /api/orchestrator/:id` (run, tasks, handoff cache);
 `POST /api/orchestrator/:id/{pause,resume,stop}`. Resume requires recovered credits above the
 wrap-up floor, keeps cached handoffs and skips old interrupted slots rather than resending them.
-Stopped/completed runs cannot resume. Review max-step pauses before starting a new bounded run.
+Stopped/completed runs cannot resume. Wrap-up waves have independent monotonic wave IDs:
+they do not consume the normal-milestone budget or count as Agent implementation completion.
+After a refill, an initially wrapped run can still execute its first normal milestone with
+the cached exact next step. Only the newest wrap-up's own callback settles that wrap.
+The normal milestone cap remains in force across refills. Review max-step pauses before
+starting a new bounded run.
 
 Local proof only: `node --test test/*.test.mjs`, `test/ui-orchestrator.cjs` through real mobile
 controls and `test/workerd-jobs.cjs` against bundled workerd/local D1. Tests assert concurrent
