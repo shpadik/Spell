@@ -427,7 +427,15 @@ export async function webhookChat(request, env, url, ctx) {
   })) });
   await schema(env); await expire(env);
   if (path === "/threads" && method === "GET")
-    return reply({ threads: (await env.DB.prepare("SELECT id, title, updated_at, active_job FROM workspace_chats ORDER BY updated_at DESC LIMIT 50").all()).results });
+    // project_id groups a chat under the job its newest job-bound message used
+    // (or the Router job that owns it). Read-only: nothing is moved or rewritten.
+    return reply({ threads: (await env.DB.prepare(`SELECT c.id, c.title, c.updated_at, c.active_job,
+      COALESCE((SELECT json_extract(m.metadata, '$.project_id') FROM workspace_chat_messages m
+          WHERE m.chat_id = c.id AND m.role = 'user' AND json_extract(m.metadata, '$.project_id') IS NOT NULL
+          ORDER BY m.seq DESC LIMIT 1),
+        (SELECT j.project_id FROM router_jobs j WHERE j.chat_id = c.id AND j.project_id IS NOT NULL
+          ORDER BY j.created_at DESC LIMIT 1)) AS project_id
+      FROM workspace_chats c ORDER BY c.updated_at DESC LIMIT 50`).all()).results });
   const threadID = path.startsWith("/threads/") ? path.slice(9) : "";
   if (idOK(threadID)) {
     if (method === "GET") {

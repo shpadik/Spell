@@ -558,6 +558,80 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .preset-bar.aura input::-moz-range-thumb{width:72px;height:72px;border:0}
 .preset-bar.aura .energy-liquid{left:calc(36px + (100% - 72px)*var(--progress));width:36px;height:36px;margin:-18px 0 0 -18px;background:none;box-shadow:none;z-index:2}
 .preset-bar.aura input:focus-visible~.energy-liquid{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--link)}
+
+/* IDE activity (Codex-inspired): an inline timeline built only from observed
+   public states, a Working timer above the composer, and folders + recents. */
+.activity{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.activity li.update{font:400 14px/1.6 var(--font);color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;animation:stepIn .4s cubic-bezier(.16,1,.3,1) both}
+.pending.calm>[role=status]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pending.calm #checkReply{justify-self:start;font-size:12px;opacity:.75}
+.pending #liveReply.public-progress{border:0;padding:0;margin:10px 0 4px}
+.pending #liveReply .message-body{font-size:14px;line-height:1.6;color:var(--text)}
+.file-activity{margin:10px 0 2px}
+.file-activity>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:32px;padding:0 4px;cursor:pointer;font:500 13px var(--font);color:var(--faint);border-radius:10px}
+.file-activity>summary::-webkit-details-marker{display:none}
+.file-activity>summary:hover{color:var(--muted)}
+.file-activity>summary svg{flex:none;width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.file-activity .fa-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-activity .fa-name{font-weight:600;color:var(--muted)}
+.file-activity[open]>.edit-card{animation:folderIn .26s cubic-bezier(.16,1,.3,1)}
+.rail{display:none}
+.rail-head{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 10px}
+.rail-head b{font-size:15px;font-weight:650}
+.rail .chat-row,.history .chat-row{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--muted);font:500 13.5px var(--font);text-align:left;cursor:pointer}
+.rail .chat-row:hover{background:rgba(255,255,255,.8);color:var(--text)}
+.rail .chat-row[aria-current=true]{background:#fff;color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--border)}
+.folder-new{display:block;border:0;background:none;color:var(--link);font:500 12.5px var(--font);min-height:32px;padding:0 10px;cursor:pointer;border-radius:10px}
+.folder-new:hover{background:rgba(255,255,255,.8)}
+#railNav{flex:1;overflow:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px}
+@media(min-width:1180px){
+ .rail:not([hidden]){display:flex;flex-direction:column;position:fixed;z-index:3;left:0;top:0;bottom:0;width:264px;padding:max(16px,env(safe-area-inset-top)) 10px 14px;background:rgba(252,251,255,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-right:1px solid var(--border)}
+ body.rail-on .shell{margin-left:max(284px,calc((100vw - 780px)/2))}
+ body.rail-on.code-open .rail{display:none}
+ body.rail-on.code-open .shell{margin-left:0}
+}
+.activity li{display:flex;align-items:center;gap:8px;min-height:26px;font:500 13px/1.4 var(--font);color:var(--faint);animation:stepIn .32s cubic-bezier(.16,1,.3,1) both}
+.activity li svg,.step-icon{flex:none;width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.activity li[data-tone=warn]{color:#9a5b12}
+.activity li b{font-weight:600;color:var(--muted)}
+.activity li.bump{animation:stepBump .5s ease}
+@keyframes stepIn{from{opacity:0;transform:translateY(5px)}}
+@keyframes stepBump{50%{color:var(--muted)}}
+.pending{display:grid;gap:2px}
+.pending .live{margin:2px 0 6px 6px}
+.pending [role=status] strong{font-size:12.5px}
+.think-toggle .step-icon{color:var(--accent);animation:spin 1.6s linear infinite}
+.working-pill{display:flex;align-items:center;gap:7px;width:max-content;margin:0 auto 8px;padding:5px 12px 5px 9px;border-radius:999px;font:600 12.5px var(--font);color:var(--muted);background:var(--glass);box-shadow:0 0 0 1px var(--border),0 4px 14px rgba(70,50,150,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);animation:stepIn .3s ease both}
+.working-pill[hidden]{display:none}
+.working-pill .orbit{position:relative;width:16px;height:10px}
+.working-pill .orbit i{position:absolute;top:2px;width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.75;animation:orbit 1.4s ease-in-out infinite}
+.working-pill .orbit i+i{animation-delay:-.7s;background:#c06cc9}
+.working-pill[data-state=paused] .orbit i{animation:none;background:var(--dot)}
+@keyframes orbit{0%,100%{left:0;transform:scale(.7)}50%{left:10px;transform:scale(1)}}
+.working-time{font-variant-numeric:tabular-nums;font-weight:500;color:var(--faint)}
+.messages .message details.disclosure-pill{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;margin:0 0 2px}
+.messages .message details.disclosure-pill>summary{min-height:30px;padding:0 4px;font-weight:500}
+.messages .message details.disclosure-pill>summary:hover{color:var(--muted)}
+.messages .message .disclosure-pill pre{padding:2px 4px 8px 12px;margin-left:5px;border-left:1.5px solid rgba(150,128,236,.22)}
+.history-section{margin:0 0 6px}
+.history-section>summary,.folder>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border-radius:12px;cursor:pointer;color:var(--muted);font:600 13px var(--font)}
+.history-section>summary{min-height:34px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
+.history-section>summary::-webkit-details-marker,.folder>summary::-webkit-details-marker{display:none}
+.folder>summary:hover,.history-section>summary:hover{background:rgba(255,255,255,.75);color:var(--text)}
+.folder>summary svg,.history-section>summary svg{flex:none;width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.history-section>summary svg{width:12px;height:12px;transition:transform .2s}
+.history-section:not([open])>summary svg{transform:rotate(-90deg)}
+.folder .folder-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folder .count{font-weight:500;color:var(--faint);font-size:12px}
+.folder .shut{display:none}.folder:not([open]) .shut{display:block}.folder:not([open]) .opened{display:none}
+.folder-chats{padding-left:16px}
+.folder[open]>.folder-chats,.history-section[open]>.section-chats{animation:folderIn .26s cubic-bezier(.16,1,.3,1)}
+@keyframes folderIn{from{opacity:0;transform:translateY(-4px)}}
+.history .chat-row{display:flex;align-items:center;gap:8px}
+.chat-row .chat-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-row .chat-meta{flex:none;font-size:11.5px;font-weight:500;color:var(--faint)}
+.chat-row .spinner{flex:none;width:12px;height:12px;border-radius:50%;border:1.6px solid rgba(90,63,224,.22);border-top-color:var(--accent);animation:spin .9s linear infinite}
+.folder-empty{margin:0;padding:6px 10px 8px;font-size:13px;color:var(--faint)}
 </style>
 </head>
 <body data-chat-enabled="__CHAT_ENABLED__">
@@ -583,6 +657,10 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <p class="error" id="gateErr" role="alert"></p>
   </form>
 </section>
+<aside id="chatRail" class="rail" aria-label="Chats" hidden>
+  <div class="rail-head"><b>Chats</b><button id="railNew" class="ib" type="button" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div id="railNav"></div>
+</aside>
 <div id="app" class="shell" hidden>
   <header class="top">
     <button class="ib" id="openHistory" aria-label="Chats" aria-haspopup="dialog" aria-controls="historyDialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
@@ -619,17 +697,19 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <aside class="notice" id="setupNotice"><strong id="noticeTitle">Connecting your workspace</strong><span id="noticeText">Checking the Viktor webhook connection…</span><br><button id="openConnection" type="button" class="linkbtn">Connect Viktor</button></aside>
     </section>
     <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
-    <div class="pending" id="pending" hidden>
-      <button type="button" class="think-toggle" id="thinkToggle" aria-expanded="true" aria-controls="liveReply" disabled><span class="think-text"><span class="think-label" id="thinkLabel">Thinking</span><span class="think-sheen" aria-hidden="true"><span id="thinkSheenText">Thinking</span></span></span><svg class="think-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg></button>
+    <div class="pending calm" id="pending" hidden>
+      <ol class="activity" id="activityLog" aria-label="Earlier public updates for this reply"></ol>
+      <article class="message live public-progress" id="liveReply" hidden aria-label="Reasoning update from the webhook">
+        <div class="message-body" id="liveReplyBody" role="status" aria-live="polite" aria-atomic="true"></div>
+      </article>
+      <button type="button" class="think-toggle" id="thinkToggle" aria-expanded="true" aria-controls="liveReply" disabled><svg class="step-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg><span class="think-text"><span class="think-label" id="thinkLabel">Thinking</span><span class="think-sheen" aria-hidden="true"><span id="thinkSheenText">Thinking</span></span></span><svg class="think-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg></button>
       <div role="status" aria-live="polite" aria-atomic="true"><strong id="pendingTitle"></strong><p id="pendingDetail"></p></div>
       <button type="button" class="linkbtn" id="checkReply">Check for reply</button>
     </div>
-    <article class="message live public-progress" id="liveReply" hidden aria-label="Reasoning update from the webhook">
-      <div class="message-body" id="liveReplyBody" role="status" aria-live="polite" aria-atomic="true"></div>
-    </article>
   </main>
   <div class="compose">
     <p class="error" id="error" role="alert"></p>
+    <div class="working-pill" id="workingPill" title="Time since this message was saved" hidden><span class="orbit" aria-hidden="true"><i></i><i></i></span><span id="workingLabel">Waiting</span><span class="working-time" id="workingTime"></span></div>
     <div class="code-context" id="codeContextBar" hidden>
       <button type="button" class="context-pill" id="codeContext" aria-pressed="true"><span aria-hidden="true">📄</span><span class="context-label" id="codeContextLabel"></span><span class="context-state" id="codeContextState">Attached</span></button>
       <p class="context-note" id="codeContextNote" role="status" aria-live="polite"></p>
@@ -717,7 +797,6 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <button id="menuSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg>Credits &amp; settings</button>
     <button id="menuConnection" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Viktor connection</button>
   </nav>
-  <div class="history-head"><span class="eyebrow">Past chats</span></div>
   <div id="history" class="history" aria-label="Past chats"></div>
   <div class="menu-foot"><span>Private to your workspace</span><button id="menuLock" class="linkbtn quiet" type="button">Lock</button></div>
 </dialog>
@@ -2460,7 +2539,8 @@ if ("serviceWorker" in navigator) {
   "use strict";
   const $ = id => document.getElementById(id), levels = ["low","medium","high","xhigh","max"];
   let authenticated = false, configured = false, catalog = [], selected = null, attachments = [];
-  let current = crypto.randomUUID(), messages = [], activeJob = null, busy = false, preparing = false, generation = 0, checking = false;
+  let current = crypto.randomUUID(), messages = [], activeJob = null, busy = false, preparing = false, generation = 0, checking = false, submitting = false, sendStartedAt = 0;
+  const drafts = new Map(); // Per-chat composer drafts: switching never drops or moves one.
   const providers = {anthropic:"Anthropic",openai:"OpenAI",google:"Google",xai:"xAI"};
   // Provider marks: the preview's inline symbols (#p-anthropic …), drawn with <use>.
   const providerIcon = provider => { const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"); svg.setAttribute("class","pi"); svg.setAttribute("viewBox","0 0 24 24"); svg.setAttribute("aria-hidden","true");
@@ -2888,6 +2968,8 @@ if ("serviceWorker" in navigator) {
   }
   function endSession(message = "") {
     cancelSpeech();
+    drafts.clear(); threadJobs = new Map(); $("chatRail").hidden = true; document.body.classList.remove("rail-on"); $("railNav").replaceChildren(); $("activityLog").replaceChildren();
+    try { for (const key of Object.keys(sessionStorage)) if (key.startsWith(UPDATES)) sessionStorage.removeItem(key); } catch { /* Storage is optional. */ }
     authenticated = false; generation++; activeJob = null; busy = false; preparing = false;
     resetJobs();
     settingsSheet().signedOut?.();
@@ -2944,7 +3026,7 @@ if ("serviceWorker" in navigator) {
     const progress = savedPending && activeJob.progress;
     $("liveReply").hidden = !progress || $("thinkToggle").getAttribute("aria-expanded")==="false";
     $("thinkToggle").disabled = !progress;
-    const label = progress ? "Reasoning" : "Thinking";
+    const label = progress && Date.now() - progress.updated_at < REPLY_NOTICE_MS ? "Working" : "Waiting for Viktor";
     if ($("thinkLabel").textContent !== label) $("thinkLabel").textContent = $("thinkSheenText").textContent = label;
     if ($("liveReplyBody").textContent !== (progress?.answer || ""))
       $("liveReplyBody").textContent = progress?.answer || "";
@@ -2969,6 +3051,7 @@ if ("serviceWorker" in navigator) {
         "No new public update for over a minute. Router is still waiting for the final reply. You can check again or reload safely. Do not resend; it may start another paid run." :
         "This is a public progress snapshot from the webhook, not live private reasoning or the final answer. Updates appear as they arrive. You can reload safely; do not resend.";
     }
+    renderActivity(savedPending, accepted, uncertain, progress);
     // Avoid re-announcing an unchanged live region on each timer tick/poll.
     if ($("pendingTitle").textContent !== title) $("pendingTitle").textContent = title;
     if ($("pendingDetail").textContent !== detail) $("pendingDetail").textContent = detail;
@@ -2977,6 +3060,59 @@ if ("serviceWorker" in navigator) {
     if ($("checkReply").disabled !== checking) $("checkReply").disabled = checking;
     const checkText = checking ? "Checking for reply…" : "Check for reply";
     if ($("checkReply").textContent !== checkText) $("checkReply").textContent = checkText;
+  }
+  // Activity timeline: only states Router itself observed (saved job, webhook
+  // acceptance, public progress snapshots). No private reasoning, tools or files.
+  const NS="http://www.w3.org/2000/svg";
+  const svgPaths=(paths,cls)=>{const svg=document.createElementNS(NS,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");if(cls)svg.setAttribute("class",cls);for(const d of paths){const path=document.createElementNS(NS,"path");path.setAttribute("d",d);svg.append(path);}return svg;};
+  const STEP_ICONS={done:["M5 12.5l4.5 4.5L19 7.5"],send:["M4 12l16-8-6 16-2.5-6.5z"],update:["M4 6h16","M4 12h10","M4 18h7"],warn:["M12 8v5","M12 16.5v.5","M10.3 3.9 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"]};
+  function elapsed(ms) {
+    const s=Math.max(0,Math.floor(ms/1000)), m=Math.floor(s/60), h=Math.floor(m/60);
+    return h ? h+"h "+String(m%60).padStart(2,"0")+"m" : m ? m+"m "+String(s%60).padStart(2,"0")+"s" : s+"s";
+  }
+  // Distinct public snapshots this browser observed for one run, in order.
+  // Bounded and deduplicated; only the webhook's own public text is kept.
+  const UPDATES="router-updates:";
+  function observedUpdates(job) {
+    if (!job?.id) return [];
+    let list = [];
+    try { list = JSON.parse(sessionStorage.getItem(UPDATES+job.id) || "[]"); } catch { list = []; }
+    if (!Array.isArray(list)) list = [];
+    const p = job.progress, text = typeof p?.answer === "string" ? p.answer.trim().slice(0, 1200) : "";
+    if (text && Number.isFinite(p.seq) && !list.some(u => u.text === text) && !(list.length && list.at(-1).seq >= p.seq)) {
+      list = [...list, {seq:p.seq, text}].slice(-12);
+      try { sessionStorage.setItem(UPDATES+job.id, JSON.stringify(list)); } catch { /* Storage is optional. */ }
+    }
+    return list;
+  }
+  function renderActivity(savedPending, accepted, uncertain, progress) {
+    const managed = jobHere();
+    const updates = savedPending && progress ? observedUpdates(activeJob) : [];
+    const earlier = updates.length && updates.at(-1).text === (progress.answer || "").trim().slice(0, 1200) ? updates.slice(0, -1) : updates;
+    // Rows are keyed by run and text, so one chat's updates never stay under another's.
+    const run = activeJob?.id || "", list = $("activityLog");
+    if ([...list.children].some((li, i) => li.dataset.run !== run || li.dataset.seq !== String(earlier[i]?.seq) || li.textContent !== earlier[i]?.text)) list.replaceChildren();
+    earlier.slice(list.children.length).forEach(u => { const li = document.createElement("li"); li.className = "update"; li.dataset.run = run; li.dataset.seq = String(u.seq); li.textContent = u.text; list.append(li); });
+    const stale = !!progress && Date.now() - progress.updated_at >= REPLY_NOTICE_MS;
+    const calm = !uncertain && !$("pending").classList.contains("delayed") && !stale;
+    if ($("pending").classList.contains("calm") !== calm) $("pending").classList.toggle("calm", calm);
+    // The pill times the saved message (or the send in flight); "Working" only
+    // once public updates arrive. Managed jobs: their own state and start time.
+    let started = 0, label = "", ticking = true;
+    if (managed && active(managed)) {
+      label = dispatching(managed) ? jobStates[managed.status] : jobStates[managed.status] || "Paused";
+      ticking = dispatching(managed); started = Number.isFinite(managed.created_at) ? managed.created_at : 0;
+    } else if (busy && !managed) {
+      started = savedPending && Number.isFinite(activeJob.created_at) ? activeJob.created_at : submitting && !activeJob ? sendStartedAt : 0;
+      label = progress && !stale ? "Working" : "Waiting";
+    }
+    const show = !!label && (!ticking || !!started);
+    if ($("workingPill").hidden !== !show) $("workingPill").hidden = !show;
+    $("workingPill").dataset.state = ticking ? "live" : "paused";
+    if (!show) return;
+    const time = ticking ? elapsed(Date.now()-started) : "";
+    if ($("workingLabel").textContent !== label) $("workingLabel").textContent = label;
+    if ($("workingTime").textContent !== time) $("workingTime").textContent = time;
   }
   // Independent of polling success, so a failed connection cannot hide the notice.
   setInterval(updatePending, 1000);
@@ -2991,7 +3127,7 @@ if ("serviceWorker" in navigator) {
     $("stop").textContent = managed ? "Pause job" : "Stop waiting";
     $("prompt").placeholder = managed && !busy ? "Job paused · resume or start a new chat" : "Message Viktor…";
     for (const id of ["attach","openModel","prompt","voice"]) $(id).disabled = busy || preparing || !!managed || (id === "voice" && !SpeechInput);
-    $("menuNew").disabled = !jobsReady || busy || preparing;
+    $("menuNew").disabled = $("railNew").disabled = !jobsReady || preparing || submitting;
     renderCodeContext();
     updatePending();
   }
@@ -3085,38 +3221,123 @@ if ("serviceWorker" in navigator) {
     if (activeJob?.error && !managed) error(activeJob.error);
     if (changed && scroll) $("content").scrollTop = $("content").scrollHeight;
   }
+  // Chats: job folders (grouped by the job a chat's messages were sent from,
+  // read from saved messages on the server) and Recents. Open/closed state is a
+  // view preference only; switching never moves or rewrites a chat.
+  const NAV_KEY="router-chat-nav";
+  let threadJobs = new Map();
+  function navState() {
+    try { const v=JSON.parse(localStorage.getItem(NAV_KEY)||"{}"); return {folders:new Set(Array.isArray(v.folders)?v.folders:[]),closed:new Set(Array.isArray(v.closed)?v.closed:[])}; }
+    catch { return {folders:new Set(),closed:new Set()}; }
+  }
+  function saveNav(state) {
+    try { localStorage.setItem(NAV_KEY,JSON.stringify({folders:[...state.folders].slice(-100),closed:[...state.closed]})); } catch { /* Storage is optional. */ }
+  }
+  function ago(ms) {
+    const s=Math.max(0,(Date.now()-ms)/1000);
+    return s<60 ? "now" : s<3600 ? Math.floor(s/60)+"m" : s<86400 ? Math.floor(s/3600)+"h" : Math.floor(s/86400)+"d";
+  }
+  function chatRow(t) {
+    const b=document.createElement("button"), title=document.createElement("span"), meta=document.createElement("span");
+    b.type="button"; b.className="chat-row"; b.title=display(t.title);
+    title.className="chat-title"; title.textContent=display(t.title);
+    if (t.active_job) { meta.className="spinner"; meta.setAttribute("role","img"); meta.setAttribute("aria-label","Waiting for a reply"); }
+    else { meta.className="chat-meta"; meta.textContent=Number.isFinite(t.updated_at) ? ago(t.updated_at) : ""; }
+    b.append(title,meta); b.setAttribute("aria-current",String(t.id === current)); b.disabled = preparing || submitting;
+    b.onclick = () => openChat(t.id, t.project_id || ""); return b;
+  }
+  function folderIcon() {
+    const box=document.createElement("span"); box.style.display="contents";
+    box.append(svgPaths(["M3 19V5h6l2 3h10v11H3z"],"shut"),svgPaths(["M3 19V5h6l2 3h8v3","M3 19l3-8h16l-3 8z"],"opened")); return box;
+  }
+  function buildNav(el, threads, projects, nav) {
+    const folders = new Map();
+    for (const project of projects) folders.set(project.id, {project, chats:[]});
+    for (const t of threads) if (t.project_id && folders.has(t.project_id)) folders.get(t.project_id).chats.push(t);
+    const watch = (details, apply) => {
+      const initial = details.open; let first = true;
+      details.addEventListener("toggle",()=>{ if(first){ first=false; if(details.open===initial) return; } const state=navState(); apply(state, details.open); saveNav(state); });
+    };
+    const section = (key, label, children) => {
+      const details=document.createElement("details"), summary=document.createElement("summary"), name=document.createElement("span"), body=document.createElement("div");
+      details.className="history-section"; details.dataset.section=key; details.open=!nav.closed.has(key);
+      name.textContent=label; summary.append(name, svgPaths(["M6 9l6 6 6-6"]));
+      body.className="section-chats"; body.append(...children); details.append(summary, body);
+      watch(details, (state, open) => open ? state.closed.delete(key) : state.closed.add(key));
+      return details;
+    };
+    const out = [];
+    if (folders.size) out.push(section("folders","Jobs",[...folders.values()].map(({project, chats}) => {
+      const details=document.createElement("details"), summary=document.createElement("summary"), name=document.createElement("span"), count=document.createElement("span"), body=document.createElement("div");
+      details.className="folder"; details.dataset.project=project.id;
+      details.open = nav.folders.has(project.id) || chats.some(t => t.id === current);
+      name.className="folder-name"; name.textContent=display(project.name); count.className="count"; count.textContent=String(chats.length);
+      count.setAttribute("aria-label",chats.length+(chats.length===1?" chat":" chats"));
+      summary.append(folderIcon(), name, count); body.className="folder-chats";
+      if (chats.length) body.append(...chats.map(chatRow));
+      else { const p=document.createElement("p"); p.className="folder-empty"; p.textContent="No chats yet"; body.append(p); }
+      const start=document.createElement("button"); start.type="button"; start.className="folder-new"; start.textContent="+ New chat in "+display(project.name);
+      start.disabled = preparing || submitting; start.onclick = () => closeDrawer(() => newChat(project.id)); body.append(start);
+      details.append(summary, body);
+      watch(details, (state, open) => open ? state.folders.add(project.id) : state.folders.delete(project.id));
+      return details;
+    })));
+    const recents = threads.length ? threads.map(chatRow) : [Object.assign(document.createElement("p"),{className:"history-empty",textContent:"A fresh start. Your conversations will appear here."})];
+    out.push(section("recents","Recents",recents));
+    el.replaceChildren(...out);
+  }
   async function history() {
-    const version = generation, data = await api("/api/chat/threads");
+    const version = generation;
+    const [data, projectData] = await Promise.all([api("/api/chat/threads"), api("/api/projects").catch(() => ({projects:[]}))]);
     if (!authenticated || version !== generation) return [];
-    for (const el of [$("history")]) {
-      el.replaceChildren();
-      if (!data.threads.length) { const p = document.createElement("p"); p.className = "history-empty"; p.textContent = "A fresh start. Your conversations will appear here."; el.append(p); }
-      for (const t of data.threads) {
-        const b = document.createElement("button"); b.textContent = (t.active_job ? "◌ " : "") + display(t.title); b.title = display(t.title);
-        b.setAttribute("aria-current",String(t.id === current)); b.disabled = busy;
-        b.onclick = () => openChat(t.id); el.append(b);
-      }
-    }
+    const nav = navState(), projects = projectData.projects || [];
+    threadJobs = new Map(data.threads.map(t => [t.id, t.project_id || ""]));
+    buildNav($("history"), data.threads, projects, nav);
+    buildNav($("railNav"), data.threads, projects, nav);
+    $("chatRail").hidden = false; document.body.classList.add("rail-on");
     return data.threads;
   }
-  async function openChat(id) {
-    if (busy || preparing) return;
+  // A chat that is still waiting keeps its saved run on the server: leaving it
+  // only stops this page polling; reopening resumes from the saved state.
+  // Opening a chat also selects its job (or No job) so the editor and the next
+  // message use that chat's job, never the previously selected one.
+  function selectJob(project) {
+    const picker = $("activeProject");
+    if (project === undefined || picker.disabled || picker.value === project) return;
+    if (![...picker.options].some(o => o.value === project)) return;
+    picker.value = project; picker.dispatchEvent(new Event("change"));
+  }
+  function stashDraft() {
+    const text = $("prompt").value;
+    if (text.trim() || attachments.length) drafts.set(current, {text, attachments:[...attachments]}); else drafts.delete(current);
+  }
+  function restoreDraft(id) {
+    const draft = drafts.get(id); drafts.delete(id);
+    $("prompt").value = draft?.text || ""; attachments = draft?.attachments || []; growPrompt();
+  }
+  // project is passed only from the chat list; restores and job links keep
+  // their existing draft guards and leave the job picker alone.
+  async function openChat(id, project) {
+    if (preparing || submitting) return;
     cancelSpeech();
     const version = ++generation;
     try {
       const data = await api("/api/chat/threads/" + id);
       if (!authenticated || generation !== version) return;
-      current = id;
+      if (project === undefined) attachments = [];
+      else if (id !== current) { stashDraft(); restoreDraft(id); }
+      current = id; selectJob(project);
       if (!$("settingsDialog").open) window.history.replaceState(null,"","#"+id);
-      attachments = []; renderAttachments(); error(""); applyThread(data,true); closeDrawer();
+      renderAttachments(); error(""); applyThread(data,true); closeDrawer();
       jobBanner(); scheduleJob(0);
       await history();
     } catch(e) { error(e.message); }
   }
-  function newChat() {
-    if (busy || preparing) return;
-    cancelSpeech();
-    generation++; current = crypto.randomUUID(); messages = []; attachments = []; activeJob = null;
+  function newChat(project) {
+    if (preparing || submitting) return;
+    cancelSpeech(); stashDraft();
+    generation++; current = crypto.randomUUID(); messages = []; attachments = []; activeJob = null; busy = false;
+    selectJob(project);
     $("attachmentStatus").textContent=""; $("attachmentStatus").hidden=true;
     window.history.replaceState(null,"",location.pathname);
     $("prompt").value = ""; error(""); renderAttachments(); renderMessages();
@@ -3248,7 +3469,7 @@ if ("serviceWorker" in navigator) {
     if(matchMedia("(prefers-reduced-motion:reduce)").matches){finish();return;}
     drawer.classList.add("closing");drawerTimer=setTimeout(finish,260);
   }
-  $("openHistory").onclick = () => { cancelSpeech(); $("historyDialog").classList.remove("closing"); $("historyDialog").showModal(); $("openHistory").setAttribute("aria-expanded","true"); };
+  $("openHistory").onclick = () => { cancelSpeech(); if (authenticated) history().catch(() => {}); $("historyDialog").classList.remove("closing"); $("historyDialog").showModal(); $("openHistory").setAttribute("aria-expanded","true"); };
   $("closeHistory").onclick = () => closeDrawer();
   $("historyDialog").addEventListener("cancel",e=>{e.preventDefault();closeDrawer();});
   $("historyDialog").addEventListener("keydown",e=>{
@@ -3260,7 +3481,8 @@ if ("serviceWorker" in navigator) {
   });
   $("historyDialog").addEventListener("close",()=>{clearTimeout(drawerTimer);$("historyDialog").classList.remove("closing");$("openHistory").setAttribute("aria-expanded","false");});
   $("historyDialog").addEventListener("click",e=>{if(e.target!==$("historyDialog"))return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDrawer();});
-  $("menuNew").onclick=()=>{if(!busy&&!preparing)closeDrawer(newChat);};
+  $("menuNew").onclick=()=>{if(!preparing&&!submitting)closeDrawer(()=>newChat());};
+  $("railNew").onclick=()=>{if(!preparing&&!submitting)newChat();};
   $("menuConnection").onclick=()=>closeDrawer(openConnection);
   $("menuSettings").onclick=()=>closeDrawer(()=>settingsSheet().open?.());
   $("menuProjects").onclick=()=>closeDrawer(()=>$("openProjects").click());
@@ -3367,11 +3589,12 @@ if ("serviceWorker" in navigator) {
     if(project && byteLength(request)>=IDE_LIMIT) { error("Not sent: this message is over the 240 KB limit. Your draft is kept; remove an attachment or shorten it."); return; }
     // Optimistic local echo only. The server still owns persistence and context.
     messages=[...messages,{role:"user",content:text,mode:chatMode,planning,attachments:[...attachments]}];
-    activeJob=null; busy=true; error(""); renderMessages();
+    activeJob=null; busy=true; submitting=true; sendStartedAt=Date.now(); error(""); renderMessages();
     $("content").scrollTop=$("content").scrollHeight;
     window.history.replaceState(null,"","#"+current);
     try {
-      const data=await post("/api/chat/send",request);
+      let data;
+      try { data=await post("/api/chat/send",request); } finally { submitting=false; }
       if(!authenticated || version!==generation) return;
       $("prompt").value=""; growPrompt(); attachments=[]; renderAttachments(); applyThread(data.thread,true);
       window.history.replaceState(null,"","#"+current); await history();
@@ -4277,6 +4500,27 @@ vec4 scene(vec2 p){
       list.append(item);
     });
     el.replaceChildren(head, note, list);
+    if (c.row) fileActivity(c, rows, known, add, del);
+  }
+  // The Codex-style line above a card: "Proposed changes to …" until the backend
+  // records a path as applied, then "Edited …". Paths and counts come from the card.
+  const PENCIL = ["M4 20h4L19 9l-4-4L4 16z","M13 7l4 4"];
+  function fileActivity(c, rows, known, add, del) {
+    const done = rows.filter(([, i]) => i.applied), applied = done.length, total = rows.length, first = rows[0][0].path;
+    // A partial apply counts only the applied files' lines; the card keeps the full diff.
+    if (applied && applied < total) { known = done.every(([, i]) => i.diff); add = done.reduce((n, [, i]) => n + (i.diff?.added || 0), 0); del = done.reduce((n, [, i]) => n + (i.diff?.removed || 0), 0); }
+    const target = total === 1 ? first : total + " files";
+    const verb = !applied ? "Proposed changes to " : applied === total ? "Edited " : "Edited " + applied + " of ";
+    const label = c.row.querySelector(".fa-text"), svg = c.row.querySelector("svg");
+    const words = text("span", verb), name = text("span", target, "fa-name");
+    label.replaceChildren(words, name, " ", text("span", known ? "+" + add : "+…", "edit-add"), " ", text("span", known ? "-" + del : "-…", "edit-del"));
+    if (!applied && total > 1) label.title = rows.map(([e]) => e.path).join(", ");
+    if (!svg) {
+      const NS = "http://www.w3.org/2000/svg", icon = document.createElementNS(NS, "svg");
+      icon.setAttribute("viewBox", "0 0 24 24"); icon.setAttribute("aria-hidden", "true");
+      for (const d of PENCIL) { const path = document.createElementNS(NS, "path"); path.setAttribute("d", d); icon.append(path); }
+      c.row.prepend(icon);
+    }
   }
   // Apply/Revert run through the backend's atomic routes; drafts are saved
   // first and the editor is locked so no stale autosave can overwrite them.
@@ -4313,9 +4557,11 @@ vec4 scene(vec2 p){
     context: contextFor,
     renderEdits(article, m, project) {
       if (!m?.id || !Array.isArray(m.edits) || !m.edits.length) return;
-      const c = cardFor(m), el = text("section", "", "edit-card");
+      const c = cardFor(m), el = text("section", "", "edit-card"), row = document.createElement("details"), summary = document.createElement("summary");
       el.setAttribute("aria-label", "Proposed file changes");
-      c.m = m; c.project = project || ""; c.el = el; article.append(el); draw(c); loadBases(c);
+      row.className = "file-activity"; row.open = !c.collapsed; summary.append(text("span", "", "fa-text"));
+      row.addEventListener("toggle", () => { c.collapsed = !row.open; });
+      row.append(summary, el); c.m = m; c.project = project || ""; c.el = el; c.row = summary; article.append(row); draw(c); loadBases(c);
     }
   };
   addEventListener("router-project-change",syncProject);
