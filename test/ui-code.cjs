@@ -17,10 +17,13 @@ let browser;
   page.on("pageerror",e => { if (e.message !== "fixture runtime") errors.push(e.message); });
   page.on("console",m => { if (m.text().includes("Content Security Policy")) csp.push(m.text()); });
   page.on("request",r => requests.push({url:r.url(),method:r.method(),data:r.postData()}));
+  // Page-level test handlers can settle a request first (fetch/fulfill/continue);
+  // the context guard must not fail the suite when it sees that already-handled route.
+  const settled = p => p.catch(e => { if (!/already handled/i.test(e.message)) throw e; });
   await context.route("**/*",route => {
     const url = new URL(route.request().url());
-    if (url.origin === base || (cdn && url.hostname === "esm.sh")) return route.continue();
-    return route.abort();
+    if (url.origin === base || (cdn && url.hostname === "esm.sh")) return settled(route.continue());
+    return settled(route.abort());
   });
   const at = id => page.locator("#"+id);
   const click = id => at(id).click();
