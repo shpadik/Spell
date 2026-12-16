@@ -4,7 +4,7 @@ import APP_PAGE from "./chat.html";
 import { pwaResponse } from "./pwa.mjs";
 import { projectFilesRoute } from "./project-files.mjs";
 import { webhookChat, chatCallback, jobChat } from "./webhook-chat.js";
-import { integrationsSchema, resetEndpointIntegrations } from "./workspace-integrations.mjs";
+import { integrationsSchema, resetEndpointIntegrations, integrationCallback } from "./workspace-integrations.mjs";
 import { webhookMetadata } from "./webhook-metadata.mjs";
 import { readBridge, resetBridge, requestBridge, billingRoute, billingCallback } from "./keyless-billing.mjs";
 import { workspaceUsageRoute, workspaceUsageCallback } from "./workspace-usage.mjs";
@@ -666,6 +666,8 @@ export default {
     if (path.startsWith("/auth/")) return auth(request, env, url);
     if (method === "POST" && path.startsWith("/api/billing/callback/"))
       return billingCallback(request, env, url);
+    if (method === "POST" && path.startsWith("/api/integrations/callback/"))
+      return integrationCallback(request, env, url);
     if (method === "POST" && path.startsWith("/api/usage/callback/"))
       return workspaceUsageCallback(request, env, url);
     // Agent replies authenticate with a random, expiring capability for this

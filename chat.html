@@ -1117,8 +1117,15 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 
     </details>
       <h3 class="group-label">Connected tools</h3>
-      <p class="help">Connect tools where your work happens. Viktor.com handles authorization; Router never receives your OAuth credentials. Setup requests may use workspace credits.</p>
-      <p class="help">Pool links currently belong to the same Viktor workspace. These are per-endpoint records, not separate accounts or pooled credits.</p>
+      <p class="help">Inspect approved GitHub repositories and Cloudflare Worker deployments. Provider credentials stay in the source owner's Viktor workspace. Ordinary Chat does not gain provider tools.</p>
+      <form id="integrationOwnerForm" autocomplete="off">
+        <label class="field-label" for="integrationOwnerKey">Owner tools access key</label>
+        <input class="field-input" id="integrationOwnerKey" type="password" minlength="32" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="integrationOwnerHelp" required>
+        <p class="help" id="integrationOwnerHelp">Separate from your shared Router password. An operator must configure this key and approve the source and resources. Kept only in memory; cleared when Settings closes, on reload or sign-out. Never paste a provider token here.</p>
+        <button class="rowlink" type="submit">Unlock owner tools</button>
+      </form>
+      <p class="help" id="integrationOwnerAccess" role="status">Locked · shared logins do not grant provider access</p>
+      <button id="lockOwnerTools" class="linkbtn" type="button" hidden>Lock owner tools</button>
       <p id="integrationsMessage" class="help" role="status"></p>
       <button id="refreshIntegrations" type="button" class="linkbtn">Refresh status</button>
       <div id="workspaceIntegrations"></div>
@@ -1214,6 +1221,8 @@ if ("serviceWorker" in navigator) {
   function api(path, opts) {
     opts = opts || {};
     opts.credentials = "same-origin";
+    if (path.startsWith("/api/integrations") && integrationOwnerKey)
+      opts.headers = {...(opts.headers || {}), "X-Router-Integration-Key":integrationOwnerKey};
     return fetch(path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (res.status === 401 && path.indexOf("/auth/") !== 0) {
@@ -1548,155 +1557,145 @@ if ("serviceWorker" in navigator) {
   try { localStorage.removeItem("viktor_router_pin"); } catch (e) {}
 
   // ---- Settings & Controls ---------------------------------------------
-  // One setup-card component serves Settings and saved Chat replies.
-  let integrationTimer = 0, integrationRequest = 0, integrationSnapshot = "";
+  // Owner tools are separate from the shared Router password. The key is memory-only.
+  let integrationTimer = 0, integrationRequest = 0, integrationSnapshot = "", integrationOwnerKey = "";
   const integrationNames = { github:"GitHub", cloudflare:"Cloudflare MCP" };
-  function safeAuthorizationURL(provider, value) {
-    try {
-      const u = new URL(value);
-      if (u.protocol !== "https:" || u.username || u.password || u.port || u.hash ||
-          /[\s\\]/.test(value) || [...u.searchParams.keys()].some(k => (/token|secret|hash/i.test(k) || /^(?:code|auth_code|authorization_code)$/i.test(k)))) return "";
-      const redirects = u.searchParams.getAll("redirect_uri");
-      if (redirects.length > 1) return "";
-      for (const redirect of redirects) {
-        const r = new URL(redirect);
-        if (r.origin !== "https://api.viktor.com" || r.username || r.password || r.hash ||
-            !redirect.startsWith("https://api.viktor.com/")) return "";
-      }
-      if (provider === "github") {
-        if (u.hostname !== "github.com" || !(u.pathname.startsWith("/apps/") ||
-            (["/login/oauth/authorize","/login/oauth/select_account"].includes(u.pathname) && redirects.length === 1))) return "";
-      } else if (provider !== "cloudflare" || !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+cloudflare\.com$/.test(u.hostname)) return "";
-      return u.href;
-    } catch { return ""; }
+  function lockOwnerTools() {
+    integrationOwnerKey = ""; $("integrationOwnerKey").value = "";
+    clearTimeout(integrationTimer); integrationRequest++; integrationSnapshot = "";
+    $("workspaceIntegrations").replaceChildren();
+    $("integrationOwnerAccess").textContent = "Locked · shared logins do not grant provider access";
+    $("lockOwnerTools").hidden = true;
   }
   function integrationCard(endpoint, provider, state) {
     const card = document.createElement("section");
     card.className = "integration-card"; card.dataset.provider = provider; card.dataset.endpoint = endpoint.id;
-    card.setAttribute("aria-label", integrationNames[provider] + " integration setup");
+    card.setAttribute("aria-label", integrationNames[provider] + " read-only connection");
     const heading = document.createElement("div"); heading.className = "integration-heading";
     const mark = document.createElement("span"); mark.className = "integration-mark"; mark.setAttribute("aria-hidden","true");
     mark.textContent = provider === "github" ? "GH" : "CF";
     const titleWrap = document.createElement("div"), title = document.createElement("h5"), status = document.createElement("span");
     title.textContent = integrationNames[provider]; status.className = "integration-status";
-    status.textContent = ({ disconnected:"Not connected", pending:"Waiting for Viktor", link_ready:"Ready to authorize",
-      connected:"Connected · reported", error:"Setup needs attention" })[state.status] || "Not connected";
+    status.textContent = ({locked:"Owner access required",unconfigured:"Operator activation required",disconnected:"Not checked",
+      pending:"Checking provider access",connected:"Verified · read-only",stale:"Check is out of date",error:"Provider check failed"})[state.status] || "Not checked";
     titleWrap.append(title,status); heading.append(mark,titleWrap); card.append(heading);
     const help = document.createElement("p"); help.className = "help";
-    help.textContent = state.status === "connected" ? "Available for jobs sent to this endpoint. Access is held by Viktor, not Router." :
-      state.status === "pending" ? "Viktor is preparing your setup link. Refreshing only reads saved status; it never resends the request." :
-      state.status === "link_ready" ? "Approve Viktor.com on the provider's screen, then come back here. No keys or tokens to paste." :
-      "Use Viktor.com's native setup to give this workspace access. Your webhook stays private.";
+    help.textContent = state.status === "locked" ? "Unlock owner tools to inspect approved resources. Your shared Router password is not enough." :
+      state.status === "unconfigured" ? "An operator must approve this exact webhook source, provider identity and resource scope, then install the separate read-only handler." :
+      state.status === "pending" ? "Waiting for the deterministic provider check. Refresh reads saved status only; it never resends." :
+      state.status === "error" ? "The check failed or expired. Reconnect the provider in the source owner's Viktor workspace, verify its approved scope, then try again." :
+      state.status === "stale" ? "This saved result is more than five minutes old. Read again before relying on it." :
+      "Read approved resource metadata through the owner's provider connection. No model calls, code access, arbitrary commands or provider changes.";
     card.append(help);
     const actions = document.createElement("div"); actions.className = "integration-actions";
     const notice = document.createElement("p"); notice.setAttribute("role","status");
     const route = "/api/integrations/" + encodeURIComponent(endpoint.id) + "/" + provider;
-    const action = (label, fn, className = "rowlink") => {
-      const button = document.createElement("button"); button.type = "button"; button.className = className; button.textContent = label;
-      button.onclick = async () => {
-        button.disabled = true; notice.textContent = "";
-        try { await fn(); }
-        catch (err) { if (authenticated) notice.textContent = err.message; }
-        finally { button.disabled = false; }
+    if (state.resources?.length) {
+      const select = document.createElement("select"); select.className = "field-input";
+      select.setAttribute("aria-label","Approved " + integrationNames[provider] + " resource");
+      for (const resource of state.resources) {
+        const option = document.createElement("option"); option.value = resource.id; option.textContent = resource.label; select.append(option);
+      }
+      if (state.resource_id) select.value = state.resource_id;
+      select.disabled = state.status === "pending";
+      actions.append(select);
+      const check = document.createElement("button"); check.type = "button"; check.className = "done";
+      check.textContent = state.status === "connected" || state.status === "stale" ? "Read again" : "Check " + integrationNames[provider] + " access";
+      check.disabled = state.status === "pending" || !endpoint.eligible;
+      check.onclick = async () => {
+        check.disabled = true; notice.textContent = "";
+        try { await write(route + "/check", {resource_id:select.value}); await loadIntegrations(); }
+        catch (err) { if (authenticated && card.isConnected) notice.textContent = err.message; check.disabled = false; }
       };
-      actions.append(button); return button;
-    };
-    const url = safeAuthorizationURL(provider, state.setup_url);
-    if (state.status === "link_ready" && url) {
-      const authorize = document.createElement("a"); authorize.className = "done"; authorize.href = url;
-      authorize.target = "_blank"; authorize.rel = "noopener noreferrer"; authorize.referrerPolicy = "no-referrer";
-      authorize.textContent = "Authorize Viktor.com on " + (provider === "github" ? "GitHub" : "Cloudflare");
-      actions.append(authorize);
-      action("I've Authorized / Verify", async () => {
-        const result = await write(route + "/verify", {});
-        if (!authenticated || !card.isConnected) return;
-        card.replaceWith(integrationCard(endpoint, provider, result.integration));
-      });
-      const note = document.createElement("p"); note.className = "help";
-      note.textContent = "Verify records your confirmation. Router cannot independently inspect OAuth access.";
-      card.append(note);
-    } else if (state.status !== "pending" && state.status !== "connected") {
-      const connect = action("Connect " + integrationNames[provider], async () => {
-        const data = await write(route + "/connect", {});
-        if (!authenticated || !card.isConnected) return;
-        const pending = integrationCard(endpoint, provider, data.integration || {status:"pending"});
-        if (data.chat_id) {
-          const open = document.createElement("button"); open.type = "button"; open.className = "rowlink";
-          open.textContent = "Open setup chat";
-          open.onclick = () => { closeSettings(); if (!settingsDialog.open) shell().openChat?.(data.chat_id); };
-          pending.querySelector(".integration-actions").append(open);
-        }
-        card.replaceWith(pending);
-        if (settingsDialog.open) loadIntegrations();
-      }, "done");
-      connect.disabled = !endpoint.eligible;
-      if (!endpoint.eligible) help.textContent = "Connect and enable a confirmed endpoint in Settings → Connections first.";
+      actions.append(check);
     }
-    if (state.status === "pending" && state.chat_id) action("Open setup chat", async () => {
-      closeSettings(); if (!settingsDialog.open) await shell().openChat?.(state.chat_id);
-    });
-    if (state.updated_at) {
-      const stamp = document.createElement("p"); stamp.className = "help"; stamp.textContent = "Updated " + when(state.updated_at); card.append(stamp);
+    if (state.result) {
+      const summary = document.createElement("dl"); summary.className = "help"; summary.dataset.providerResult = provider;
+      const details = provider === "github" ? [
+        ["Repository",state.result.repository],["Default branch",state.result.default_branch],
+        ["Open issues and pull requests",state.result.open_issues],
+        ["Visibility",state.result.private ? "Private" : "Public"],["Archived",state.result.archived ? "Yes" : "No"]
+      ] : [["Worker",state.result.worker],["Deployment",state.result.deployment_id],
+        ["Created",state.result.created_on],["Versions",state.result.versions]];
+      for (const [label,value] of details) {
+        const dt = document.createElement("dt"), dd = document.createElement("dd");
+        dt.textContent = label; dd.textContent = String(value); summary.append(dt,dd);
+      }
+      card.append(summary);
     }
-    card.append(actions,notice);
-    if (state.status !== "disconnected") {
+    if (state.observed_at) {
+      const stamp = document.createElement("p"); stamp.className = "help"; stamp.textContent = "Provider checked " + when(state.observed_at); card.append(stamp);
+    }
+    if (["connected","stale","pending","error"].includes(state.status)) {
       const reset = document.createElement("button"); reset.type = "button"; reset.className = "linkbtn quiet integration-reset";
-      reset.textContent = "Reset in Router";
+      reset.textContent = "Clear saved check";
       reset.onclick = async () => {
-        if (!confirm("Clear this status in Router? This does not revoke access in Viktor.com or at the provider.")) return;
+        if (!confirm("Clear this saved check in Router? This does not revoke access at Viktor or the provider.")) return;
         reset.disabled = true;
-        try {
-          const result = await write(route, {}, "DELETE");
-          if (authenticated && card.isConnected) card.replaceWith(integrationCard(endpoint, provider, result.integration));
-        } catch (err) { if (authenticated) notice.textContent = err.message; reset.disabled = false; }
+        try { await write(route, {}, "DELETE"); await loadIntegrations(); }
+        catch (err) { if (authenticated && card.isConnected) notice.textContent = err.message; reset.disabled = false; }
       };
-      card.append(reset);
+      actions.append(reset);
     }
-    return card;
+    card.append(actions,notice); return card;
   }
   async function loadIntegrations() {
     clearTimeout(integrationTimer);
-    if (!authenticated) return;
+    if (!authenticated) return false;
     const version = ++integrationRequest;
     $("refreshIntegrations").disabled = true;
-    $("integrationsMessage").textContent = "Loading workspace integrations…";
+    $("integrationsMessage").textContent = "Loading saved provider checks…";
     try {
       const data = await api("/api/integrations");
-      if (!authenticated || version !== integrationRequest) return;
+      if (!authenticated || version !== integrationRequest) return false;
       const snapshot = JSON.stringify(data);
       if (snapshot !== integrationSnapshot) {
-      const groups = data.endpoints.map(endpoint => {
-        const group = document.createElement("section"); group.className = "integration-workspace";
-        const title = document.createElement("h4"); title.textContent = endpoint.label;
-        group.append(title,...Object.keys(integrationNames).map(provider => integrationCard(endpoint, provider, endpoint.integrations[provider])));
-        return group;
-      });
-      $("workspaceIntegrations").replaceChildren(...groups);
-      integrationSnapshot = snapshot;
+        const groups = data.endpoints.map(endpoint => {
+          const group = document.createElement("section"); group.className = "integration-workspace";
+          const title = document.createElement("h4"); title.textContent = endpoint.label;
+          group.append(title,...Object.keys(integrationNames).map(provider => integrationCard(endpoint,provider,endpoint.integrations[provider])));
+          return group;
+        });
+        $("workspaceIntegrations").replaceChildren(...groups); integrationSnapshot = snapshot;
       }
-      $("integrationsMessage").textContent = "Private connections · authorization opens outside Router";
+      $("integrationOwnerAccess").textContent = data.owner_unlocked ? "Owner tools unlocked · this open Settings sheet only" :
+        "Locked · shared logins do not grant provider access";
+      $("lockOwnerTools").hidden = !data.owner_unlocked;
+      $("integrationsMessage").textContent = data.configuration_error ? "The operator's source registry is invalid. Access is disabled until corrected." :
+        data.activation_required ? "Separate operator activation is required. Connecting Chat does not activate provider access." :
+        "Read-only resource checks · credentials remain at Viktor · ordinary Chat has no provider tools";
       if (data.endpoints.some(e => Object.values(e.integrations).some(s => s.status === "pending")) &&
           settingsDialog.open && $("integrationsTab").getAttribute("aria-selected") === "true" && !document.hidden)
-        integrationTimer = setTimeout(loadIntegrations, 1500);
-    } catch (err) { if (authenticated && version === integrationRequest) $("integrationsMessage").textContent = err.message; }
-    finally { if (version === integrationRequest) $("refreshIntegrations").disabled = false; }
+        integrationTimer = setTimeout(loadIntegrations,1500);
+      return true;
+    } catch (err) {
+      if (authenticated && version === integrationRequest) {
+        if (err.status === 403) lockOwnerTools();
+        $("integrationsMessage").textContent = err.message;
+      }
+      return false;
+    } finally { if (version === integrationRequest || !integrationOwnerKey) $("refreshIntegrations").disabled = false; }
   }
+  $("integrationOwnerForm").onsubmit = async event => {
+    event.preventDefault(); clearTimeout(integrationTimer);
+    integrationOwnerKey = $("integrationOwnerKey").value; $("integrationOwnerKey").value = "";
+    $("workspaceIntegrations").replaceChildren(); integrationSnapshot = "";
+    await loadIntegrations();
+  };
+  $("lockOwnerTools").onclick = () => { lockOwnerTools(); loadIntegrations(); };
   $("refreshIntegrations").onclick = loadIntegrations;
+  $("settingsDialog").addEventListener("close",lockOwnerTools);
   window.addEventListener("visibilitychange", () => {
     clearTimeout(integrationTimer);
     if (authenticated && !document.hidden && settingsDialog.open && $("integrationsTab").getAttribute("aria-selected") === "true") loadIntegrations();
   });
   function renderIntegration(container, integration) {
-    const version = settingsVersion;
-    if (!Object.hasOwn(integrationNames, integration?.provider)) return;
-    const loading = document.createElement("p"); loading.className = "help"; loading.textContent = "Loading integration setup…"; container.append(loading);
-    api("/api/integrations").then(data => {
-      if (!authenticated || version !== settingsVersion || !container.isConnected) return;
-      const endpoint = data.endpoints.find(e => e.id === integration.endpoint_id);
-      if (endpoint) loading.replaceWith(integrationCard(endpoint, integration.provider, endpoint.integrations[integration.provider]));
-      else loading.textContent = "This workspace endpoint was removed.";
-    }).catch(() => { if (loading.isConnected) loading.textContent = "Open Settings → Integrations to check setup."; });
+    if (!Object.hasOwn(integrationNames,integration?.provider)) return;
+    const note = document.createElement("p"); note.className = "help";
+    note.textContent = "Legacy setup card · use Settings → Connections for an owner-authorized provider check.";
+    container.append(note);
   }
+
 
   // Settings draft and session controls ---------------------------------
   var settingsRequest = 0, settingsVersion = 0;
@@ -1864,6 +1863,7 @@ if ("serviceWorker" in navigator) {
   });
   function resetSettings() {
     settingsVersion++; settingsRequest++;
+    lockOwnerTools();
     clearTimeout(integrationTimer); integrationRequest++; integrationSnapshot = "";
     $("workspaceIntegrations").replaceChildren();
     $("integrationsMessage").textContent = "";
