@@ -587,6 +587,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <button class="ib" id="openHistory" aria-label="Chats" aria-haspopup="dialog" aria-controls="historyDialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
     <b aria-hidden="true"></b>
     <span class="sr-only"><i id="statusDot"></i><span id="connection" role="status">Not connected</span></span>
+    <button id="openCode" type="button" aria-controls="codeDrawer" aria-expanded="false">Code</button>
     <button class="ib" id="openSettings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg></button>
   </header>
   <section class="workspace" id="workspaceStrip" aria-label="Jobs">
@@ -1935,6 +1936,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   function selectProject(id) {
     activeProject = findProject(id)?.id || "";
     $("activeProject").value = activeProject;
+    window.dispatchEvent(new Event("router-project-change"));
     try {
       if (activeProject) sessionStorage.setItem(selectedKey, activeProject);
       else sessionStorage.removeItem(selectedKey);
@@ -2295,6 +2297,94 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   };
 })();
 </script>
+<style>
+/* Code extends the existing pearl/native-control kit; Chat stays primary. */
+#openCode{justify-self:end;min-height:36px;border:1px solid var(--border);border-radius:999px;background:var(--glass);color:var(--text);padding:6px 14px;font:inherit}
+.top b{flex:1}
+#openCode{margin-right:8px}
+#codeDrawer{position:fixed;inset: max(10px,env(safe-area-inset-top)) 0 0;z-index:45;display:flex;flex-direction:column;min-width:0;background:var(--surface);backdrop-filter:blur(24px);border:1px solid var(--border);border-radius:24px 24px 0 0;box-shadow:var(--shadow);padding:14px 14px max(14px,env(safe-area-inset-bottom));color:var(--text)}
+#codeDrawer[hidden],#codeDrawer [hidden]{display:none!important}
+#codeDrawer button,#codeDrawer select,#codeDrawer input{font:inherit;color:var(--text);background:var(--glass);border:1px solid var(--border);border-radius:12px;min-height:44px;padding:8px 12px}
+#codeDrawer button{cursor:pointer}
+#codeDrawer button:disabled{opacity:.5;cursor:default}
+#codeDrawer :focus-visible,#openCode:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.code-head,.code-tools,.code-tabs,.code-row,.code-console-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.code-head h2{font-size:18px;flex:1;min-width:0;margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.code-eyebrow{font-size:12px;color:var(--muted);margin:0 0 3px}
+.code-heading{flex:1;min-width:80px}
+.code-tabs{margin:12px 0;flex-wrap:nowrap;border-radius:16px;background:var(--nacre);padding:4px}
+.code-tabs button{flex:1;border:0!important;background:transparent!important}
+.code-tabs button[aria-selected=true]{background:var(--surface)!important;box-shadow:var(--shadow)}
+.code-pane{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain}
+#codeFiles{padding:2px}
+.code-row{flex-wrap:nowrap;border-bottom:1px solid var(--border);padding:6px 0}
+.code-row .code-filename{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;background:transparent!important;border:0!important}
+.code-row button{font-size:13px!important;padding:8px!important}
+#codeNew{display:flex;gap:6px;flex-wrap:wrap;padding:12px 0}
+#codeNew input{flex:1;min-width:100px;width:100%;font-size:16px}
+#codeEditorPanel,#codePreviewPanel{display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.code-tools select{min-width:80px;flex:1;width:100px}
+#codeSave,#codeErrors{font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:5px 8px;white-space:nowrap;background:var(--surface-2)}
+#codeSave[data-state=saved]{background:var(--nacre)}
+#codeSave[data-state=unsaved],#codeErrors.has-errors{color:var(--bad)}
+#codeSave[data-state=saving]{color:var(--accent);background:var(--nacre)}
+#codeRefresh{font-size:12px!important;color:var(--muted)!important;min-height:36px!important;border:0!important;padding:4px 2px!important;background:transparent!important}
+.code-file-icon{display:inline-grid;place-items:center;flex:0 0 28px;height:30px;font-size:9px;font-weight:700;border:1px solid var(--border);border-radius:8px;background:var(--nacre);color:var(--muted)}
+.code-filename{display:flex;align-items:center;gap:10px}
+.code-filename span:last-child{min-width:0;overflow-wrap:anywhere}
+.code-delete{color:var(--bad)!important;background:transparent!important;border-color:transparent!important}
+#codeEditorHost{flex:1;min-height:40px;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:var(--code)}
+#codeText{width:100%;height:100%;resize:none;border:0;padding:14px;background:transparent;color:var(--text);font:16px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2}
+#codeEditorHost .cm-editor{height:100%;font:14px/1.6 ui-monospace,monospace}
+#codeEditorHost .cm-scroller{overflow:auto}
+#codeEditorHint,#codeMessage{font-size:12px;color:var(--muted);margin:4px 0;overflow-wrap:anywhere}
+#codeMessage:empty{display:none}
+#codeSymbols{display:flex;gap:4px;overflow-x:auto;flex-shrink:0}
+#codeSymbols button{flex:1;white-space:nowrap;padding:4px!important;min-width:36px}
+@media(hover:hover) and (pointer:fine){#codeSymbols{display:none}}
+#codeFrame{width:100%;flex:1;min-height:100px;border:1px solid var(--border);border-radius:14px;background:white}
+#codeConsole{flex-shrink:0;border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.code-console-head{justify-content:space-between}
+.code-console-head button{border:0!important;background:transparent!important}
+#codeLogs{margin:0;padding:0 12px 12px;max-height:22dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace}
+.code-error{color:var(--bad)}
+@media(min-width:900px){
+ body.code-open .shell{margin-right:min(52vw,760px);width:auto}
+ #codeDrawer{inset:10px 10px 10px auto;width:min(51vw,740px);border-radius:24px}
+}
+@media(max-width:899px){body.code-open{overflow:hidden}
+ #codeDrawer{top:calc(var(--code-vv-top,0px) + max(10px,env(safe-area-inset-top)));height:calc(var(--code-vv-height,100dvh) - max(10px,env(safe-area-inset-top)));bottom:auto}}
+@media(prefers-reduced-motion:no-preference){#codeDrawer{animation:code-in .18s ease-out}@keyframes code-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}}
+</style>
+<aside id="codeDrawer" aria-label="Code" tabindex="-1" hidden>
+  <header class="code-head">
+    <div class="code-heading"><p class="code-eyebrow">Code</p><h2 id="codeTitle">Choose a job</h2></div>
+    <button id="codeZip" type="button" title="Download files as ZIP">ZIP</button>
+    <button id="codeClose" type="button" aria-label="Close Code">×</button>
+  </header>
+  <nav class="code-tabs" role="tablist" aria-label="Code views">
+    <button role="tab" id="codeFilesTab" aria-controls="codeFilesPanel" aria-selected="true">Files</button>
+    <button role="tab" id="codeEditorTab" aria-controls="codeEditorPanel" aria-selected="false" tabindex="-1">Editor</button>
+    <button role="tab" id="codePreviewTab" aria-controls="codePreviewPanel" aria-selected="false" tabindex="-1">Preview</button>
+  </nav>
+  <p id="codeMessage" role="status"></p>
+  <section id="codeFilesPanel" class="code-pane" role="tabpanel" aria-labelledby="codeFilesTab">
+    <form id="codeNew"><input id="codeNewPath" aria-label="New file path" placeholder="e.g. src/hello.js" maxlength="240" required><button type="submit">+ New File</button></form>
+    <button id="codeRefresh" type="button">Refresh</button>
+    <div id="codeFiles"></div>
+  </section>
+  <section id="codeEditorPanel" class="code-pane" role="tabpanel" aria-labelledby="codeEditorTab" hidden>
+    <div class="code-tools"><select id="codeSelect" aria-label="File to edit"></select><span id="codeSave" role="status">Saved</span><button id="codeRetry" hidden>Retry save</button><button id="codeRun">Run ▶</button></div>
+    <p id="codeEditorHint">Loading enhanced editor… Plain text is ready now.</p>
+    <div id="codeEditorHost"><textarea id="codeText" aria-label="File content" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div>
+    <div id="codeSymbols" aria-label="Coding symbols"></div>
+  </section>
+  <section id="codePreviewPanel" class="code-pane" role="tabpanel" aria-labelledby="codePreviewTab" hidden>
+    <div class="code-tools"><span>Live Preview</span><button id="codeReload">Reload</button></div>
+    <iframe id="codeFrame" title="Live app preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+    <div id="codeConsole"><div class="code-console-head"><button id="codeConsoleToggle" aria-expanded="true" aria-controls="codeLogs">Console <span id="codeErrors">0 errors</span></button><button id="codeClear">Clear</button></div><pre id="codeLogs" role="log" aria-label="Preview console"></pre></div>
+  </section>
+</aside>
 <script>
 (() => {
   "use strict";
@@ -3435,6 +3525,426 @@ vec4 scene(vec2 p){
   document.addEventListener("visibilitychange",function(){if(!document.hidden&&S.running&&!REDUCED)loop();});
 })();
 
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id), drawer = $("codeDrawer"), picker = $("activeProject");
+  const mobile = matchMedia("(max-width:899px)");
+  const cache = new Map();
+  let current = null, selected = "", view = "Files", editor = null, cm = null, editorGeneration = 0;
+  let previewToken = "", previewKey = "", errors = 0, logCount = 0, loadingEditor = null, uiEpoch = 0, zipPending = false;
+  const text = (tag, value, cls) => { const n = document.createElement(tag); n.textContent = value; if (cls) n.className = cls; return n; };
+  const message = value => { $("codeMessage").textContent = value; };
+  const endpoint = state => "/api/projects/" + encodeURIComponent(state.id) + "/files";
+  async function request(url, method = "GET", body) {
+    const response = await fetch(url, {method, headers:{"Content-Type":"application/json"}, ...(body === undefined ? {} : {body:JSON.stringify(body)})});
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || "Request failed (" + response.status + ")");
+    return data;
+  }
+  function file() { return current?.files.find(f => f.path === selected); }
+  function dirty() { return [...cache.values()].some(s => s.files.some(f => f.content !== f.saved || f.pending)); }
+  const active = (state, epoch) => current === state && uiEpoch === epoch && !drawer.hidden && !$("app").hidden;
+  function controls() {
+    const unavailable = !current?.loaded || current.loading || current.loadError || current.mutating;
+    for (const n of $("codeNew").elements) n.disabled = !!unavailable;
+    for (const n of $("codeFiles").querySelectorAll(".code-row button")) n.disabled = n.classList.contains("code-filename") ? !!current?.mutating : !!unavailable;
+    const locked = !!current?.mutating;
+    $("codeEditorPanel").inert = locked; $("codeSelect").disabled = locked; $("codeText").readOnly = locked;
+    if (editor) editor.contentDOM.setAttribute("contenteditable", String(!locked));
+    $("codeRefresh").disabled = !current || !!current.loading || !!current.mutating;
+    $("codeRefresh").textContent = current?.loading ? "Refreshing…" : current?.loadError ? "Retry loading files" : "Refresh";
+    $("codeZip").disabled = !!unavailable || zipPending;
+  }
+  function badge() {
+    const f = file();
+    $("codeSave").textContent = f?.pending ? "Saving…" : f && f.content !== f.saved ? "Unsaved" : "Saved";
+    $("codeRetry").hidden = !f?.error || f.content === f.saved || !!f.pending;
+    $("codeSave").dataset.state = f?.pending ? "saving" : f && f.content !== f.saved ? "unsaved" : "saved";
+    $("codeRun").disabled = !f || !!current?.pythonPending;
+    controls();
+  }
+  // Per-file write queues capture their owner and content. Late replies never
+  // mark a newer draft saved, nor write into the newly selected job.
+  function save(state, f) {
+    clearTimeout(f.timer);
+    if (f.pending) return f.pending.then(() => f.content !== f.saved ? save(state, f) : true);
+    if (f.content === f.saved) return Promise.resolve(true);
+    const content = f.content;
+    f.pending = request(endpoint(state), "PUT", {path:f.path, content}).then(() => {
+      f.saved = content; f.error = ""; state.previewVersion = (state.previewVersion || 0) + 1;
+      if (current === state) { renderPreview(); message(""); }
+      return true;
+    }).catch(e => { f.error = e.message; if (current === state) message("Not saved: " + e.message + ". Your draft is kept in this tab; retry before leaving."); return false; })
+      .finally(() => { f.pending = null; if (current === state) badge(); });
+    if (current === state) badge();
+    return f.pending;
+  }
+  async function flush(state = current) {
+    if (!state) return true;
+    return (await Promise.all(state.files.map(f => save(state, f)))).every(Boolean);
+  }
+  function edited(content) {
+    const f = file(); if (!f || current.mutating) return;
+    f.content = content; f.error = ""; current.changeVersion = (current.changeVersion || 0) + 1; clearTimeout(f.timer); const state = current;
+    f.timer = setTimeout(() => save(state, f), 900); badge();
+  }
+  function count() { const n = current?.count ?? (current?.loaded ? current.files.length : null); $("openCode").textContent = n == null ? "Code" : "Code · " + n; }
+  function renderFiles() {
+    $("codeFiles").replaceChildren(); $("codeSelect").replaceChildren();
+    for (const f of current?.files || []) {
+      const row = text("div", "", "code-row"), open = text("button", f.path, "code-filename");
+      open.onclick = () => { choose(f.path); tab("Editor"); };
+      const name = text("span", f.path), icon = text("span", f.path.split(".").pop().slice(0,4).toUpperCase(), "code-file-icon");
+      icon.setAttribute("aria-hidden","true"); open.replaceChildren(icon,name);
+      const rename = text("button", "Rename"), remove = text("button", "Delete", "code-delete");
+      rename.setAttribute("aria-label", "Rename " + f.path); remove.setAttribute("aria-label", "Delete " + f.path);
+      rename.onclick = () => mutate("rename", f); remove.onclick = () => mutate("delete", f);
+      row.append(open, rename, remove); $("codeFiles").append(row);
+      $("codeSelect").append(new Option(f.path, f.path));
+    }
+    if (current?.loaded && !current.files.length) $("codeFiles").append(text("p", "No files yet. Create one above."));
+    $("codeSelect").value = selected; count(); badge();
+  }
+  async function load(state, seed = false, fromMutation = false) {
+    if (!state || (state.loading && state.loadEpoch === uiEpoch) || (state.mutating && !fromMutation)) return false;
+    const epoch = uiEpoch, requestID = state.loadRequest = (state.loadRequest || 0) + 1;
+    state.loadEpoch = epoch;
+    state.loading = true; state.loadError = false; controls();
+    if (active(state,epoch)) message("Refreshing files…");
+    try {
+      const version = state.changeVersion || 0;
+      if (!await flush(state)) return false;
+      if ((state.changeVersion || 0) !== version) {
+        if (active(state,epoch)) message("Kept your newer draft. Refresh again after it saves.");
+        return false;
+      }
+      const data = await request(endpoint(state) + (seed ? "?seed=1" : ""));
+      if (state.loadRequest !== requestID) return false;
+      // A GET can finish after a newer edit/save. Never replace that draft or
+      // a save that completed after this response's snapshot was taken.
+      if ((state.changeVersion || 0) !== version) {
+        if (active(state,epoch)) message("Kept your newer draft. Refresh again after it saves.");
+        return false;
+      }
+      state.files = data.files.map(f => ({...f, saved:f.content})); state.loaded = true;
+      state.count = state.files.length; state.previewVersion = (state.previewVersion || 0) + 1;
+      if (!active(state,epoch)) return true;
+      selected = state.files.some(f => f.path === selected) ? selected : state.files[0]?.path || "";
+      renderFiles(); choose(selected, true); renderPreview(); message(""); return true;
+    } catch(e) {
+      if (state.loadRequest !== requestID) return false;
+      state.loadError = true;
+      if (active(state,epoch)) message("Could not load files: " + e.message + ". Retry loading before creating files.");
+      return false;
+    } finally { if (state.loadRequest === requestID) { state.loading = false; if (current === state) controls(); } }
+  }
+  // Canonicalize exactly as the file API does, before checking for aliases.
+  function canonical(value) {
+    return value.replace(/\\/g,"/").replace(/^(?:\.\/|\/)+/,"").replace(/\/+/g,"/");
+  }
+  function choose(path, internal = false) {
+    if (current?.mutating && !internal) return;
+    const old = file(); if (old) save(current, old);
+    selected = path; $("codeSelect").value = path;
+    const f = file(); $("codeText").value = f?.content || ""; $("codeText").disabled = !f;
+    mountEditor(); badge();
+  }
+  async function mutate(action, f) {
+    const state = current, epoch = uiEpoch;
+    if (!state?.loaded || state.loading || state.loadError || state.mutating) return;
+    let path;
+    if (action === "rename") { path = prompt("New file path", f.path); if (!path) return; path = canonical(path.trim()); if (path === f.path) return; }
+    if (action === "delete" && !confirm("Delete " + f.path + "? This cannot be undone here.")) return;
+    state.mutating = true; controls();
+    try {
+      if (!await flush(state) || !active(state,epoch)) return;
+      const result = await request(endpoint(state) + (action === "rename" ? "/move" : ""), action === "rename" ? "PATCH" : "DELETE",
+        action === "rename" ? {oldPath:f.path, newPath:path} : {path:f.path});
+      state.changeVersion = (state.changeVersion || 0) + 1;
+      if (active(state,epoch)) { if (selected === f.path) selected = result.file?.path || ""; }
+      await load(state, false, true);
+    } catch(e) { if (active(state,epoch)) message(e.message); }
+    finally { state.mutating = false; if (current === state) controls(); }
+  }
+  $("codeNew").onsubmit = async event => {
+    event.preventDefault();
+    const state = current, epoch = uiEpoch, path = canonical($("codeNewPath").value.trim());
+    if (!state?.loaded || state.loading || state.loadError || state.mutating || !path) return;
+    if (state.files.some(f => f.path === path)) return message("That file already exists. Open it to edit.");
+    state.mutating = true; controls();
+    try {
+      // PUT is an upsert, so recheck the server, not just the cached list.
+      // Cross-device concurrent edits still require backend versioning (3B).
+      if (!await flush(state) || !active(state,epoch)) return;
+      const fresh = await request(endpoint(state));
+      if (!active(state,epoch)) return;
+      if (fresh.files.some(f => f.path === path)) { message("That file already exists. Refresh to open it."); return; }
+      const result = await request(endpoint(state), "PUT", {path,content:""});
+      state.changeVersion = (state.changeVersion || 0) + 1;
+      if (!active(state,epoch)) return;
+      selected = result.file.path; $("codeNewPath").value = "";
+      await load(state, false, true);
+      if (active(state,epoch)) tab("Editor");
+    } catch(e) { if (active(state,epoch)) message(e.message); }
+    finally { state.mutating = false; if (current === state) controls(); }
+  };
+  function stopPreview() { previewToken = previewKey = ""; $("codeFrame").srcdoc = ""; clearConsole(); }
+  function syncProject() {
+    const id = picker.disabled ? "" : picker.value;
+    if (id === current?.id) { $("codeTitle").textContent = picker.selectedOptions[0]?.textContent || "Choose a job"; return; }
+    if (current) flush(current);
+    uiEpoch++; zipPending = false;
+    editorGeneration++; editor?.destroy(); editor = null;
+    current = id ? cache.get(id) || {id,files:[],loaded:false} : null;
+    if (current) cache.set(id, current);
+    if (current) current.pythonOutput = [];
+    selected = current?.files[0]?.path || "";
+    $("codeTitle").textContent = id ? picker.selectedOptions[0]?.textContent : "Choose a job";
+    stopPreview(); $("codeNewPath").value = "";
+    renderFiles(); choose(selected); message(id ? "" : "Choose an active job in Chat to open its files.");
+    $("codeNew").hidden = !id; $("codeZip").disabled = !id; $("codeRefresh").disabled = !id;
+    // Selecting a job may read its count, but never seeds files from Chat.
+    if (current && drawer.hidden) {
+      const state = current, epoch = uiEpoch;
+      request(endpoint(state)).then(data => { if (current === state && epoch === uiEpoch) { state.count = data.files.length; count(); } }).catch(() => {});
+    }
+    if (!drawer.hidden && current) load(current, true);
+  }
+  async function tab(name) {
+    const state = current, epoch = uiEpoch;
+    if (view === "Preview" && name !== "Preview") stopPreview();
+    view = name;
+    for (const item of ["Files","Editor","Preview"]) {
+      const active = item === name;
+      $("code" + item + "Panel").hidden = !active;
+      $("code" + item + "Tab").setAttribute("aria-selected", String(active));
+      $("code" + item + "Tab").tabIndex = active ? 0 : -1;
+    }
+    if (name === "Editor") { mountEditor(); requestAnimationFrame(() => editor?.requestMeasure()); }
+    if (name === "Preview" && await flush(state) && active(state,epoch) && view === name) renderPreview();
+  }
+  // Chromium Android normally resizes only the visual viewport for the IME.
+  // Geometry-only variables keep editor/symbol controls above that keyboard,
+  // without changing the existing Chat viewport or storing drafts in the DOM.
+  function fitKeyboard() {
+    if (window.visualViewport && mobile.matches && !drawer.hidden) {
+      drawer.style.setProperty("--code-vv-top", visualViewport.offsetTop + "px");
+      drawer.style.setProperty("--code-vv-height", visualViewport.height + "px");
+    } else {
+      drawer.style.removeProperty("--code-vv-top"); drawer.style.removeProperty("--code-vv-height");
+    }
+  }
+  window.visualViewport?.addEventListener("resize", fitKeyboard);
+  window.visualViewport?.addEventListener("scroll", fitKeyboard);
+  function modalState() {
+    fitKeyboard();
+    const modal = !drawer.hidden && mobile.matches;
+    drawer.setAttribute("role", modal ? "dialog" : "region");
+    if (modal) drawer.setAttribute("aria-modal","true"); else drawer.removeAttribute("aria-modal");
+    $("app").inert = modal;
+  }
+  function close() {
+    flush(); if (current) current.pythonOutput = []; uiEpoch++; zipPending = false; stopPreview(); drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false");
+    modalState(); $("openCode").focus();
+  }
+  $("openCode").onclick = () => {
+    if (!drawer.hidden) return close();
+    uiEpoch++; message(""); drawer.hidden = false; document.body.classList.add("code-open"); $("openCode").setAttribute("aria-expanded","true");
+    syncProject(); modalState(); $("codeClose").focus();
+    if (current) load(current, true);
+  };
+  $("codeClose").onclick = close; mobile.addEventListener("change",modalState);
+  drawer.addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); close(); }
+    if (event.key === "Tab" && mobile.matches) {
+      const items = [...drawer.querySelectorAll("button,select,input,textarea,[tabindex='0']")].filter(n => !n.disabled && n.getClientRects().length);
+      const first = items[0], last = items.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+  });
+  for (const name of ["Files","Editor","Preview"]) {
+    $("code"+name+"Tab").onclick = () => tab(name);
+    $("code"+name+"Tab").onkeydown = event => {
+      if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+      event.preventDefault(); const names = ["Files","Editor","Preview"], i = names.indexOf(name);
+      tab(names[event.key === "Home" ? 0 : event.key === "End" ? 2 : (i + (event.key === "ArrowRight" ? 1 : 2)) % 3]); $("code"+view+"Tab").focus();
+    };
+  }
+  $("codeSelect").onchange = () => choose($("codeSelect").value);
+  $("codeText").oninput = () => edited($("codeText").value);
+  $("codeRefresh").onclick = () => load(current); $("codeRetry").onclick = () => { if (file()) save(current,file()); };
+  for (const [label, insert] of [["Tab","  "],["{ }","{}"],["( )","()"],[";",";"],['"','"'],["=","="]]) {
+    const button = text("button",label); button.type = "button";
+    button.onpointerdown = event => event.preventDefault();
+    button.onclick = () => {
+      if (!file()) return;
+      if (editor) { const range = editor.state.selection.main; editor.dispatch({changes:{from:range.from,to:range.to,insert},selection:{anchor:range.from+insert.length}}); editor.focus(); }
+      else { const t = $("codeText"); t.setRangeText(insert,t.selectionStart,t.selectionEnd,"end"); edited(t.value); t.focus(); }
+    }; $("codeSymbols").append(button);
+  }
+  // A bounded CDN wait leaves the immediately usable native editor in place.
+  function timeout(promise) { return Promise.race([promise,new Promise((_,reject) => setTimeout(() => reject(Error("CDN unavailable")),6500))]); }
+  async function enhancedEditor() {
+    if (!loadingEditor) loadingEditor = timeout(Promise.all([
+      import("https://esm.sh/codemirror@6.0.1"),
+      import("https://esm.sh/@codemirror/lang-html@6.4.9"),
+      import("https://esm.sh/@codemirror/lang-css@6.3.1"),
+      import("https://esm.sh/@codemirror/lang-javascript@6.2.4"),
+      import("https://esm.sh/@codemirror/lang-python@6.2.1")
+    ])).then(([base,html,css,js,py]) => ({...base,html:html.html,css:css.css,javascript:js.javascript,python:py.python}));
+    return loadingEditor;
+  }
+  async function mountEditor() {
+    const generation = ++editorGeneration;
+    editor?.destroy(); editor = null; $("codeText").hidden = false;
+    if (view !== "Editor" || drawer.hidden || !file()) return;
+    try {
+      cm = await enhancedEditor(); if (generation !== editorGeneration || !file()) return;
+      const ext = selected.split(".").pop().toLowerCase(), language = ({html:cm.html,htm:cm.html,css:cm.css,js:cm.javascript,mjs:cm.javascript,py:cm.python})[ext];
+      editor = new cm.EditorView({doc:file().content,parent:$("codeEditorHost"),extensions:[
+        cm.basicSetup,cm.EditorView.lineWrapping,...(language ? [language()] : []),
+        cm.EditorView.contentAttributes.of({"aria-label":"File content",autocapitalize:"off",spellcheck:"false"}),
+        cm.EditorView.updateListener.of(update => { if (update.docChanged) edited(update.state.doc.toString()); })
+      ]});
+      $("codeText").hidden = true; $("codeEditorHint").textContent = "CodeMirror · auto-saves after 900 ms"; controls();
+    } catch { if (generation === editorGeneration) $("codeEditorHint").textContent = "Plain text editor · enhanced editor unavailable. Auto-save still works."; }
+  }
+  function consoleBadge() { $("codeErrors").textContent = errors + (errors === 1 ? " error" : " errors"); $("codeErrors").classList.toggle("has-errors", errors > 0); }
+  function showConsole() { $("codeLogs").hidden = false; $("codeConsoleToggle").setAttribute("aria-expanded","true"); }
+  function clearConsole() { errors = logCount = 0; $("codeLogs").replaceChildren(); consoleBadge(); }
+  function log(level,value) {
+    if (logCount++ >= 300) $("codeLogs").firstChild?.remove();
+    $("codeLogs").append(text("div", "["+level+"] "+String(value).slice(0,12000), level === "error" ? "code-error" : ""));
+    if (level === "error") errors++;
+    consoleBadge();
+  }
+  function renderPreview(force = false) {
+    if (!current?.loaded || drawer.hidden || view !== "Preview") return;
+    const key = current.id + ":" + current.previewVersion;
+    if (!force && previewKey === key) return;
+    previewKey = key; clearConsole();
+    for (const entry of current.pythonOutput || []) log(entry.level, entry.value);
+    const files = current.files, html = files.find(f => f.path === "index.html")?.saved || "<!doctype html><html><body><p>Create index.html to preview your app.</p></body></html>";
+    const doc = new DOMParser().parseFromString(html,"text/html");
+    // Deny ambient network/navigation from untrusted app code, including CSS
+    // URLs. The opaque iframe never receives same-origin access.
+    doc.querySelectorAll("base,meta[http-equiv]").forEach(n => n.remove());
+    const policy = doc.createElement("meta"); policy.httpEquiv = "Content-Security-Policy";
+    policy.content = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';";
+    const localPath = raw => { try { const url = new URL(raw,"https://preview.invalid/"); return url.origin === "https://preview.invalid" ? decodeURIComponent(url.pathname.slice(1)) : ""; } catch { return ""; } };
+    for (const link of doc.querySelectorAll('link[rel="stylesheet"]')) {
+      const f = files.find(f => f.path === localPath(link.getAttribute("href")));
+      if (f) { const style = doc.createElement("style"); style.textContent = f.saved.replace(/<\/style/gi,"<\\/style"); link.replaceWith(style); } else link.remove();
+    }
+    for (const script of doc.querySelectorAll("script[src]")) {
+      const f = files.find(f => f.path === localPath(script.getAttribute("src")));
+      if (f) { const deferred = script.hasAttribute("defer"); script.removeAttribute("src"); script.removeAttribute("defer"); script.removeAttribute("async"); script.textContent = f.saved.replace(/<\/script/gi,"<\\/script"); if (deferred) doc.body.append(script); }
+      else script.remove();
+    }
+    previewToken = crypto.randomUUID();
+    const bridge = doc.createElement("script");
+    bridge.textContent = "(" + function(token, parentOrigin) {
+      const stringify = v => { try { return typeof v === "string" ? v : JSON.stringify(v); } catch { return String(v); } };
+      const send = (level,args) => parent.postMessage({source:"router-preview",token,level,text:args.map(stringify).join(" ").slice(0,12000)},parentOrigin);
+      for (const level of ["log","warn","error"]) { const original = console[level]; console[level] = (...args) => { send(level,args); original.apply(console,args); }; }
+      addEventListener("error",event => send("error",[event.message]));
+      addEventListener("unhandledrejection",event => send("error",[String(event.reason)]));
+    }.toString() + ")(" + JSON.stringify(previewToken) + "," + JSON.stringify(location.origin) + ");";
+    doc.head.prepend(bridge); doc.head.prepend(policy);
+    // The source document is untrusted *only* inside the opaque sandbox.
+    $("codeFrame").srcdoc = "<!doctype html>\n" + doc.documentElement.outerHTML;
+  }
+  addEventListener("message",event => {
+    const d = event.data;
+    if (event.source !== $("codeFrame").contentWindow || !previewToken || d?.source !== "router-preview" || d.token !== previewToken || !["log","warn","error"].includes(d.level) || typeof d.text !== "string") return;
+    log(d.level,d.text);
+  });
+  $("codeConsoleToggle").onclick = () => { const hidden = !$("codeLogs").hidden; $("codeLogs").hidden = hidden; $("codeConsoleToggle").setAttribute("aria-expanded",String(!hidden)); };
+  $("codeClear").onclick = () => { if (current) current.pythonOutput = []; clearConsole(); };
+  $("codeReload").onclick = async () => { const state = current, epoch = uiEpoch; if (await flush(state) && active(state,epoch)) renderPreview(true); };
+  $("codeRun").onclick = async () => {
+    const state = current, epoch = uiEpoch, f = file();
+    if (!f || state.pythonPending) return;
+    const python = f.path.toLowerCase().endsWith(".py");
+    if (python) { state.pythonPending = true; state.pythonOutput = []; clearConsole(); badge(); }
+    const print = (level, value) => { state.pythonOutput.push({level,value}); log(level,value); };
+    try {
+      if (!await flush(state) || !active(state,epoch)) return;
+      await tab("Preview");
+      if (!active(state,epoch) || !python) return;
+      showConsole(); print("log","Running " + f.path + "…");
+      const result = await request("/api/projects/"+encodeURIComponent(state.id)+"/run-python","POST",{path:f.path,code:f.saved});
+      if (!active(state,epoch)) return;
+      showConsole();
+      if (result.unconfigured || result.message) { print("warn",result.message || "Python execution is not configured."); return; }
+      if (result.stdout) print("log",result.stdout);
+      if (result.stderr) print("error",result.stderr);
+      if (["queued","in_progress"].includes(result.status)) print("warn","Python is " + result.status.replace("_"," ") + "; execution may still be running. No automatic retry.");
+      else if (result.status === "completed") print("log","Python completed" + (result.exit_code == null ? "." : " (exit " + result.exit_code + ")."));
+      else print("error","Python " + (result.status || "failed") + (result.error ? ": " + result.error : "."));
+    } catch(e) { if (active(state,epoch)) { showConsole(); print("error",e.message); } }
+    finally { state.pythonPending = false; if (current === state) badge(); }
+  };
+  // ZIP32 store fallback: UTF-8 filenames, CRC-32, no compression or dependency.
+  // The server caps archives at 100 files × 200 KiB, well below ZIP32 limits.
+  function storedZip(snapshot) {
+    const encode = new TextEncoder(), locals = [], central = [];
+    let offset = 0, centralSize = 0;
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n; for (let bit = 0; bit < 8; bit++) c = (c & 1) ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      table[n] = c;
+    }
+    for (const f of snapshot) {
+      const name = encode.encode(f.path), data = encode.encode(f.content);
+      let crc = 0xffffffff;
+      for (const byte of data) crc = table[(crc ^ byte) & 255] ^ (crc >>> 8);
+      crc = (crc ^ 0xffffffff) >>> 0;
+      const local = new Uint8Array(30), l = new DataView(local.buffer);
+      l.setUint32(0,0x04034b50,true); l.setUint16(4,20,true); l.setUint16(6,0x800,true);
+      l.setUint16(12,33,true); l.setUint32(14,crc,true); l.setUint32(18,data.length,true); l.setUint32(22,data.length,true); l.setUint16(26,name.length,true);
+      locals.push(local,name,data);
+      const record = new Uint8Array(46), c = new DataView(record.buffer);
+      c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x800,true); c.setUint16(14,33,true);
+      c.setUint32(16,crc,true); c.setUint32(20,data.length,true); c.setUint32(24,data.length,true); c.setUint16(28,name.length,true); c.setUint32(42,offset,true);
+      central.push(record,name); centralSize += 46 + name.length; offset += 30 + name.length + data.length;
+    }
+    const end = new Uint8Array(22), e = new DataView(end.buffer);
+    e.setUint32(0,0x06054b50,true); e.setUint16(8,snapshot.length,true); e.setUint16(10,snapshot.length,true); e.setUint32(12,centralSize,true); e.setUint32(16,offset,true);
+    return new Blob([...locals,...central,end],{type:"application/zip"});
+  }
+  $("codeZip").onclick = async () => {
+    const state = current, epoch = uiEpoch;
+    if (!state?.loaded || state.loading || state.loadError || zipPending) return;
+    zipPending = true; controls();
+    try {
+      if (!await flush(state) || !active(state,epoch)) return;
+      const snapshot = state.files.map(f => ({path:f.path,content:f.saved}));
+      let blob, fallback = false;
+      try {
+        const {zipSync,strToU8} = await timeout(import("https://esm.sh/fflate@0.8.2"));
+        if (!active(state,epoch)) return;
+        const entries = Object.create(null); for (const f of snapshot) entries[f.path] = strToU8(f.content);
+        blob = new Blob([zipSync(entries)],{type:"application/zip"});
+      } catch { if (!active(state,epoch)) return; fallback = true; blob = storedZip(snapshot); }
+      if (!active(state,epoch)) return;
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = "job-files.zip"; a.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
+      message(fallback ? "ZIP downloaded · built-in fallback (CDN unavailable)." : "ZIP downloaded.");
+    } catch(e) { if (active(state,epoch)) message("ZIP could not be created: " + e.message); }
+    finally { if (uiEpoch === epoch) { zipPending = false; controls(); } }
+  };
+  addEventListener("router-project-change",syncProject);
+  addEventListener("beforeunload",event => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } });
+  // A revoked session must not leave another job's code visible behind sign-in.
+  new MutationObserver(() => { if ($("app").hidden) {
+    for (const state of cache.values()) for (const f of state.files) clearTimeout(f.timer);
+    uiEpoch++; zipPending = false; cache.clear(); current = null; stopPreview(); message(""); $("codeTitle").textContent = "Choose a job"; $("codeNewPath").value = ""; editorGeneration++; editor?.destroy(); editor = null;
+    $("codeText").value = ""; $("codeFiles").replaceChildren(); $("codeSelect").replaceChildren(); clearConsole();
+    drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false"); modalState(); count();
+  } }).observe($("app"),{attributes:true,attributeFilter:["hidden"]});
+})();
 </script>
 </body>
 </html>
