@@ -649,6 +649,24 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .chat-row .chat-meta{flex:none;font-size:11.5px;font-weight:500;color:var(--faint)}
 .chat-row .spinner{flex:none;width:12px;height:12px;border-radius:50%;border:1.6px solid rgba(90,63,224,.22);border-top-color:var(--accent);animation:spin .9s linear infinite}
 .folder-empty{margin:0;padding:6px 10px 8px;font-size:13px;color:var(--faint)}
+
+/* Reporting-only usage reuses the existing pearl surfaces and palette. */
+.workspace-usage{padding:20px 22px}
+.workspace-usage-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.workspace-usage-head strong{font-size:clamp(26px,5vw,38px);letter-spacing:-.04em;overflow-wrap:anywhere}
+.workspace-usage-percent{font-size:16px;font-weight:600;color:var(--accent);margin:8px 0 12px}
+.workspace-usage-row{border-top:1px solid var(--border);padding:16px 0 8px;min-width:0}
+.workspace-usage-top{display:flex;justify-content:space-between;gap:16px;align-items:baseline}
+.workspace-usage-top strong:first-child{min-width:0;overflow-wrap:anywhere}
+.workspace-usage-top strong:last-child{white-space:nowrap;color:var(--accent)}
+.workspace-usage-row p{margin:7px 0}
+.workspace-usage-bar{display:block;width:100%;height:9px;border-radius:20px;background:var(--border);overflow:hidden}
+.workspace-usage-bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--c2),var(--c1));border-radius:20px}
+.workspace-usage-status{font-size:12px;overflow-wrap:anywhere}
+.workspace-usage-setup{margin-top:12px;font-size:14px}
+.workspace-usage-setup summary{cursor:pointer;color:var(--link);font-weight:600}
+.workspace-usage code{overflow-wrap:anywhere}
+
 </style>
 </head>
 <body data-chat-enabled="__CHAT_ENABLED__">
@@ -975,6 +993,24 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   <div class="settings-scroll" id="settingsScroll">
     <div id="poolPanel" role="tabpanel" aria-labelledby="poolTab">
       <p class="help">Workspace balances and protection for job spending. Changes to defaults need Save changes.</p>
+      <h3 class="group-label" id="overallUsageTitle">Overall usage</h3>
+      <section class="panel workspace-usage" id="workspaceUsage" aria-labelledby="overallUsageTitle">
+        <p class="help" id="usagePeriod">Calendar-month workspace usage</p>
+        <div class="workspace-usage-head"><strong id="overallUsageValue">—</strong></div>
+        <p id="overallUsagePercent" class="workspace-usage-percent">No approved reporting sources</p>
+        <div id="overallUsageBar" class="workspace-usage-bar" role="progressbar" hidden aria-label="Overall usage"></div>
+        <p class="help" id="usageStatus">Add independently owner-approved sources and month-specific reporting budgets using the setup below.</p>
+        <div id="workspaceUsageRows" aria-label="Per-workspace usage"></div>
+        <div class="actions"><button class="linkbtn" type="button" id="refreshWorkspaceUsage" disabled>Refresh usage</button></div>
+        <p class="help">All activity in each listed workspace, not just Router calls. Totals are configured reporting budgets, not remaining balances or a shared spendable pool.</p>
+        <details class="workspace-usage-setup"><summary>Set up reporting sources</summary>
+          <p class="help">An authorized operator adds each source and its month-specific budget in server-only <code>VIKTOR_USAGE_SOURCES</code> configuration. Each workspace owner must approve its data being visible to every signed-in Router password holder. Existing Chat links are never added automatically.</p>
+          <p class="help">Verify matching UTC calendar-month usage and a distinct workspace billing identity per source. This report does not share workspace access, move credits, or change Chat routing. Refreshing may use Viktor credits.</p>
+          <a href="https://github.com/shpadik/ViktorRouter#workspace-usage-report" target="_blank" rel="noopener noreferrer">Operator setup instructions</a>
+        </details>
+        <p class="set-message" id="usageMessage" role="status" aria-live="polite"></p>
+      </section>
+
     <h3 class="group-label" id="creditsTitle">Workspace credits</h3>
     <section class="panel credits" aria-labelledby="creditsTitle">
       <div class="count" id="creditCount" aria-live="polite"><b id="remaining">—</b><span id="total">Unavailable</span></div>
@@ -1204,6 +1240,7 @@ if ("serviceWorker" in navigator) {
     clearInterval(dashboardTimer);
     resetWorkspace();
     credits = {};
+    usageCache = null; usageEpoch++; renderWorkspaceUsage(null); $("usageMessage").textContent = "";
     $("jobs").textContent = "";
     $("webhookUrl").value = "";
     $("webhookList").replaceChildren();
@@ -1272,6 +1309,86 @@ if ("serviceWorker" in navigator) {
        bridge.available ? "Approved Chat webhook detected. Connect credits once—no key to enter." :
        "Chat can work without billing. The saved Chat link is not approved for workspace credits (or none is saved). The owner must approve this exact source and enable its billing handler. Changing Chat alone does not grant billing access.");
   }
+  var usageEpoch = 0, usageCache = null;
+  function renderWorkspaceUsage(report) {
+    var summary = report && report.summary || {}, sources = report && report.sources || [];
+    $("overallUsageValue").textContent = summary.used !== null && summary.used !== undefined && summary.total !== null && summary.total !== undefined ?
+      fmt(summary.used) + " / " + fmt(summary.total) : "—";
+    var percentage = function(value) { return Math.round(value * 10) / 10 + "%"; };
+    $("overallUsagePercent").textContent = summary.percent !== null && summary.percent !== undefined ?
+      percentage(summary.percent) + " of reporting budget used" :
+      sources.length ? "Overall percentage unavailable" : "No approved reporting sources";
+    $("usagePeriod").textContent = report ? report.period.month + " · Calendar month · UTC" : "Calendar-month workspace usage";
+    $("usageStatus").textContent = report && report.configuration_error ? "Source setup needs the authorized operator’s review." :
+      !sources.length ? "Add independently owner-approved sources and month-specific reporting budgets using the setup below." :
+      summary.status === "partial" ? "Partial · " + summary.reported + " of " + summary.count + " workspaces reported. Known usage: " +
+        (summary.known_used === null ? "unavailable" : fmt(summary.known_used) + " credits") + ". No complete total is available." :
+      summary.status === "stale" ? "Stale · Last reported usage. Refresh to update." :
+      summary.count + " independently authorized workspaces · Last reported usage.";
+    function bar(element, value, label) {
+      element.hidden = value === null || value === undefined;
+      if (!element.hidden) {
+        element.setAttribute("role", "progressbar");
+        element.setAttribute("aria-valuemin", "0"); element.setAttribute("aria-valuemax", "100");
+        element.setAttribute("aria-valuenow", String(Math.min(100, value)));
+        element.setAttribute("aria-valuetext", percentage(value) + " of configured reporting budget used");
+        element.setAttribute("aria-label", label);
+        var fill = element.firstElementChild;
+        if (!fill) { fill = document.createElement("i"); fill.setAttribute("aria-hidden", "true"); element.append(fill); }
+        fill.style.width = Math.min(100, value) + "%";
+      }
+    }
+    bar($("overallUsageBar"), summary.percent, "Overall usage");
+    $("workspaceUsageRows").replaceChildren();
+    sources.forEach(function(row) {
+      var record = document.createElement("div"); record.className = "workspace-usage-row";
+      var top = document.createElement("div"); top.className = "workspace-usage-top";
+      var label = document.createElement("strong"); label.textContent = row.label;
+      var percent = document.createElement("strong"); percent.textContent = row.percent === null ? "—" : percentage(row.percent);
+      top.append(label, percent);
+      var amount = document.createElement("p"); amount.className = "help";
+      amount.textContent = (row.used === null ? "Usage unavailable" : fmt(row.used) + " credits used") + " / " +
+        (row.total === null ? "Budget unavailable" : fmt(row.total) + " reporting budget");
+      var progress = document.createElement("div"); progress.className = "workspace-usage-bar";
+      bar(progress, row.percent, row.label + " usage");
+      var status = document.createElement("p"); status.className = "help workspace-usage-status";
+      status.textContent = (row.pending ? "Refresh pending · " : "") +
+        (row.status === "stale" ? "Stale · " : row.status === "unavailable" ? "Unavailable · " : row.status === "partial" ? "Partial · " : "") +
+        (row.updated_at ? "Updated " + row.updated_at : "No verified observation for this month") +
+        (row.total === 0 ? " · Zero budget; no percentage" : "");
+      record.append(top, amount, progress, status); $("workspaceUsageRows").append(record);
+    });
+    $("refreshWorkspaceUsage").disabled = !authenticated || !sources.length || !!(report && report.configuration_error);
+  }
+  function loadWorkspaceUsage() {
+    var version = ++usageEpoch;
+    return api("/api/usage").then(function(report) {
+      if (!report || !report.period || !report.summary || !Array.isArray(report.sources)) throw Error("Invalid usage report");
+      if (authenticated && version === usageEpoch) { usageCache = report; renderWorkspaceUsage(report); }
+    }).catch(function() {
+      if (authenticated && version === usageEpoch) {
+        if (usageCache) {
+          var stale = Object.assign({}, usageCache, {summary:Object.assign({}, usageCache.summary,
+            {status:usageCache.summary.status === "current" ? "stale" : usageCache.summary.status}),
+            sources:usageCache.sources.map(function(row) { return Object.assign({}, row, {status:row.used === null ? "unavailable" : "stale"}); })});
+          renderWorkspaceUsage(stale);
+        } else renderWorkspaceUsage(null);
+        $("usageMessage").textContent = "Could not read the usage report. Refresh to retry; any shown observations are stale.";
+      }
+    });
+  }
+  $("refreshWorkspaceUsage").onclick = function() {
+    if (!authenticated) return;
+    var button = $("refreshWorkspaceUsage"); button.disabled = true; $("usageMessage").textContent = "";
+    write("/api/usage/refresh", {}).then(function(report) {
+      if (!authenticated) return;
+      usageCache = report; renderWorkspaceUsage(report);
+      $("usageMessage").textContent = report.requested ? "Usage snapshots requested. Reopen Credits to see the latest report; no Chat task was started." :
+        "A snapshot is pending or was requested recently. No extra refresh was sent.";
+    }).catch(function() { if (authenticated) $("usageMessage").textContent = "Could not refresh authorized usage sources. Ask the operator to check setup."; })
+      .finally(function() { if (authenticated) button.disabled = false; });
+  };
+
   function loadCredits() {
     var request = ++creditRequest;
     return api("/credits").then(function (c) {
@@ -1338,7 +1455,7 @@ if ("serviceWorker" in navigator) {
       });
     });
   }
-  function loadDashboard() { return Promise.all([loadCredits(), loadWebhooks()]); }
+  function loadDashboard() { return Promise.all([loadCredits(), loadWebhooks(), loadWorkspaceUsage()]); }
   // Never echo a submitted path, query or unparseable text in a result.
   // A private host is not named in results or the saved list.
   function privateHost(host) {

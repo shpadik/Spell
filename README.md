@@ -711,3 +711,109 @@ Browser check: `PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-code-review.c
 (`GET /__fixture/webhooks`) and answers the newest one in-process
 (`POST /__fixture/answer`, callback fields only). `CODE_CDN=1` runs it with the real
 pinned CodeMirror. No agent, webhook delivery, deployment or production data.
+
+
+## Workspace usage report
+
+Settings → Credits now has an **Overall usage** report and one usage bar per
+independently authorized workspace. This counts each source workspace's **full
+activity**, not just Router calls. It does not share workspace access, route work
+through another workspace, transfer credits, or change job spending guardrails.
+The existing workspace balance pools and Chat billing bridge stay separate.
+
+The headline is **used / configured reporting budget** and its weighted percentage:
+sum of observed usage divided by sum of budgets, never an average of percentages.
+A reporting budget is an operator-configured comparison amount, **not a verified
+subscription allowance or combined spendable balance**. No fixed 16,000-credit
+allowance is assumed. Remaining balances, rewards, top-ups and monthly usage are
+never added together to infer a denominator. Each budget is tied to one specific
+UTC calendar month and must be deliberately renewed/changed for the next month.
+
+Every row must represent a distinct operator-verified usage/billing identity.
+Duplicate workspace identities, source IDs or inbound webhook paths fail the
+entire approved registry closed, rather than double-counting one account through
+multiple webhooks. Shared-payer or aliased sources must use the same underlying
+identity and cannot be listed twice. User-entered labels are not identity proof.
+
+### Owner-authorized setup (not activated by this change)
+
+1. Each workspace's owner must independently authorize the exact aggregate usage
+   and period to be visible to **every signed-in shared-password holder** of this
+   Router. Merely knowing a Chat webhook, connecting it for Chat or owning another
+   workspace is not permission. Do not put unapproved workspace identities in
+   browser code or connect them automatically.
+2. Verify a stable, distinct usage identity and that the source's full-workspace
+   usage covers the **same UTC calendar-month window**. Install a deterministic,
+   narrowly filtered handler separately, running with that source owner's
+   authority. Reserve `kind=router.usage.request.v1`; exclude it from all ordinary
+   Chat/model handlers. No prompt or model request is involved.
+3. An authorized operator supplies server-secret `VIKTOR_USAGE_SOURCES`, a JSON
+   array of independently approved sources. Schema example uses placeholders:
+
+   ```json
+   [{
+     "id": "report-a",
+     "label": "Workspace A",
+     "workspace_id": "operator-verified-distinct-usage-identity",
+     "webhook_url": "https://api.viktor.com/api/triggers/in/webhook/wh_SOURCE?token=SECRET",
+     "owner_approved": true,
+     "budget": {"month": "YYYY-MM", "credits": 12000}
+   }]
+   ```
+
+   Replace placeholders securely; `YYYY-MM` must be a valid actual reporting
+   month. The illustrative budget is not a default. `budget:null` is allowed and
+   shows usage with an unavailable denominator/percentage. Only exact canonical
+   HTTPS Viktor inbound URLs with one token parameter qualify. Source IDs and
+   workspace identities are 1–100 letters, digits, underscores or hyphens. Labels
+   are 1–100 characters. The bounded registry allows at most 50 entries. Unapproved
+   entries are neither listed nor fetched; malformed approved config fails closed.
+   Keep tokens and this JSON out of source control, screenshots and chat. No value
+   is installed by this PR; no live connection or billing disclosure is authorized.
+4. Keep `CHAT_LOCAL_PREVIEW` absent in production. In an authorized release, sign
+   in and select **Refresh usage** once in Settings → Credits. This explicitly
+   requests each approved source; ordinary cache reads never contact workspaces.
+   Refreshes may use Viktor credits. Review source count, period, status and update
+   times—not just request acceptance. Remove a source/approval or rotate its
+   identity/credentials to stop displaying it and invalidate its old callbacks.
+   Do not clear or replace the working Chat connection.
+
+### Snapshot contract and unavailable data
+
+Authenticated same-origin `GET /api/usage` reads private cache;
+`POST /api/usage/refresh` explicitly requests snapshots (JSON required). Each
+source request contains its configured `source_id`, `workspace_id`, UUID
+`request_id`, exact `period:{month,timezone,start,end}`, UTC `requested_at` and
+`expires_at`, and a short-lived callback URL. Callback is exclusively
+`POST /api/usage/callback/<source-id>/<request-id>?token=<capability>` on the exact
+production Router origin. The independent 256-bit capability is stored hashed,
+expires after five minutes, is single-use and is bound to the complete approved
+source configuration. No incoming claimed total or budget is accepted. Never
+log callback URLs, inbound tokens, raw errors or account responses.
+
+Callback JSON has exactly `request_id`, `source_id`, `workspace_id`, `month`,
+`timezone` (`UTC`), `observed_at`, `used_credits`, `error`. Usage is a nullable
+nonnegative JS-safe integer; error is null with a value or `usage_unavailable`
+with null. The handler must derive it from a supported, independently authorized
+**full-workspace same-period** read, not Router counts or claimed inbound values.
+The existing account SDK's `get_usage_overview(period="this_month").total_credits`
+can supply an aggregate, but its response does not itself certify the timezone or
+window: an adapter must verify those semantics before using it here. Do not
+silently call a subscription billing cycle a UTC calendar month. No SDK field is
+assumed to establish an all-credit allowance; configured reporting budgets are
+used instead. A disabled offline counterpart can be reviewed separately.
+
+Missing observations/budgets yield a partial overall report with a clearly labeled
+known-usage subtotal, not a complete-looking percentage. Zero is valid, but a zero
+budget has no percentage. Over-budget usage can exceed 100%; only the drawn bar
+clamps at 100%. Observations older than five minutes or followed by a failed read
+are stale. Previous-month observations never enter the current-month aggregate.
+Removing/changing approval, identity, credentials or budget hides cached data
+under the previous binding. Integer overflow is unavailable, not rounded data.
+No source identities/URLs, credentials or capabilities are returned to browsers.
+
+Offline checks: `node --test test/workspace-usage.test.mjs`,
+`WORKERD_TEST_MODULES=/tmp/router-tools/node_modules node test/workerd-usage.cjs`,
+and `PLAYWRIGHT_MODULE=/tmp/router-tools/node_modules/playwright node test/ui-workspace-usage.cjs`.
+`PREVIEW_WORKSPACE=1 PREVIEW_USAGE=1 node test/dev-server.mjs` uses invented sources,
+budgets and callbacks only. `PROOF_DIR` saves browser screenshots.

@@ -21,6 +21,7 @@ export async function loadWorker({ chatEnabled } = {}) {
   src = src.replace('"./webhook-metadata.mjs"', JSON.stringify(pathToFileURL(join(root, "webhook-metadata.mjs")).href));
   src = src.replace('"./viktor-billing.mjs"', JSON.stringify(pathToFileURL(join(root, "viktor-billing.mjs")).href));
   src = src.replace('"./keyless-billing.mjs"', JSON.stringify(pathToFileURL(join(root, "keyless-billing.mjs")).href));
+  src = src.replace('"./workspace-usage.mjs"', JSON.stringify(pathToFileURL(join(root, "workspace-usage.mjs")).href));
   src = src.replace('"./workspace-integrations.mjs"', JSON.stringify(pathToFileURL(join(root, "workspace-integrations.mjs")).href));
   src = src.replace('"./router-jobs.mjs"', JSON.stringify(pathToFileURL(join(root, "router-jobs.mjs")).href));
   src = src.replace('"./project-files.mjs"', JSON.stringify(pathToFileURL(join(root, "project-files.mjs")).href));
