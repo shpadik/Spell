@@ -24,6 +24,7 @@ export async function loadWorker({ chatEnabled } = {}) {
   src = src.replace('"./workspace-integrations.mjs"', JSON.stringify(pathToFileURL(join(root, "workspace-integrations.mjs")).href));
   src = src.replace('"./router-jobs.mjs"', JSON.stringify(pathToFileURL(join(root, "router-jobs.mjs")).href));
   src = src.replace('"./project-files.mjs"', JSON.stringify(pathToFileURL(join(root, "project-files.mjs")).href));
+  src = src.replace('"./pwa.mjs"', JSON.stringify(pathToFileURL(join(root, "pwa.mjs")).href));
   // Exercise the parked orchestrator without enabling it in the deployed build.
   if (typeof chatEnabled === "boolean") src = src.replace("const CHAT_ENABLED = false;", `const CHAT_ENABLED = ${chatEnabled};`);
   const file = join(mkdtempSync(join(tmpdir(), "vr-")), "worker.mjs");

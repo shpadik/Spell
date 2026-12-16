@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f1eff6">
+<meta name="theme-color" content="#f6f5f9">
+<link rel="manifest" href="/manifest.webmanifest">
 <meta name="robots" content="noindex,nofollow">
 <title>Chat · Viktor Router</title>
 <style>
@@ -1039,6 +1040,13 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   </div>
 </dialog>
 <script>
+// Optional installability must never block sign-in or chat.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(error => {
+    console.warn("Service worker registration failed:", error);
+  });
+}
+
 // The signed-in workspace: settings, credit snapshots, endpoints and project forms.
 // The second script owns chat, session lifecycle and tracking a dispatched job.
 (function () {

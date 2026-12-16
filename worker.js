@@ -1,6 +1,7 @@
 // Parked single-workspace chat; add-on webhooks are stored and counted only.
 // The one page: chat, credits, webhooks and settings (Settings is a sheet, not a route).
 import APP_PAGE from "./chat.html";
+import { pwaResponse } from "./pwa.mjs";
 import { projectFilesRoute } from "./project-files.mjs";
 import { webhookChat, chatCallback, jobChat } from "./webhook-chat.js";
 import { integrationsSchema, resetEndpointIntegrations } from "./workspace-integrations.mjs";
@@ -645,6 +646,8 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, method = request.method;
+    const pwa = pwaResponse(path, method);
+    if (pwa) return pwa;
     // One page holds chat, sign-in, credits and settings. Old addresses land on it:
     // /chat keeps any #chat-id (the browser carries it across the redirect), while
     // /dashboard and a browser visit to /settings open the Settings sheet. The
@@ -657,7 +660,7 @@ export default {
     if (method === "GET" && path === "/") return new Response(APP_PAGE.replace("__CHAT_ENABLED__", String(CHAT_ENABLED)), { headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://esm.sh; connect-src 'self'; frame-src 'self'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://esm.sh; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src 'self'; img-src 'self' data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     } });
     if (path.startsWith("/auth/")) return auth(request, env, url);
     if (method === "POST" && path.startsWith("/api/billing/callback/"))
