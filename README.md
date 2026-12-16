@@ -602,3 +602,22 @@ apply/revert batches and concurrent retries under the actual Workers/D1 runtime.
 CPU headroom is preserved architecturally by keeping all diff/parsing/bundling/ZIP
 work out of the Worker; a universal production <10 ms CPU guarantee is not measured
 by local fixture wall time, especially for maximum-size file bodies/responses.
+
+## Code (Frontend Part A)
+
+Choose an active job, then use **Code** in the header. Files seeds the three starter
+files on first open; tap a file to edit. Changes save after 900ms idle. If a save
+fails, the draft stays in this tab with **Unsaved** and **Retry save**; don't close
+the browser until it says **Saved**. Rename/delete use native confirmation dialogs.
+Preview runs saved local HTML/CSS/JS in an opaque sandbox with a text-only Console.
+Run on Python uses the existing optional server endpoint (no key is added here).
+ZIP and enhanced editing use pinned esm.sh modules; blocked CDN access leaves the
+native editor fully usable and ZIP explains its failure. Preview has no network
+access, external imports/assets or server runtime; CSS/JS must be referenced by
+index.html. Local module import graphs are not bundled in this slice.
+
+New browser check (isolated Playwright 1.58.2):
+`PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-code.cjs`.
+Use `CODE_CDN=1` for the real CDN path and `PROOF_DIR=/tmp/code-proof` for fixture
+screenshots. No production account, deployment, webhook delivery or live Python
+request is part of this check.

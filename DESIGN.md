@@ -136,3 +136,32 @@ font request. It is for display words only, never body text, labels or numbers.
 - Model and effort bars: unchanged design. They suppress tap highlight, text selection and the
   touch callout, and their focus ring is a round ring shown for keyboard focus only
   (`input:focus-visible ~ .energy-liquid`), so tapping or dragging draws no box.
+
+## Code drawer — Frontend Part A
+
+Chat remains the landing surface. The header's compact pearl `Code` pill opens an
+opaque pearl sheet below 900px and a right split pane at/above 900px. Files, Editor
+and Preview share existing native controls, glass, border, nacre and focus tokens;
+file rows and drawer actions have 44px touch targets. Mobile contains focus and
+makes Chat inert; desktop leaves Chat usable. Escape restores the opener. There
+are no webhook or proposal-card changes.
+
+Files supports inline creation and native rename/delete prompts. The Editor uses
+pinned CodeMirror 6 / language ESM entries from esm.sh, with an immediately usable
+16px native textarea and a bounded CDN timeout. Both share the 900ms autosave queue,
+status/retry controls and touch symbol strip. Drafts live only in this tab; closing,
+file changes and job changes flush the captured owner, and unsaved drafts warn on
+page exit. Lock clears editor/preview/console state. There is no cross-device edit
+conflict resolution in this slice.
+
+Live Preview bundles referenced local CSS and JS from saved files into an opaque
+`allow-scripts` srcdoc sandbox, with a deny-network CSP. Console output is bounded
+and rendered as text; messages require both iframe source and a per-render token.
+ZIP uses pinned fflate with a non-destructive unavailable message. Parent CSP adds
+only esm.sh scripts and same-origin frames; no eval, connect, origin or auth change.
+
+`test/ui-code.cjs` exercises real Worker/SQLite seed/save/preview/console/CRUD,
+queued writes, failed-save retry, job isolation, unconfigured Python and ZIP errors,
+plus 320/390/768/899/900/1440px. CI blocks the CDN to prove fallback; `CODE_CDN=1`
+separately verifies the actual pinned module graph and ZIP download. Browser fixtures
+are synthetic; real Brave Android keyboard/IME and live Python are not verified.
