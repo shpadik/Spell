@@ -612,7 +612,7 @@ the browser until it says **Saved**. Rename/delete use native confirmation dialo
 Preview runs saved local HTML/CSS/JS in an opaque sandbox with a text-only Console.
 Run on Python uses the existing optional server endpoint (no key is added here).
 ZIP and enhanced editing use pinned esm.sh modules; blocked CDN access leaves the
-native editor fully usable and ZIP explains its failure. Preview has no network
+native editor fully usable and ZIP uses a no-dependency, UTF-8 store fallback. Preview has no network
 access, external imports/assets or server runtime; CSS/JS must be referenced by
 index.html. Local module import graphs are not bundled in this slice.
 
