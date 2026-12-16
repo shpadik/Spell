@@ -17,6 +17,9 @@
     }
   ]
   // Dashboard + owner login need only DB.
+  // Optional keyless source override: server-only VIKTOR_BILLING_APPROVED_SOURCE.
+  // Exact token-free Viktor inbound URL; owner-verified, with a separately enabled
+  // billing handler. No value is installed here. See README for disclosure scope.
   // Optional workspace billing: server-only VIKTOR_BILLING_API_KEY with usage:read.
   // Installing it authorizes all signed-in password holders to see that workspace's billing.
   // Never put a key in vars, browser code or source control. No key is installed here.

@@ -235,7 +235,40 @@ This custom bridge is pinned to this owner's exact Viktor inbound source and exa
 production Router origin in `keyless-billing.mjs`. An arbitrary Viktor webhook does
 not expose billing. The owner has approved snapshot sharing to all shared-password
 viewers. Saving the approved Chat URL auto-connects; existing saves use **Connect
-workspace credits**. No user-managed API key or Cloudflare secret is required.
+workspace credits**. No user-managed API key is required.
+
+### Moving the owner-approved source without changing Chat
+
+A working Chat connection does **not** authorize billing. For a different source,
+an authorized operator can set server-only `VIKTOR_BILLING_APPROVED_SOURCE` to its
+exact **token-free** inbound URL:
+`https://api.viktor.com/api/triggers/in/webhook/wh_<owner-verified-source-id>`.
+This replaces (does not extend) the historical source pin. Only canonical HTTPS
+Viktor inbound URLs with one source ID qualify; no token, query, fragment, userinfo
+or trailing slash belongs in this setting. An absent setting preserves the
+historical binding; an empty or malformed setting disables source approval.
+Never infer approval from the browser's saved URL or copy its token into this
+setting, source control, logs or screenshots.
+
+Before setting it, verify the source belongs to the intended Viktor workspace and
+get its owner's explicit approval to share that workspace's billing with **every
+signed-in shared-password holder**. Separately install/review the deterministic
+Viktor-side handler below, bound to that exact source and this Router origin, and
+deliberately enable it. A source pin is not ownership verification or handler
+activation. No pin or live handler is installed by this change.
+
+After an authorized release and setup, keep the working Chat URL unchanged, sign
+in, open Settings → Credits and select **Connect workspace credits** once. Inspect
+the named pools, source and update time, not just HTTP acceptance. A pending state
+that expires means the counterpart did not supply a valid snapshot; it is not zero
+credits. Disconnect clears the snapshot and revokes outstanding capabilities.
+Changing the deployment pin likewise invalidates an enabled connection and pending
+callbacks on their next access, even if the first access is the old callback.
+Reconnecting still requires the saved Chat source to match the newly approved pin.
+
+This is a two-sided setup: the Router fix alone cannot make billing available.
+Do not change the Worker environment or activate workspace billing until the owner
+has reviewed both the code and the disclosure scope.
 
 Authenticated `POST /api/billing/connect`, `/refresh`, `/disconnect` control sharing.
 `GET /credits` and `GET /api/billing/status` only read cache, including the optional
@@ -249,8 +282,10 @@ settled realtime or per-message cost.
 
 Only `model=router.billing`, `effort=snapshot`,
 `purpose=router.billing.snapshot.v1`, `kind=chat.message`, `messages=[]` is reserved.
-The existing unsupported-selection script handles this pair; none of the 67 agent
-subscriptions match. Existing Chat fields/callback behavior remain unchanged.
+The Viktor-side deterministic handler must reserve this envelope, and ordinary
+Chat/model subscriptions must exclude this purpose before activation. Historical
+source subscriptions do not automatically apply to a newly pinned source.
+Existing Chat fields/callback behavior remain unchanged.
 Request includes UUID `job_id`, UUID `connection_id`, UTC `requested_at`/`expires_at`
 and a short-lived callback URL. This URL and the inbound token are secrets: never log
 them. Callback POST is a separate namespace `/api/billing/callback/<request-id>`,
@@ -266,11 +301,12 @@ fields update independently; missing fields remain unavailable. Total read failu
 retains the previous snapshot visibly stale; age >5 minutes is stale. Disconnect
 or replacing/removing Chat clears cache and invalidates pending generation.
 
-Workspace counterpart: `/work/viktor/bhaggu55pkgxhcyrkrsmha/viktor-router/billing_bridge.py`.
-It reads only supported account SDK calls and constructs the fixed snapshot, never
-copies inbound claimed balances. The workspace config remains **enabled:false**.
-App review/deployment and a separate deliberate workspace activation are still
-required; this branch does not export real billing data or deploy anything.
+The workspace counterpart is reviewed and installed separately from this
+repository. It must read only supported account SDK calls, construct this fixed
+snapshot and never copy inbound claimed balances. Keep its config disabled until
+the owner approves the exact source, Router callback origin and disclosure scope.
+App review/deployment and a separate deliberate workspace activation are required;
+this branch does not export real billing data or deploy anything.
 
 Offline bridge checks: `node --test test/keyless-billing.test.mjs`.
 `PREVIEW_WORKSPACE=1` uses only invented snapshot values and local callbacks.

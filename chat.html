@@ -1254,7 +1254,7 @@ if ("serviceWorker" in navigator) {
        "Workspace credit sharing connected. Refresh only when you need an updated snapshot.") :
       (bridge.api_available ? "Advanced server API connection. Refresh to request updated workspace billing." :
        bridge.available ? "Approved Chat webhook detected. Connect credits once—no key to enter." :
-       "Unavailable: the saved Chat link isn’t this owner’s approved Viktor webhook (or none is saved). Credit access only works through that one link, so other links connect Chat but never billing. Open Viktor connection to save it.");
+       "Chat can work without billing. The saved Chat link is not approved for workspace credits (or none is saved). The owner must approve this exact source and enable its billing handler. Changing Chat alone does not grant billing access.");
   }
   function loadCredits() {
     var request = ++creditRequest;

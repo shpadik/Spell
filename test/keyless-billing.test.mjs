@@ -182,3 +182,54 @@ test("app requires session and same-origin for connection actions; callbacks use
  for(const path of ["/credits","/api/billing/status"])assert.equal((await call(path,{cookie,method:"GET"})).status,200);
  assert.equal(receipts.length,1);assert.equal((await call("/api/billing/disconnect",{cookie})).status,200);
 });
+
+// Deployment approval is independent from the Chat form. Synthetic source only.
+const OWNER_SOURCE = "https://api.viktor.com/api/triggers/in/webhook/wh_owner_fixture";
+test("deployment pin replaces legacy approval with one exact Viktor source", async()=>{
+ env.VIKTOR_BILLING_APPROVED_SOURCE=OWNER_SOURCE;
+ assert.equal(approvedSource(OWNER_SOURCE+"?token=fixture",env),true);
+ assert.equal(approvedSource(BRIDGE_SOURCE+"?token=fixture",env),false);
+ assert.equal((await connect()).status,409);assert.equal(receipts.length,0);
+ env.DB.db.prepare("UPDATE router_chat_connection SET url=?").run(OWNER_SOURCE+"?token=fixture");
+ await ready();await callback();
+ assert.equal((await readBridge(env)).balance.value,0);
+ const serialized=JSON.stringify(await readBridge(env));
+ assert.equal(serialized.includes(OWNER_SOURCE),false);
+ assert.equal(serialized.includes("token="),false);
+});
+test("malformed deployment pins fail closed, never fall back to legacy approval",()=>{
+ for(const pin of ["",null,123,OWNER_SOURCE+"?token=x",OWNER_SOURCE+"?x=1",
+  OWNER_SOURCE+"#x"," "+OWNER_SOURCE,OWNER_SOURCE+"/",OWNER_SOURCE.replace("https:","http:"),
+  OWNER_SOURCE.replace("api.viktor.com","api.viktor.com.evil.invalid"),
+  OWNER_SOURCE.replace("https://","https://user@"),
+  OWNER_SOURCE.replace("/wh_owner_fixture","/wh_x/../wh_owner_fixture")]){
+  env.VIKTOR_BILLING_APPROVED_SOURCE=pin;
+  assert.equal(approvedSource(BRIDGE_SOURCE+"?token=fixture",env),false);
+  assert.equal(approvedSource(OWNER_SOURCE+"?token=fixture",env),false);
+ }
+});
+test("source pin retains token, query, credentials and fragment checks",()=>{
+ env.VIKTOR_BILLING_APPROVED_SOURCE=OWNER_SOURCE;
+ for(const url of [OWNER_SOURCE,OWNER_SOURCE+"?token=",OWNER_SOURCE+"?token=x&token=y",
+  OWNER_SOURCE+"?token=x&extra=y",OWNER_SOURCE+"?token=x#x",
+  OWNER_SOURCE.replace("https://","https://user@")+"?token=x",
+  OWNER_SOURCE.replace("wh_owner_fixture","wh_different")+"?token=x"]){
+  assert.equal(approvedSource(url,env),false);
+ }
+});
+test("changing deployment approval revokes pending callback before any cache read",async()=>{
+ await ready();const p=latest(),generation=p.connection_id;
+ env.VIKTOR_BILLING_APPROVED_SOURCE=OWNER_SOURCE;
+ await callback(body(p),p.callback_url);
+ assert.notEqual(env.DB.db.prepare("SELECT generation FROM router_billing_bridge").get().generation,generation);
+ assert.equal((await readBridge(env)).balance.value,null);
+ assert.equal((await readBridge(env)).bridge.enabled,false);
+ assert.equal(receipts.length,1);
+});
+test("a malformed pin revokes an enabled snapshot and sends no new billing request",async()=>{
+ await ready();await callback();
+ env.VIKTOR_BILLING_APPROVED_SOURCE="";
+ assert.equal((await readBridge(env)).balance.value,null);
+ assert.equal((await refresh()).status,409);
+ assert.equal(receipts.length,1);
+});
