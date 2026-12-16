@@ -489,3 +489,116 @@ parity, and actual local workerd/D1 concurrency for seeding and the 100-file cap
 They use fabricated accounts/files, not live D1. Cloudflare production CPU
 measurements, especially listing 100 maximum-size files, are not established by
 these local tests.
+
+
+## IDE backend — step 2 (no IDE UI in this change)
+
+All file/patch/Python routes share the existing `router_auth` session and same-origin
+checks, JSON write headers, existing-job validation and post-handler session recheck.
+No changes to Chat/Jobs navigation, pearl styling, or authentication. No runtime
+packages, bundler, diff engine, ZIP code, or preview execution were added.
+
+### File and patch contract
+
+- `GET /api/projects/:projectId/files[?seed=1]`: sorted full files, retaining the
+  existing atomic three-file starter only when empty.
+- `PUT .../files`: `{path,content}`, UTF-8 limit 204800 bytes, 100 files per job;
+  normalizes slashes and leading `./` or `/`, rejects traversal/control characters,
+  and limits paths to 240 Unicode characters. Extension inference now also covers
+  JSX, TSX and shell. Existing exact-file response/identity semantics are preserved.
+- `PATCH .../files/move`: `{oldPath,newPath,overwrite?}`. Exact file first, otherwise
+  directory-prefix move using path-segment boundaries. Directory prefixes accept plain names or trailing `/` or `\` separators. Rejects collisions unless overwrite is true and refuses moves
+  into the same folder or its descendants. All renamed paths are revalidated.
+- `DELETE .../files`: `{path}` for a file, or `{prefix:"src/"}` for a directory.
+  Prefix deletion does not affect `srcish/`; SQL LIKE wildcard characters are literal.
+- `POST .../apply-edits`: `{messageId,edits:[{path,action:"upsert",content}|{path,action:"delete"}]}`.
+  Only saved proposals from that assistant message can be applied (a subset is
+  allowed). Snapshots, file changes, ownership and per-path applied state commit
+  in one D1 batch. Max 100 unique proposed paths; file-count limit is checked on
+  the complete resulting filesystem, including deletions.
+- `POST .../revert-edits`: `{messageId,paths:[...]}` restores the selected original
+  contents, including deleted/new files, and records `reverted`. Applied/reverted
+  state is returned with each assistant message as `applied_paths`, together with
+  its stable `id` and `edits` proposals on thread/poll reload.
+
+Repeating Apply is an idempotent no-op for already applied paths, never an overwrite
+of subsequent work. Repeating Revert is a no-op. To intentionally reuse the same
+proposal after Revert, send the Apply payload with `reapply:true` (no model call
+needed). The restored paths must be untouched since Revert; fresh snapshots are
+saved for the next Revert. Without this explicit opt-in a reverted path returns
+409, so a delayed retry of the original Apply cannot undo a Revert. Revert returns 409 if *any* requested
+path has changed since apply, even when it was changed back to identical content
+or deleted/recreated (per-path versions retain tombstones). A request racing another
+filesystem mutation returns 409 with no partial changes: reload before retrying.
+Existing Chat and Jobs messages without edits remain readable with empty edit state.
+
+Send optional `project_id` with an IDE chat request to bind proposals to its job;
+`ide_context.project_id` is also accepted. Existing Jobs already supply this binding.
+The specification's `ide_context` sample without an ID remains valid: its first
+successful Apply atomically binds the assistant message to that job. No later apply
+or revert can use a different job, including after deletion of the original job.
+
+### Webhook context and callback persistence
+
+`POST /api/chat/send` accepts optional `ide_context` with `active_path` (string or
+null), `open_tabs`, `file_tree:[{path,size}]`, and `files:[{path,content}]`. Arrays are
+bounded to 100, paths use the same validation, and contents use the same byte limit.
+Both the raw IDE request and **the entire outgoing webhook** (history, files,
+attachments, callback URL and JSON overhead) must be strictly less than 240 KiB.
+Oversized requests return 413 without dispatch or a stuck active chat. Ordinary
+Chat without `ide_context` keeps its previous send limits and payload shape.
+
+Callbacks still require their one-use, job-scoped capability; valid optional
+`edits` are saved atomically alongside answer/plan in 16000-character chunks,
+without splitting Unicode surrogate pairs. Malformed edits return 400 without
+spending the callback. Duplicate callbacks cannot replace saved proposals/state. Proposed file contents
+are never passed through the prose sanitizer: known private capabilities cause a
+400 rejection, not a silent rewrite; ordinary source hashes remain unchanged.
+Integration-setup and error replies never retain executable edit proposals.
+Callback and Apply JSON bodies have a 24 MiB streaming ceiling to bound memory;
+individual files remain at most 200 KiB. This ceiling also covers JSON escaping.
+Revert JSON is capped at 296192 bytes; Python requests use a separate 1.21 MB bound
+sufficient for 100000 source codepoints even when JSON-escaped.
+
+`migrations/0002_ide_backend.sql` is additive/idempotent after `0001_project_files.sql`.
+It mirrors lazy runtime initialization, retaining the original file/snapshot tables
+unchanged and adding chunked proposals, ownership, status, transaction gates and
+file-version triggers. No production migration or deployment is performed here.
+
+### Optional Python execution (trusted users only)
+
+`POST .../run-python` accepts `{path,code}`. Without `VIKTOR_API_KEY` it returns
+`{ok:false,unconfigured:true,message:...}`; browser HTML/CSS/JS preview needs no key.
+Only configure a server-side Cloudflare **secret** named `VIKTOR_API_KEY` if every
+signed-in password holder is trusted to execute as that key's owner with its
+workspace SDK access. It needs `scripts:execute`. The separate usage/billing-only
+keys are deliberately **not** reused. Never put this key in source, vars or the UI.
+
+The verified [public API](https://viktor.com/docs/public-api) endpoint is
+`POST https://api.viktor.com/api/public/v1/scripts/runs`, not the website root.
+The proxy sends code with `timeout_seconds:60`, `wait_seconds:25`, bearer auth and
+a fresh Idempotency-Key, refuses redirects, and polls `/scripts/runs/{id}` at most
+once for queued/in_progress (or explicit wait_timed_out) responses. Results map
+nested `result` fields to `{ok,status,exit_code,stdout,stderr}` plus run ID and
+truncation flags. Pending runs remain pending with null output. The vendor's
+100000-codepoint source limit is enforced separately from filesystem size.
+Upstream failures return generic 502s without bodies/keys; the error warns that
+execution may have started. There is no automatic POST retry, background polling,
+or cancellation. Calling this endpoint again explicitly starts a fresh logical run.
+No live execution or secret installation is part of this change.
+
+### Local checks
+
+```sh
+node --test test/*.test.mjs
+WORKERD_TEST_MODULES=/tmp/router-workerd/node_modules node test/workerd-ide.cjs
+```
+
+The IDE tests use real SQLite transactions and real session middleware, with
+synthetic webhook/Python responses only. Both configured Python create/poll and
+redirect refusal are also covered under actual workerd (manual redirect mode),
+not just the Node fetch mock. The workerd fixture exercises 100-file
+apply/revert batches and concurrent retries under the actual Workers/D1 runtime.
+CPU headroom is preserved architecturally by keeping all diff/parsing/bundling/ZIP
+work out of the Worker; a universal production <10 ms CPU guarantee is not measured
+by local fixture wall time, especially for maximum-size file bodies/responses.

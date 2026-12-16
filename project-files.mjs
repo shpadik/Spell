@@ -1,6 +1,9 @@
 // D1 virtual files. Every accepted mutation and its before/after history commit
 // in one batch. Snapshot IDs also guard writes, so concurrent requests cannot
 // bypass the file limit, overwrite a rename target, or record stale history.
+import { normalizePath, normalizeDirectoryPath, language, ideSchema } from "./ide-storage.mjs";
+import { mutate, revision, filesOf, fileReply, patchRoute } from "./ide-patches.mjs";
+import { pythonRoute } from "./ide-python.mjs";
 import { jobsSchema } from "./router-jobs.mjs";
 
 export const FILE_SCHEMA = [
@@ -47,23 +50,10 @@ function listReply(files) {
 }
 const columns = "id, path, content, language, size_bytes, updated_at";
 const encoder = new TextEncoder();
-const languages = { html: "html", css: "css", js: "javascript", ts: "typescript",
-  json: "json", py: "python", md: "markdown", sql: "sql", txt: "plaintext" };
-const language = path => {
-  const filename = path.split("/").pop(), dot = filename.lastIndexOf(".");
-  const extension = dot > 0 ? filename.slice(dot + 1).toLowerCase() : "";
-  return Object.hasOwn(languages, extension) ? languages[extension] : "plaintext";
-};
-function normalizePath(value) {
-  if (typeof value !== "string" || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) return null;
-  const path = value.replace(/\\/g, "/").replace(/^(?:\.\/|\/)+/, "").replace(/\/+/g, "/");
-  return path.trim() && path.length <= 480 && [...path].length <= 240 && !path.includes("..") && !path.endsWith("/") &&
-    !path.split("/").includes(".") ? path : null;
-}
 // Bound raw JSON before parsing/encoding (JSON escapes can expand a 200 KiB file
 // sixfold). Streaming also bounds chunked requests without Content-Length.
-async function readBody(request) {
-  const max = 204800 * 6 + 8192, reader = request.body?.getReader();
+async function readBody(request, max = 204800 * 6 + 8192) {
+  const reader = request.body?.getReader();
   if (!reader) return { response: reply({ error: "Body must be JSON" }, 400) };
   const chunks = []; let size = 0;
   while (true) {
@@ -129,20 +119,67 @@ async function seed(env, project) {
 }
 
 export async function projectFilesRoute(request, env, url, match) {
-  const [, project, move] = match, method = request.method;
-  if (!(move ? method === "PATCH" : ["GET", "PUT", "DELETE"].includes(method)))
+  const [, project, operation] = match, method = request.method;
+  const move = operation === "/move";
+  if (!(move ? method === "PATCH" : operation ? method === "POST" : ["GET", "PUT", "DELETE"].includes(method)))
     return reply({ error: "Not found" }, 404);
   await jobsSchema(env);
   if (!await q(env, "SELECT id FROM router_projects WHERE id = ?", project).first())
     return reply({ error: "File container not found" }, 404);
   await filesSchema(env);
+  await ideSchema(env, true);
   if (method === "GET") {
     if (url.searchParams.get("seed") === "1") await seed(env, project);
     return listReply((await q(env, `SELECT ${columns} FROM project_files WHERE project_id = ? ORDER BY path ASC`, project).all()).results);
   }
-  const parsed = await readBody(request);
+  const bodyLimit = operation === "/apply-edits" ? 24 * 1024 * 1024 :
+    operation === "/run-python" ? 100000 * 12 + 8192 :
+    operation === "/revert-edits" ? 100 * 240 * 12 + 8192 : undefined;
+  const parsed = await readBody(request, bodyLimit);
   if (parsed.response) return parsed.response;
-  const data = parsed.data, path = normalizePath(move ? data.oldPath : data.path);
+  const data = parsed.data;
+  if (operation === "/run-python") return pythonRoute(env, data);
+  if (operation && !move) return patchRoute(request,env,project,operation.slice(1),data);
+  const path = normalizePath(move ? data.oldPath : data.path);
+  const targetPath = move ? normalizePath(data.newPath) : null;
+  // An exact file move needs only an existence check, not all file contents.
+  const exactMove = move && path && targetPath && await q(env,
+    "SELECT id FROM project_files WHERE project_id = ? AND path = ?", project, path).first();
+  if ((move && !exactMove) || (method === "DELETE" && data.prefix !== undefined)) {
+    const folder = normalizeDirectoryPath(move ? data.oldPath : data.prefix);
+    const targetFolder = move ? normalizeDirectoryPath(data.newPath) : null;
+    if (!folder || (move && (!targetFolder ||
+        (data.overwrite !== undefined && typeof data.overwrite !== "boolean"))))
+      return reply({ error: "Invalid file path" }, 400);
+    const rev = await revision(env, project), prefix = folder + "/";
+    // substr is a literal, segment-scoped prefix match, not SQL LIKE.
+    // Deletion needs paths only; a folder move reads content only in its subtree.
+    const sources = (await q(env, `SELECT path${move ? ", content" : ""} FROM project_files
+      WHERE project_id = ? AND substr(path, 1, length(?)) = ? ORDER BY path`,
+    project, prefix, prefix).all()).results;
+    if (!sources.length) {
+      if (!move) return reply({ ok: true, deleted: 0 });
+      return !path || !targetPath ? reply({ error: "Invalid file path" }, 400) :
+        reply({ error: "File not found" }, 404);
+    }
+    if (move && (targetFolder === folder || targetFolder.startsWith(prefix)))
+      return reply({ error: "Cannot move a folder into itself" }, 400);
+    const edits = sources.map(file => ({ path: file.path, action: "delete" }));
+    if (move) {
+      const existingPaths = new Set((await q(env,
+        "SELECT path FROM project_files WHERE project_id = ?", project).all()).results.map(file => file.path));
+      for (const file of sources) {
+        const destination = normalizePath(targetFolder + file.path.slice(folder.length));
+        if (!destination) return reply({ error: "Invalid destination path" }, 400);
+        if (existingPaths.has(destination) && data.overwrite !== true)
+          return reply({ error: "Target already exists" }, 409);
+        edits.push({ path: destination, action: "upsert", content: file.content });
+      }
+    }
+    if (!await mutate(env, project, edits, rev))
+      return reply({ error: "Files changed; reload and retry" }, 409);
+    return move ? fileReply(await filesOf(env, project)) : reply({ ok: true, deleted: sources.length });
+  }
   const target = move ? normalizePath(data.newPath) : null;
   if (!path || (move && !target)) return reply({ error: "Invalid file path" }, 400);
   if (move && data.overwrite !== undefined && typeof data.overwrite !== "boolean")
