@@ -13,6 +13,8 @@ const integer=n=>Number.isSafeInteger(n)&&n>=0;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const ID=/^[A-Za-z0-9_-]{1,100}$/;
 const MONTH=/^\d{4}-(?:0[1-9]|1[0-2])$/;
+// Operator-provided display fields must not accidentally expose connection material.
+const PRIVATE_DISPLAY=/(?:https?:\/\/|\/api\/(?:usage|billing)\/callback\/|[?&](?:token|key|secret)=|[a-f0-9]{64})/i;
 const tables=new WeakSet();
 async function schema(env){
   if(tables.has(env.DB))return;
@@ -43,7 +45,8 @@ async function registry(env){
       if(Object.keys(row).length!==keys.length||keys.some(k=>!Object.hasOwn(row,k))||
         typeof row.id!=="string"||typeof row.workspace_id!=="string"||
         !ID.test(row.id)||!ID.test(row.workspace_id)||typeof row.label!=="string"||
-        !row.label.trim()||row.label.length>100||/[\r\n]/.test(row.label)||typeof row.webhook_url!=="string")throw Error();
+        !row.label.trim()||row.label.length>100||/[\r\n]/.test(row.label)||
+        PRIVATE_DISPLAY.test(row.label)||PRIVATE_DISPLAY.test(row.id)||typeof row.webhook_url!=="string")throw Error();
       const u=new URL(row.webhook_url),hook=u.origin+u.pathname;
       if(!/^https:\/\/api\.viktor\.com\/api\/triggers\/in\/webhook\/wh_[A-Za-z0-9_-]+$/.test(hook)||
         u.username||u.password||u.hash||u.href!==row.webhook_url||
@@ -56,6 +59,8 @@ async function registry(env){
       ids.add(row.id);workspaces.add(row.workspace_id);hooks.add(hook);
       sources.push({...row,binding:await digest(JSON.stringify(row))});
     }
+    const secrets=sources.map(source=>new URL(source.webhook_url).searchParams.get("token"));
+    if(sources.some(source=>secrets.some(secret=>source.label.includes(secret)||source.id.includes(secret))))throw Error();
     return {sources,error:false};
   }catch{return {sources:[],error:true};}
 }

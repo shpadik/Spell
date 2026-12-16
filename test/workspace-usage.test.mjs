@@ -32,10 +32,11 @@ test("no sources means no fabricated overall or network; unapproved labels remai
 });
 test("two independent full-workspace snapshots give weighted overall and row usage",async()=>{
   configure([source("a",10000),source("b",30000)]);await requested();
-  await callback(0,{used_credits:5000});await callback(1,{used_credits:15000});
+  await callback(0,{used_credits:5000});await callback(1,{used_credits:6000});
   const result=await readWorkspaceUsage(env);
-  assert.equal(result.summary.used,20000);assert.equal(result.summary.total,40000);assert.equal(result.summary.percent,50);
-  assert.deepEqual(result.sources.map(s=>s.percent),[50,50]);
+  assert.equal(result.summary.used,11000);assert.equal(result.summary.total,40000);
+  assert.ok(Math.abs(result.summary.percent-27.5)<1e-10,"weighted 27.5%, not the unweighted 35%");
+  assert.deepEqual(result.sources.map(s=>s.percent),[50,20]);
   assert.equal(result.summary.status,"current");assert.equal(result.summary.denominator,"configured_budget");
   const serialized=JSON.stringify(result);for(const secret of ["verified-a","webhook","token=","callback_url"])assert.equal(serialized.includes(secret),false);
 });
@@ -72,6 +73,21 @@ test("invalid config and arbitrary credential destinations never qualify",async(
     JSON.stringify([{...source("a"),workspace_id:123}])]){
     env.VIKTOR_USAGE_SOURCES=value;assert.equal((await refresh()).status,409);
   }assert.equal(receipts.length,0);
+});
+test("private URL, callback, digest or source-token display fields fail closed without disclosure",async()=>{
+  for(const value of [source("a").webhook_url,"/api/usage/callback/a/request",
+    "Workspace ?token=credential","f".repeat(64),"Workspace synthetic"]){
+    configure([{...source("a"),label:value}]);
+    const result=await readWorkspaceUsage(env);
+    assert.equal(result.configuration_error,true);assert.deepEqual(result.sources,[]);
+    assert.equal(JSON.stringify(result).includes(value),false);assert.equal((await refresh()).status,409);
+  }
+  configure([{...source("a"),label:"Workspace other-source-secret"},
+    {...source("b"),webhook_url:source("b").webhook_url.replace("synthetic","other-source-secret")}]);
+  assert.equal((await readWorkspaceUsage(env)).configuration_error,true);
+  configure([{...source("synthetic"),label:"Workspace A"}]);
+  assert.equal((await readWorkspaceUsage(env)).configuration_error,true);
+  assert.equal(receipts.length,0);
 });
 test("reads never refresh; explicit refresh coalesces across tabs",async()=>{
   await requested();await Promise.all([refresh(),refresh(),readWorkspaceUsage(env)]);await ctx.drain();
