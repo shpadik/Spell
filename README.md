@@ -45,7 +45,7 @@ Without a connection, Chat explains what is missing and disables sending. Credit
 - Each message gets a random, one-message callback capability; only its SHA-256 hash is stored. Duplicate/concurrent callbacks acknowledge without rewriting. The token expires after **24 hours for security**, not as a model output budget. Completed-job metadata is pruned after its retention window on API access.
 - D1 chat tables retain titles, messages, plans, attachment data and summaries until deletion; operator backups may retain deleted data. Viktor retains webhook event payloads for **at least 14 days**. Deleting here cannot delete those Viktor files.
 - The Chat composer uses `mode:"viktor"`, `planning:false` for every model. **Plan first** is a Jobs setting, not a Chat switch. The workspace handler, not the browser, enforces tool permissions.
-- A returned **Plan** appears expanded above the answer and survives reload/history. It arrives with the completed reply, not as a live progress feed. Plans and reasoning are displayed as safe plain text, preserving Markdown syntax without interpreting HTML, and are not replayed as instructions in later messages. Plans are chunked in D1 like answers, without a new app length limit.
+- A returned **Plan** and **Reasoning summary** appear as collapsed disclosure rows above the answer (tap to expand) and survive reload/history. It arrives with the completed reply, not as a live progress feed. Plans and reasoning are displayed as safe plain text, preserving Markdown syntax without interpreting HTML, and are not replayed as instructions in later messages. Plans are chunked in D1 like answers, without a new app length limit.
 - Saved advanced routing/memory/retry/timeout settings do **not** affect Chat.
 
 **No app caps does not mean an unlimited platform.** Workers Free CPU/request quotas, webhook payload limits, D1 storage/query/batch limits, browser memory and Viktor credits/model availability still apply. Very large threads or answers can hit those platform limits; high-volume/large-output load testing has not been done. A password holder can spend your Viktor credits without an added site spending cap.
@@ -521,6 +521,12 @@ packages, bundler, diff engine, ZIP code, or preview execution were added.
   state is returned with each assistant message as `applied_paths`, together with
   its stable `id` and `edits` proposals on thread/poll reload.
 
+- `GET .../edit-bases?messageId=<id>`: read-only diff baselines for the message's
+  currently **applied** paths, `{ok:true,bases:[{path,previous_content}]}` from the
+  snapshot taken just before Apply (`null` = the file did not exist). Never-applied and
+  reverted paths have no entry; their baseline is the live file. Same session and
+  same-origin checks as the other file routes.
+
 Repeating Apply is an idempotent no-op for already applied paths, never an overwrite
 of subsequent work. Repeating Revert is a no-op. To intentionally reuse the same
 proposal after Revert, send the Apply payload with `reapply:true` (no model call
@@ -541,7 +547,11 @@ or revert can use a different job, including after deletion of the original job.
 ### Webhook context and callback persistence
 
 `POST /api/chat/send` accepts optional `ide_context` with `active_path` (string or
-null), `open_tabs`, `file_tree:[{path,size}]`, and `files:[{path,content}]`. Arrays are
+null), `open_tabs`, `file_tree:[{path,size}]`, and `files:[{path,content}]`. The browser
+sends the compact form `{file_tree:[{path,size}], active_file:{path,content}|null}`
+(optionally with `project_id`); it is normalized to that canonical shape (`active_path`,
+`open_tabs:[path]`, `files:[active_file]`) before validation and forwarding, so the
+webhook keeps one shape and the active file is sent once. Mixing both forms is a 400. Arrays are
 bounded to 100, paths use the same validation, and contents use the same byte limit.
 Both the raw IDE request and **the entire outgoing webhook** (history, files,
 attachments, callback URL and JSON overhead) must be strictly less than 240 KiB.
@@ -621,3 +631,32 @@ New browser check (isolated Playwright 1.58.2):
 Use `CODE_CDN=1` for the real CDN path and `PROOF_DIR=/tmp/code-proof` for fixture
 screenshots. No production account, deployment, webhook delivery or live Python
 request is part of this check.
+
+## Chat code review (Frontend B1)
+
+With an active job that has files, Chat shows a compact pill above the composer
+(`📄 app.js + 2 files`, **Attached** / **Off**). While it is on, each send attaches
+`ide_context` with every file's path and UTF-8 size plus the Editor's open file
+(including an unsaved draft); the job is sent as `project_id` either way so proposals
+stay bound to it. Discovery reads files without `?seed=1`, so Chat never creates
+starter files. The browser keeps the whole request and its estimated webhook
+(history, callback URL, canonical-context overhead) strictly below 240 KiB: it drops the
+active file content first, then the context, and says so under the pill. A server 413
+keeps the draft and is never resent.
+
+Assistant replies render **Plan** and **Reasoning summary** as collapsed pearl rows.
+`edits` render a changes bar (`2 files changed · +14 -3`, **Apply All** / **Revert All**)
+and per-file rows with path, `Created` / `Modified` / `Deleted`, `+added -removed`,
+**Open** and **Apply** / **Revert**; tapping a row expands a unified line diff. Diffs are
+computed in the browser: unapplied or reverted paths against the live file, applied paths
+against `edit-bases` snapshots, so counts stay truthful after Apply and on reload.
+Apply/Revert save open drafts first, lock the editor, call the atomic routes (reverted
+paths are re-applied with `reapply:true`), then replace the Code file list, editor buffer
+and Live Preview from the returned files. Conflicts (409) are shown on the card and change
+nothing. All model text, paths and diff lines are DOM text nodes; `chat.html` has no raw
+HTML assignment.
+
+Browser check: `PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-code-review.cjs`
+(`PROOF_DIR=/tmp/b1-proof` for fixture screenshots). It uses the dev server's opt-in
+`PREVIEW_HOLD_CHAT=1` fixture, which holds chat webhooks for inspection and lets the test
+answer with synthetic callbacks. No agent, webhook delivery, deployment or production data.

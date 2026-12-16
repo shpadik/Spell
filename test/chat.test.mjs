@@ -51,7 +51,7 @@ const getThread = async () => (await call("/api/chat/threads/"+ID)).json();
 test("chat shell has no secrets, strict CSP, native picker and honest summary wording", async () => {
   const res = await call("/",{session:""}), html = await res.text();
   assert.equal(res.status,200); assert.match(res.headers.get("Content-Security-Policy"),/connect-src 'self'/);
-  for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","summary.textContent = \"Thought\"","id=\"thinkToggle\"","Viktor credits","Stop waiting"])
+  for(const text of ['id="locked"','id="modelDialog"','type="file"',"prefers-reduced-motion","Reasoning summary","id=\"thinkToggle\"","Viktor credits","Stop waiting"])
     assert.ok(html.includes(text),text);
   for(const secret of [env.VIKTOR_WEBHOOK_URL,env.CALLBACK_SECRET]) assert.ok(!html.includes(secret));
   assert.ok(!html.includes("OpenRouter")); assert.ok(!html.includes("OPENROUTER_API_KEY"));
@@ -350,7 +350,10 @@ test("script uses safe text rendering, scoped polling and no external provider p
   assert.ok(!html.includes("Viktor agent handler"));
   assert.ok(!html.includes("Only configured model/effort pairs are shown"));
   assert.ok(!html.includes("openrouter.ai"));
-  assert.match(html,/pre.textContent=m.plan/);
+  // Plan and reasoning summary are collapsed disclosures rendered as text.
+  assert.match(html,/\[\["plan","Plan",m\.plan,"message-plan"\],\["reasoning","Reasoning summary",m\.reasoning,"thought"\]\]/);
+  assert.match(html,/pre\.textContent=text;/);
+  assert.ok(!html.includes("insertAdjacentHTML"));
   assert.match(html,/const chatMode="viktor", planning=false;/);
   assert.doesNotMatch(html.match(/<dialog id="modelDialog"[\s\S]*?<\/dialog>/)[0], /Plan first/);
   assert.match(html, /id="planFirst" data-setting="plan_first"/, "Plan first is a Jobs setting only");

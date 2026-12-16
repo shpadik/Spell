@@ -130,7 +130,24 @@ export async function messageEdits(env, id) {
   return rows.length ? JSON.parse(rows.map(r => r.content).join("")) : [];
 }
 
+// Compact browser form: {file_tree, active_file:{path,content}|null}. It is
+// normalized into the canonical context below, so the webhook keeps one shape
+// and active content is never sent twice against the 240 KiB guard.
+function compactContext(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !("active_file" in value)) return value;
+  if (value.active_path !== undefined || value.open_tabs !== undefined || value.files !== undefined) return null;
+  const file = value.active_file;
+  if (file !== null && (!file || typeof file !== "object" || Array.isArray(file) || typeof file.content !== "string"))
+    return null;
+  return {
+    active_path: file ? file.path : null,
+    open_tabs: file ? [file.path] : [],
+    file_tree: value.file_tree,
+    files: file ? [{ path: file.path, content: file.content }] : [],
+  };
+}
 export function validateContext(value) {
+  value = compactContext(value);
   if (
     !value ||
     typeof value !== "object" ||
