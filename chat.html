@@ -2409,6 +2409,11 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .context-pill:disabled{opacity:.55;cursor:default}
 .context-note{margin:0;font-size:12px;color:var(--muted)}
 .context-note:empty{display:none}
+#codeEditorPanel.proposal-mode>:not(#codeProposal){display:none!important}
+.code-proposal{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+#codeProposalNote{margin:0;padding:8px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#codeProposalText{flex:1;min-height:120px;margin:0;padding:12px;overflow:auto;border:1px solid var(--border);border-radius:14px;background:rgba(255,255,255,.7);white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
+#codeProposalClose{align-self:flex-start}
 @media(max-width:520px){.edit-card .edit-toggle{flex-basis:100%}.edit-row{padding:2px 8px 8px 2px}}
 @media(prefers-reduced-motion:reduce){.disclosure-pill::details-content{transition:none}.disclosure-pill .chev,.edit-toggle .chev{transition:none}}
 </style>
@@ -2434,6 +2439,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <p id="codeEditorHint">Loading enhanced editor… Plain text is ready now.</p>
     <div id="codeEditorHost"><textarea id="codeText" aria-label="File content" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div>
     <div id="codeSymbols" aria-label="Coding symbols"></div>
+    <div id="codeProposal" class="code-proposal" hidden><p id="codeProposalNote" role="status"></p><pre id="codeProposalText" tabindex="0" aria-label="Read-only file content"></pre><button id="codeProposalClose" type="button">Back to editor</button></div>
   </section>
   <section id="codePreviewPanel" class="code-pane" role="tabpanel" aria-labelledby="codePreviewTab" hidden>
     <div class="code-tools"><span>Live Preview</span><button id="codeReload">Reload</button></div>
@@ -3005,7 +3011,9 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     if(fits(full)) return {body:full,note:""};
     const tree={...body,ide_context:{...ide,active_file:null}};
     if(ide.active_file && fits(tree)) return {body:tree,note:"Sent the file list only: "+ide.active_file.path+" is too large to attach under the 240 KB limit."};
-    return {body,note:"Sent without project code: it does not fit under the 240 KB limit with this chat's history."};
+    if(fits(body)) return {body,note:"Sent without project code: it does not fit under the 240 KB limit with this chat's history."};
+    // Never dispatch an over-limit webhook after dropping context.
+    return {error:"Not sent: this message and the chat history are over the 240 KB limit even without project code. Your draft is kept; start a new chat or shorten it."};
   }
   function renderAttachments() {
     $("attachments").replaceChildren();
@@ -3341,8 +3349,14 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       catch { if(authenticated && version===generation) error("Could not read this job's files to attach them. Try again, or tap the code pill to send without code."); return; }
       finally { preparing=false; updateControls(); }
       if(!authenticated || version!==generation || current!==request.id) return;
-      if(ide) { const fit=fitContext(request,ide); request=fit.body; $("codeContextNote").textContent=fit.note; }
+      if(ide) {
+        const fit=fitContext(request,ide);
+        if(fit.error) { error(fit.error); return; }
+        request=fit.body; $("codeContextNote").textContent=fit.note;
+      }
     }
+    // Every job-bound (B1) request stays strictly below 240 KiB serialized.
+    if(project && byteLength(request)>=IDE_LIMIT) { error("Not sent: this message is over the 240 KB limit. Your draft is kept; remove an attachment or shorten it."); return; }
     // Optimistic local echo only. The server still owns persistence and context.
     messages=[...messages,{role:"user",content:text,mode:chatMode,planning,attachments:[...attachments]}];
     activeJob=null; busy=true; error(""); renderMessages();
@@ -3676,7 +3690,7 @@ vec4 scene(vec2 p){
     if (f.content === f.saved) return Promise.resolve(true);
     const content = f.content;
     f.pending = request(endpoint(state), "PUT", {path:f.path, content}).then(() => {
-      f.saved = content; f.error = ""; state.previewVersion = (state.previewVersion || 0) + 1;
+      f.saved = content; f.error = ""; state.previewVersion = (state.previewVersion || 0) + 1; refreshCards(state.id);
       if (current === state) { renderPreview(); message(""); }
       return true;
     }).catch(e => { f.error = e.message; if (current === state) message("Not saved: " + e.message + ". Your draft is kept in this tab; retry before leaving."); return false; })
@@ -3690,6 +3704,7 @@ vec4 scene(vec2 p){
   }
   function edited(content) {
     const f = file(); if (!f || current.mutating) return;
+    if (current.opened !== f.path) { current.opened = f.path; announce(); }
     f.content = content; f.error = ""; current.changeVersion = (current.changeVersion || 0) + 1; clearTimeout(f.timer); const state = current;
     f.timer = setTimeout(() => save(state, f), 900); badge();
   }
@@ -3700,7 +3715,7 @@ vec4 scene(vec2 p){
     $("codeFiles").replaceChildren(); $("codeSelect").replaceChildren();
     for (const f of current?.files || []) {
       const row = text("div", "", "code-row"), open = text("button", f.path, "code-filename");
-      open.onclick = () => { choose(f.path); tab("Editor"); };
+      open.onclick = () => { if (current?.mutating) return; current.opened = f.path; choose(f.path); tab("Editor"); };
       const name = text("span", f.path), icon = text("span", f.path.split(".").pop().slice(0,4).toUpperCase(), "code-file-icon");
       icon.setAttribute("aria-hidden","true"); open.replaceChildren(icon,name);
       const rename = text("button", "Rename"), remove = text("button", "Delete", "code-delete");
@@ -3712,7 +3727,15 @@ vec4 scene(vec2 p){
     if (current?.loaded && !current.files.length) $("codeFiles").append(text("p", "No files yet. Create one above."));
     $("codeSelect").value = selected; count(); badge();
   }
-  async function load(state, seed = false, fromMutation = false) {
+  // Callers that need the files (Open from a card) await an in-flight load of
+  // the same epoch instead of racing it with an empty list.
+  function load(state, seed = false, fromMutation = false) {
+    if (state?.loading && state.loadEpoch === uiEpoch && state.loadPromise) return state.loadPromise;
+    const pending = loadNow(state, seed, fromMutation);
+    if (state?.loading) state.loadPromise = pending;
+    return pending;
+  }
+  async function loadNow(state, seed = false, fromMutation = false) {
     if (!state || (state.loading && state.loadEpoch === uiEpoch) || (state.mutating && !fromMutation)) return false;
     const epoch = uiEpoch, requestID = state.loadRequest = (state.loadRequest || 0) + 1;
     state.loadEpoch = epoch;
@@ -3734,7 +3757,7 @@ vec4 scene(vec2 p){
         return false;
       }
       state.files = data.files.map(f => ({...f, saved:f.content})); state.loaded = true;
-      state.count = state.files.length; state.previewVersion = (state.previewVersion || 0) + 1;
+      state.count = state.files.length; state.previewVersion = (state.previewVersion || 0) + 1; refreshCards(state.id);
       if (!active(state,epoch)) return true;
       selected = state.files.some(f => f.path === selected) ? selected : state.files[0]?.path || "";
       renderFiles(); choose(selected, true); renderPreview(); message(""); return true;
@@ -3749,8 +3772,20 @@ vec4 scene(vec2 p){
   function canonical(value) {
     return value.replace(/\\/g,"/").replace(/^(?:\.\/|\/)+/,"").replace(/\/+/g,"/");
   }
+  // Read-only view for a proposed-only or deleted path: no editor, no saves.
+  let proposal = null;
+  function showProposal(path, content, note) {
+    proposal = path; $("codeEditorPanel").classList.add("proposal-mode"); $("codeProposal").hidden = false;
+    $("codeProposalNote").textContent = note; $("codeProposalText").textContent = content;
+    $("codeProposalText").setAttribute("aria-label", "Read-only content of " + path);
+  }
+  function hideProposal() {
+    if (proposal === null) return;
+    proposal = null; $("codeEditorPanel").classList.remove("proposal-mode"); $("codeProposal").hidden = true; $("codeProposalText").textContent = "";
+  }
   function choose(path, internal = false) {
     if (current?.mutating && !internal) return;
+    if (!internal) hideProposal();
     const old = file(); if (old) save(current, old);
     selected = path; $("codeSelect").value = path;
     const f = file(); $("codeText").value = f?.content || ""; $("codeText").disabled = !f;
@@ -3789,18 +3824,19 @@ vec4 scene(vec2 p){
       const result = await request(endpoint(state), "PUT", {path,content:""});
       state.changeVersion = (state.changeVersion || 0) + 1;
       if (!active(state,epoch)) return;
-      selected = result.file.path; $("codeNewPath").value = "";
+      selected = state.opened = result.file.path; $("codeNewPath").value = "";
       await load(state, false, true);
       if (active(state,epoch)) tab("Editor");
     } catch(e) { if (active(state,epoch)) message(e.message); }
     finally { state.mutating = false; if (current === state) controls(); }
   };
+  $("codeProposalClose").onclick = () => { hideProposal(); mountEditor(); };
   function stopPreview() { previewToken = previewKey = ""; $("codeFrame").srcdoc = ""; clearConsole(); }
   function syncProject() {
     const id = picker.disabled ? "" : picker.value;
     if (id === current?.id) { $("codeTitle").textContent = picker.selectedOptions[0]?.textContent || "Choose a job"; return; }
     if (current) flush(current);
-    uiEpoch++; zipPending = false;
+    hideProposal(); uiEpoch++; zipPending = false;
     editorGeneration++; editor?.destroy(); editor = null;
     current = id ? cache.get(id) || {id,files:[],loaded:false} : null;
     if (current) cache.set(id, current);
@@ -3819,6 +3855,7 @@ vec4 scene(vec2 p){
   }
   async function tab(name) {
     const state = current, epoch = uiEpoch;
+    hideProposal();
     if (view === "Preview" && name !== "Preview") stopPreview();
     view = name;
     for (const item of ["Files","Editor","Preview"]) {
@@ -3851,7 +3888,7 @@ vec4 scene(vec2 p){
     $("app").inert = modal;
   }
   function close() {
-    flush(); if (current) current.pythonOutput = []; uiEpoch++; zipPending = false; stopPreview(); drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false");
+    hideProposal(); flush(); if (current) current.pythonOutput = []; uiEpoch++; zipPending = false; stopPreview(); drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false");
     modalState(); $("openCode").focus();
   }
   function openDrawer(seed = true) {
@@ -3874,14 +3911,14 @@ vec4 scene(vec2 p){
     }
   });
   for (const name of ["Files","Editor","Preview"]) {
-    $("code"+name+"Tab").onclick = () => tab(name);
+    $("code"+name+"Tab").onclick = () => { if (name === "Editor" && current?.loaded && file()) { current.opened = selected; announce(); } tab(name); };
     $("code"+name+"Tab").onkeydown = event => {
       if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
       event.preventDefault(); const names = ["Files","Editor","Preview"], i = names.indexOf(name);
       tab(names[event.key === "Home" ? 0 : event.key === "End" ? 2 : (i + (event.key === "ArrowRight" ? 1 : 2)) % 3]); $("code"+view+"Tab").focus();
     };
   }
-  $("codeSelect").onchange = () => choose($("codeSelect").value);
+  $("codeSelect").onchange = () => { if (current && !current.mutating) current.opened = $("codeSelect").value; choose($("codeSelect").value); };
   $("codeText").oninput = () => edited($("codeText").value);
   $("codeRefresh").onclick = () => load(current); $("codeRetry").onclick = () => { if (file()) save(current,file()); };
   for (const [label, insert] of [["Tab","  "],["{ }","{}"],["( )","()"],[";",";"],['"','"'],["=","="]]) {
@@ -4062,7 +4099,7 @@ vec4 scene(vec2 p){
     // Unsaved editor drafts are what the person sees; an over-limit draft
     // falls back to its saved size and is not sent as the active file.
     const sized = f => utf8(f.content) <= 204800 ? utf8(f.content) : Math.min(204800, f.size_bytes ?? utf8(f.saved || ""));
-    const open = state === current && state?.loaded ? file() : null;
+    const open = state === current && state?.loaded && state.opened === selected ? file() : null;
     return {project_id:project, file_tree:files.map(f => ({path:f.path, size:sized(f)})),
       active_file:open && utf8(open.content) <= 204800 ? {path:open.path, content:open.content} : null};
   }
@@ -4074,11 +4111,17 @@ vec4 scene(vec2 p){
     for (const f of state.files) clearTimeout(f.timer);
     state.files = files.map(f => ({...f, saved:f.content})); state.loaded = true; state.count = files.length;
     state.changeVersion = (state.changeVersion || 0) + 1; state.previewVersion = (state.previewVersion || 0) + 1;
+    refreshCards(project);
     if (current !== state) return;
     if (!state.files.some(f => f.path === selected)) selected = state.files[0]?.path || "";
     renderFiles(); choose(selected, true); renderPreview();
   }
-  async function openFile(project, path) {
+  // Overlapping proposals: every visible card of this job recompares after a
+  // save or patch (baselines are keyed by the job's saved file version).
+  function refreshCards(project) {
+    for (const c of cards.values()) if (c.project === project && c.el?.isConnected) loadBases(c);
+  }
+  async function openFile(project, path, readOnly = null) {
     if (picker.value !== project) {
       if (picker.disabled || ![...picker.options].some(o => o.value === project)) return false;
       picker.value = project; picker.dispatchEvent(new Event("change"));
@@ -4087,8 +4130,12 @@ vec4 scene(vec2 p){
     const state = current;
     if (drawer.hidden) await openDrawer(false); else if (!state.loaded) await load(state);
     if (current !== state) return false;
-    if (!state.files.some(f => f.path === path)) { message(path + " is not in this job's files."); return false; }
-    choose(path); await tab("Editor"); return true;
+    if (!state.files.some(f => f.path === path)) {
+      if (!readOnly) { message(path + " is not in this job's files."); return false; }
+      await tab("Editor"); if (current !== state) return false;
+      showProposal(path, readOnly.content, readOnly.note); return true;
+    }
+    state.opened = path; choose(path); await tab("Editor"); return true;
   }
   // Client-side unified line diff: common prefix/suffix, then an LCS of the
   // changed middle (bounded); an oversized middle is shown as replace-all.
@@ -4149,7 +4196,12 @@ vec4 scene(vec2 p){
     if (known) { d = c.diffs.get(e.path); if (!d) c.diffs.set(e.path, d = lineDiff(before, e.action === "delete" ? null : e.content)); }
     const applied = (c.m.applied_paths || {})[e.path] === "applied";
     const exists = applied ? e.action !== "delete" : known ? before !== null : e.action !== "upsert";
-    return {status, diff:d, applied, exists, absent:known && before === null && e.action === "delete"};
+    // Paths that are not in the job get an honest read-only view instead of Open.
+    let readOnly = null;
+    if (!exists && e.action === "upsert") readOnly = {content:e.content, note:e.path + " is proposed by this reply and not created yet. Read-only preview; Apply creates it."};
+    else if (!exists && applied && known && before !== null) readOnly = {content:before, note:e.path + " was deleted by this change. Read-only snapshot from before Apply; Revert restores it."};
+    else if (!exists && known && before === null) readOnly = {content:"", note:e.path + " does not exist in this job; the proposal would delete it. Nothing to show."};
+    return {status, diff:d, applied, exists, readOnly, absent:known && before === null && e.action === "delete"};
   }
   function diffView(d, id, path) {
     const box = text("div", "", "edit-diff"); box.id = id; box.setAttribute("role","region"); box.setAttribute("aria-label","Line diff for " + path);
@@ -4157,12 +4209,16 @@ vec4 scene(vec2 p){
     if (!d.ops.length) { box.append(text("div", "No line changes.", "diff-gap")); return box; }
     const near = new Uint8Array(d.ops.length);
     d.ops.forEach((o, i) => { if (o[0] !== " ") for (let k = Math.max(0, i - 3); k <= Math.min(d.ops.length - 1, i + 3); k++) near[k] = 1; });
-    let shown = 0;
-    for (let i = 0; i < d.ops.length; i++) {
-      if (shown >= 3000) { box.append(text("div", "… " + (d.ops.length - i) + " more lines not shown", "diff-gap")); break; }
-      if (!near[i]) { let j = i; while (j < d.ops.length && !near[j]) j++; box.append(text("div", "⋯ " + (j - i) + " unchanged line" + (j - i === 1 ? "" : "s"), "diff-gap")); i = j - 1; continue; }
-      const [sign, value] = d.ops[i], row = text("div", "", "diff-line " + (sign === "+" ? "add" : sign === "-" ? "del" : "ctx"));
-      row.append(text("span", sign === " " ? " " : sign, "sign"), text("span", value)); box.append(row); shown++;
+    let shown = 0, index = 0;
+    while (index < d.ops.length) {
+      if (shown >= 3000) { box.append(text("div", "… " + (d.ops.length - index) + " more lines not shown", "diff-gap")); break; }
+      if (near[index]) {
+        const [sign, value] = d.ops[index], row = text("div", "", "diff-line " + (sign === "+" ? "add" : sign === "-" ? "del" : "ctx"));
+        row.append(text("span", sign === " " ? " " : sign, "sign"), text("span", value)); box.append(row); shown++; index++;
+      } else {
+        let end = index; while (end < d.ops.length && !near[end]) end++;
+        box.append(text("div", "⋯ " + (end - index) + " unchanged line" + (end - index === 1 ? "" : "s"), "diff-gap")); index = end;
+      }
     }
     return box;
   }
@@ -4191,8 +4247,9 @@ vec4 scene(vec2 p){
       toggle.append(chev, text("span", e.path, "edit-path"), badge, counts);
       toggle.setAttribute("aria-label", e.path + ", " + (i.status === "Checking" ? "checking" : i.status.toLowerCase()) + (i.diff ? ", " + i.diff.added + " added, " + i.diff.removed + " removed" : "") + (i.applied ? ", applied" : "") + (i.absent ? ", file not present" : ""));
       toggle.onclick = () => { if (c.open.has(e.path)) c.open.delete(e.path); else c.open.add(e.path); draw(c); };
-      const show = text("button", "Open", "edit-open"); show.type = "button"; show.disabled = !project || !i.exists;
-      show.setAttribute("aria-label", "Open " + e.path + " in Code"); show.onclick = () => openFile(project, e.path);
+      const show = text("button", "Open", "edit-open"); show.type = "button"; show.disabled = !project || (!i.exists && !i.readOnly);
+      show.setAttribute("aria-label", i.exists ? "Open " + e.path + " in Code" : "View " + e.path + " read-only in Code");
+      show.onclick = () => openFile(project, e.path, i.exists ? null : i.readOnly);
       const one = text("button", i.applied ? "Revert" : "Apply", "edit-one"); one.type = "button"; one.disabled = c.busy || !project;
       one.setAttribute("aria-label", (i.applied ? "Revert " : "Apply ") + e.path);
       one.onclick = () => act(c, i.applied ? "revert" : "apply", [e.path]);
@@ -4234,7 +4291,7 @@ vec4 scene(vec2 p){
     summary() {
       if (!current) return null;
       const n = current.count ?? (current.loaded ? current.files.length : 0);
-      return {project:current.id, count:n || 0, active:current.loaded && file() ? selected : ""};
+      return {project:current.id, count:n || 0, active:current.loaded && file() && current.opened === selected ? selected : ""};
     },
     context: contextFor,
     renderEdits(article, m, project) {
@@ -4249,7 +4306,7 @@ vec4 scene(vec2 p){
   // A revoked session must not leave another job's code visible behind sign-in.
   new MutationObserver(() => { if ($("app").hidden) {
     for (const state of cache.values()) for (const f of state.files) clearTimeout(f.timer);
-    uiEpoch++; zipPending = false; cache.clear(); cards.clear(); current = null; stopPreview(); message(""); $("codeTitle").textContent = "Choose a job"; $("codeNewPath").value = ""; editorGeneration++; editor?.destroy(); editor = null;
+    hideProposal(); uiEpoch++; zipPending = false; cache.clear(); cards.clear(); current = null; stopPreview(); message(""); $("codeTitle").textContent = "Choose a job"; $("codeNewPath").value = ""; editorGeneration++; editor?.destroy(); editor = null;
     $("codeText").value = ""; $("codeFiles").replaceChildren(); $("codeSelect").replaceChildren(); clearConsole();
     drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false"); modalState(); count();
   } }).observe($("app"),{attributes:true,attributeFilter:["hidden"]});

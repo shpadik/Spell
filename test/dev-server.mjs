@@ -87,6 +87,17 @@ http.createServer(async (req, res) => {
   }
   const chunks = [];
   for await (const c of req) chunks.push(c);
+  // Answer the newest held webhook in-process (never over the network): the
+  // test posts only the callback fields; job_id and capability stay here.
+  if (holdChat && req.url === "/__fixture/answer" && req.method === "POST") {
+    const payload = held.at(-1);
+    if (!payload) { res.writeHead(404); return res.end("{}"); }
+    const fields = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    const out = await dispatch(new Request(payload.callback_url, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...fields, job_id: payload.job_id }) }));
+    res.writeHead(out.status, { "Content-Type": "application/json" });
+    return res.end(Buffer.from(await out.arrayBuffer()));
+  }
   const request = new Request(`http://localhost:${port}${req.url}`, {
     method: req.method,
     headers: req.headers,
