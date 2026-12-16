@@ -16,11 +16,20 @@ function equal(a,b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== 64 || b.length !== 64) return false;
   let diff = 0; for(let i=0;i<64;i++) diff |= a.charCodeAt(i)^b.charCodeAt(i); return diff===0;
 }
+// The operator pins a token-free source only after verifying workspace ownership
+// and approving its billing handler. Never derive this from the saved Chat URL.
+function approvedSourcePin(env) {
+  if (!Object.hasOwn(env, "VIKTOR_BILLING_APPROVED_SOURCE")) return BRIDGE_SOURCE;
+  const pin = env.VIKTOR_BILLING_APPROVED_SOURCE;
+  return typeof pin === "string" &&
+    /^https:\/\/api\.viktor\.com\/api\/triggers\/in\/webhook\/wh_[A-Za-z0-9_-]+$/.test(pin)
+    ? pin : null;
+}
 export function approvedSource(value, env) {
   try {
     const u = new URL(value);
     const fixture = env.CHAT_LOCAL_PREVIEW === "1" && u.origin === "https://hooks.example.com" && u.pathname === "/chat";
-    return (u.origin + u.pathname === BRIDGE_SOURCE || fixture) && !u.username && !u.password &&
+    return (u.origin + u.pathname === approvedSourcePin(env) || fixture) && !u.username && !u.password &&
       !u.hash && u.searchParams.getAll("token").length === 1 && !!u.searchParams.get("token") &&
       [...u.searchParams.keys()].every(k=>k==="token");
   } catch {return false;}
@@ -178,7 +187,9 @@ export async function billingCallback(request,env,url) {
   if(!approvedOrigin(url,env) || !UUID.test(id) || typeof secret!=="string" ||
     !/^[a-f0-9]{64}$/.test(secret) || [...url.searchParams.keys()].length!==1)
     return json({error:"Invalid billing capability."},401);
-  await schema(env);
+  // A deployment pin can change without a Chat save. Revoke the old
+  // generation before accepting even the first callback after that change.
+  await current(env);
   const req=await q(env,"SELECT * FROM router_billing_requests WHERE id=?",id).first();
   if(!req || !equal(await hash(secret),req.token_hash))return json({error:"Invalid billing capability."},401);
   if(req.status!=="pending")return json({ok:true,duplicate:true});

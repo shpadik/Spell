@@ -4,12 +4,13 @@ const {createRequire}=require("node:module");
 const deps=createRequire(path.resolve(process.env.WORKERD_TEST_MODULES,"package.json"));
 const {Miniflare,convertV4MiniflareOptions}=deps("miniflare"),{build}=deps("esbuild");
 const ORIGIN="https://viktor-router.claudeiscool67.workers.dev";
-const SOURCE="https://api.viktor.com/api/triggers/in/webhook/wh_taAsE4WxQqGhkQja-ONPV15s?token=synthetic-only";
+const SOURCE="https://api.viktor.com/api/triggers/in/webhook/wh_owner_fixture?token=synthetic-only";
 (async()=>{
  const bundled=await build({entryPoints:[path.join(__dirname,"..","worker.js")],bundle:true,write:false,format:"esm",platform:"neutral",loader:{".html":"text"}});
  const receipts=[],unexpected=[];let cookie="",status=202;
  const mf=new Miniflare(convertV4MiniflareOptions({
   modules:true,script:bundled.outputFiles[0].text,compatibilityDate:"2026-12-13",d1Databases:["DB"],
+  bindings:{VIKTOR_BILLING_APPROVED_SOURCE:SOURCE.split("?")[0]},
   outboundService:async request=>{
    if(request.url!==SOURCE || request.method!=="POST"){unexpected.push(new URL(request.url).hostname);return new Response(null,{status:502});}
    receipts.push(await request.json());

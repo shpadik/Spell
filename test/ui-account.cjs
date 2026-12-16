@@ -36,7 +36,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    assert.equal(await page.locator("#poolTab").getAttribute("aria-selected"),"true");
    await page.locator("#creditsFixConnection").waitFor();
    assert.equal(await page.locator("#connectCredits").isDisabled(),true,"billing allow-list unchanged");
-   assert.match(await page.locator("#creditConnection").innerText(),/approved Viktor webhook/);
+   assert.match(await page.locator("#creditConnection").innerText(),/Chat can work without billing.*owner must approve this exact source.*enable its billing handler/i);
    await page.waitForTimeout(300);await shot(page,name+"-4-usage");
    await page.locator("#creditsFixConnection").click();await page.locator("#connectionDialog[open]").waitFor();
    assert.deepEqual(errors,[]);
