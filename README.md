@@ -436,7 +436,7 @@ Paths and content are returned as JSON data only.
 | Method | Route | Request / result |
 | --- | --- | --- |
 | GET | `/api/projects/:projectId/files` | `{ files: [...] }`, ordered by path; each file has `id`, `path`, `content`, `language`, `size_bytes`, `updated_at` |
-| GET | `/api/projects/:projectId/files?seed=1` | Atomically creates `index.html`, `style.css`, `app.js` only when the job has zero files |
+| GET | `/api/projects/:projectId/files?seed=1` | Atomically creates `index.html`, `style.css`, `app.js` only when this `project_id` has zero files |
 | PUT | `/api/projects/:projectId/files` | `{ path, content }` → `{ ok: true, file }`; upserts without changing an existing file's ID |
 | PATCH | `/api/projects/:projectId/files/move` | `{ oldPath, newPath, overwrite?: true }` → `{ ok: true, file }`; collision is 409 unless explicitly overwritten |
 | DELETE | `/api/projects/:projectId/files` | `{ path }` → `{ ok: true, deleted: 0 or 1 }` |
@@ -445,14 +445,14 @@ Use the existing HttpOnly `vr_session` cookie (`router_auth` /
 `router_sessions`). All file routes use the existing same-origin checks, including
 GET/seed; writes additionally require `Content-Type: application/json`.
 Unauthenticated requests return 401, cross-origin/non-JSON writes 403, invalid
-paths/body 400, oversized content/body 413, missing jobs/move sources 404, and
+paths/body 400, oversized content/body 413, missing containers/move sources 404, and
 file-cap/rename conflicts 409. Like the rest of this single-workspace app,
-all signed-in password holders can access all jobs.
+all signed-in password holders can access all file containers.
 
 Backslashes become slashes, leading `/` and `./` prefixes are removed and repeated
 slashes collapsed. Empty paths, paths longer than 240 characters, `..` anywhere,
 control characters, internal `.` segments and directory-only trailing slashes are
-rejected. Content is limited to **204800 UTF-8 bytes** per file; a job can have
+rejected. Content is limited to **204800 UTF-8 bytes** per file; each `project_id` can have
 **100 files**. Existing files remain editable at that cap. Extensions are
 case-insensitive: html/css/js/ts/json/py/md/sql/txt map to editor language IDs;
 unknown extensions, extensionless names and dotfiles use `plaintext`.
@@ -461,8 +461,9 @@ unknown extensions, extensionless names and dotfiles use `plaintext`.
 creates exactly the same tables/indexes lazily on authenticated File API access,
 matching the app's existing schema convention and preserving zero-install,
 zero-build operation. No live migration is part of this change.
-Both new tables reference `router_projects(id)` with `ON DELETE CASCADE`, so
-deleting a job through the existing container route removes its files and history.
+Both new tables reference `router_projects(id)` with `ON DELETE CASCADE`.
+Only deleting that `router_projects` row through `/api/projects/:projectId`
+removes its files and history; deleting a distinct `router_jobs` row does not.
 
 Every successful seed/upsert/move/delete commits before/after snapshots in the
 same D1 batch as the files. Since these routes have no chat message parameter,
