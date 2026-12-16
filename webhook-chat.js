@@ -154,18 +154,23 @@ async function thread(env, id) {
     const message = byID.get(part.id);
     if (message) message.plan = (message.plan || "") + part.content;
   }
-  const editChunks=(await q(env,`SELECT c.message_id,c.content FROM ide_message_chunks c
-    JOIN workspace_chat_messages m ON m.id=c.message_id WHERE m.chat_id=? ORDER BY m.seq,c.part`,id).all()).results;
-  const editText=new Map();
-  for (const part of editChunks) {if (!editText.has(part.message_id)) editText.set(part.message_id,[]);editText.get(part.message_id).push(part.content);};
-  const paths=(await q(env,`SELECT p.message_id,p.path,p.state FROM ide_patch_paths p
-    JOIN workspace_chat_messages m ON m.id=p.message_id WHERE m.chat_id=?`,id).all()).results;
+  const editChunks = (await q(env, `SELECT c.message_id,c.content FROM ide_message_chunks c
+    JOIN workspace_chat_messages m ON m.id=c.message_id WHERE m.chat_id=? ORDER BY m.seq,c.part`, id).all()).results;
+  const editText = new Map();
+  for (const part of editChunks) {
+    if (!editText.has(part.message_id)) editText.set(part.message_id, []);
+    editText.get(part.message_id).push(part.content);
+  }
+  const paths = (await q(env, `SELECT p.message_id,p.path,p.state FROM ide_patch_paths p
+    JOIN workspace_chat_messages m ON m.id=p.message_id WHERE m.chat_id=?`, id).all()).results;
   for (const message of messages) if (message.role === "assistant") {
-    message.edits=JSON.parse(editText.get(message.id)?.join("")||"[]");message.applied_paths={};
+    message.edits = JSON.parse(editText.get(message.id)?.join("") || "[]");
+    message.applied_paths = {};
   }
   for (const path of paths) {
-    const message=byID.get(path.message_id);
-    if (message?.applied_paths) Object.defineProperty(message.applied_paths,path.path,{value:path.state,enumerable:true,configurable:true});
+    const message = byID.get(path.message_id);
+    if (message?.applied_paths) Object.defineProperty(message.applied_paths, path.path,
+      { value: path.state, enumerable: true, configurable: true });
   }
   return { id: row.id, title: row.title, messages, job: await publicJob(env, latest) };
 }
@@ -198,7 +203,7 @@ async function publicReplySanitizer(env, token) {
   for (const value of urls.filter(Boolean)) {
     try { secrets.push(...[...new URL(value).searchParams].map(([,v]) => v).filter(Boolean)); } catch { /* stored private metadata */ }
   }
-  return text => {
+  const sanitize = text => {
     let out = String(text || "");
     for (const value of secrets) {
       out = out.split(value).join("[private]");
@@ -207,6 +212,9 @@ async function publicReplySanitizer(env, token) {
     return out.replace(/https?:\/\/[^\s<>"']*(?:\/api\/(?:triggers\/in\/webhook|chat\/callback|billing\/callback)\/|[?&](?:token|secret)=)[^\s<>"']*/gi, "[private link]")
       .replace(/\b[a-f0-9]{64}\b/gi, "[private]");
   };
+  sanitize.containsPrivate = text => typeof text === "string" && secrets.some(value =>
+    text.includes(value) || text.includes(encodeURIComponent(value)));
+  return sanitize;
 }
 async function deliver(env, destination, payload) {
   const started = Date.now();
@@ -307,8 +315,12 @@ export async function chatCallback(request, env, url) {
       (data.reasoning !== undefined && typeof data.reasoning !== "string") ||
       (data.plan !== undefined && typeof data.plan !== "string"))
     return reply({ error: "Invalid callback body." }, 400);
-  const edits = data.edits === undefined ? [] : validateEdits(data.edits);
-  if (!edits) return reply({ error: "Invalid edits." },400);
+  const proposals = data.edits === undefined ? [] : validateEdits(data.edits);
+  if (!proposals) return reply({ error: "Invalid edits." }, 400);
+  if (proposals.some(edit => sanitize.containsPrivate(edit.path) || sanitize.containsPrivate(edit.content)))
+    return reply({ error: "Edits contain private connection data. Remove it and retry." }, 400);
+  // Integration setup and error replies are not executable patch proposals.
+  const edits = data.status === "done" && !setup ? proposals : [];
   // One in-flight message per chat: its last user message owns the request options.
   // Old messages predate these fields and retain Basic AI / planning-off semantics.
   data.answer = sanitize(data.answer);
@@ -368,9 +380,9 @@ export async function chatCallback(request, env, url) {
     q(env, "DELETE FROM workspace_chat_progress WHERE job_id = ?", id),
     ...discoveryStatements,
     ...(integrationResult ? integrationStatements(env, setup.endpoint_id, setup.provider, integrationResult, id, now, messageID) : []),
-    ...editsStatements(env,messageID,edits),
+    ...editsStatements(env, messageID, edits),
     ...(options.project_id ? [q(env,`INSERT INTO ide_message_projects(message_id,project_id)
-      SELECT ?,? WHERE EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id=?)`,messageID,options.project_id,messageID)] : []),
+      SELECT ?,? WHERE EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id=?)`,messageID, options.project_id, messageID)] : []),
     ...contentStatements(env, messageID, data.answer),
     ...(data.plan ? contentStatements(env, messageID, data.plan, "plan") : []),
     q(env, `UPDATE workspace_chats SET active_job = NULL, updated_at = ? WHERE id = ? AND active_job = ?
@@ -470,22 +482,23 @@ export async function webhookChat(request, env, url, ctx) {
       !model || !model.efforts.includes(data.effort) || !attachments)
     return reply({ error: "Enter a message, a listed model/effort pair and valid attachments (100 KB total)." }, 400);
   const ide = data.ide_context === undefined ? undefined : validateContext(data.ide_context);
-  if (ide === null) return reply({error:"Invalid IDE context."},400);
+  if (ide === null) return reply({ error: "Invalid IDE context." }, 400);
   const project = data.project_id ?? data.ide_context?.project_id;
-  if (project !== undefined && (!idOK(project) || !await q(env,"SELECT id FROM router_projects WHERE id=?",project).first()))
-    return reply({error:"Job not found."},404);
+  if (project !== undefined && (!idOK(project) || !await q(env, "SELECT id FROM router_projects WHERE id=?", project).first()))
+    return reply({ error: "Job not found." }, 404);
   if (ide && parsed.bytes >= 240 * 1024)
-    return reply({error:"IDE request must be less than 240 KiB."},413);
+    return reply({ error: "IDE request must be less than 240 KiB." }, 413);
   const mode = data.mode === undefined ? "basic" : data.mode, planning = data.planning === true;
   const now = Date.now(), id = crypto.randomUUID(), token = capability();
   if (ide) {
-    const previous=await thread(env,data.id);
-    const candidate={kind:"chat.message",job_id:id,model:model.id,effort:data.effort,mode,planning,
-      messages:[...(previous?.messages||[]).map(({role,content})=>({role,content})),{role:"user",content:data.text.trim()}],
-      ...(attachments.length?{attachments}:{}),ide_context:ide,
-      callback_url:`${origin}/api/chat/callback/${id}?token=${token}`};
+    const previous = await thread(env, data.id);
+    const candidate = { kind: "chat.message", job_id: id, model: model.id, effort: data.effort, mode, planning,
+      messages: [...(previous?.messages || []).map(({ role, content }) => ({ role, content })),
+        { role: "user", content: data.text.trim() }],
+      ...(attachments.length ? { attachments } : {}), ide_context: ide,
+      callback_url: `${origin}/api/chat/callback/${id}?token=${token}` };
     if (encoder.encode(JSON.stringify(candidate)).byteLength >= 240 * 1024)
-      return reply({error:"IDE webhook including history must be less than 240 KiB. Start a new chat or send fewer files."},413);
+      return reply({ error: "IDE webhook including history must be less than 240 KiB. Start a new chat or send fewer files." }, 413);
   }
   await q(env, "INSERT OR IGNORE INTO workspace_chats (id, title, updated_at) VALUES (?, ?, ?)",
     data.id, data.text.trim().slice(0, 80), now).run();
@@ -500,7 +513,7 @@ export async function webhookChat(request, env, url, ctx) {
       id, data.id, model.id, data.effort, await hash(token), now + TTL, now, data.id, id),
     q(env, `INSERT INTO workspace_chat_messages (id, chat_id, role, metadata)
       SELECT ?, ?, 'user', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)`,
-      messageID, data.id, JSON.stringify({ mode, planning, ...(project ? {project_id:project} : {}), ...(attachments.length ? { attachments } : {}) }), data.id, id),
+      messageID, data.id, JSON.stringify({ mode, planning, ...(project ? { project_id: project } : {}), ...(attachments.length ? { attachments } : {}) }), data.id, id),
     q(env, `INSERT INTO router_integration_sources (job_id, endpoint_id, connection_hash)
       SELECT ?, 'primary', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)`,
       id, await hash(destination), data.id, id),
@@ -508,7 +521,7 @@ export async function webhookChat(request, env, url, ctx) {
   ]);
   if (!claim[0].meta?.changes) return reply({ error: "This chat already has a message in progress. Reopen it to keep waiting." }, 409);
   const saved = await thread(env, data.id);
-  const payload = { ...(ide ? {ide_context:ide}:{}), kind: "chat.message", job_id: id, model: model.id, effort: data.effort, mode, planning,
+  const payload = { ...(ide ? { ide_context: ide } : {}), kind: "chat.message", job_id: id, model: model.id, effort: data.effort, mode, planning,
     messages: saved.messages.map(({ role, content }) => ({ role, content })),
     ...(attachments.length ? { attachments } : {}),
     callback_url: `${origin}/api/chat/callback/${id}?token=${token}` };
@@ -516,13 +529,13 @@ export async function webhookChat(request, env, url, ctx) {
   // history between the preflight read and our atomic chat claim.
   if (ide && encoder.encode(JSON.stringify(payload)).byteLength >= 240 * 1024) {
     await env.DB.batch([
-      q(env,"DELETE FROM workspace_chat_chunks WHERE message_id=?",messageID),
-      q(env,"DELETE FROM workspace_chat_messages WHERE id=?",messageID),
-      q(env,"DELETE FROM router_integration_sources WHERE job_id=?",id),
-      q(env,"DELETE FROM workspace_chat_jobs WHERE id=?",id),
-      q(env,"UPDATE workspace_chats SET active_job=NULL WHERE id=? AND active_job=?",data.id,id),
+      q(env, "DELETE FROM workspace_chat_chunks WHERE message_id=?", messageID),
+      q(env, "DELETE FROM workspace_chat_messages WHERE id=?", messageID),
+      q(env, "DELETE FROM router_integration_sources WHERE job_id=?", id),
+      q(env, "DELETE FROM workspace_chat_jobs WHERE id=?", id),
+      q(env, "UPDATE workspace_chats SET active_job=NULL WHERE id=? AND active_job=?", data.id, id),
     ]);
-    return reply({error:"IDE webhook including history must be less than 240 KiB."},413);
+    return reply({ error: "IDE webhook including history must be less than 240 KiB." }, 413);
   }
   // No automatic recovery resend: interruption after persistence can be
   // indistinguishable from a successful webhook delivery and spend credits twice.

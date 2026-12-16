@@ -13,19 +13,34 @@ const ORIGIN = "https://viktor-router.fixture.workers.dev";
 const DESTINATION = "https://api.viktor.com/api/triggers/in/webhook/synthetic?token=synthetic-only";
 const PASSWORD = "synthetic-workerd-password";
 
-async function createFixture({ preview = false } = {}) {
+async function createFixture({ preview = false, python = false } = {}) {
   const bundled = await build({
     entryPoints: [path.join(__dirname, "..", "worker.js")],
     bundle: true, write: false, format: "esm", platform: "neutral",
     loader: { ".html": "text" },
   });
-  const state = { status: 202, receipts: [], unexpected: [], cookie: "" };
+  const state = { status: 202, receipts: [], unexpected: [], cookie: "", pythonRequests: [], pythonRedirect: "" };
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script: bundled.outputFiles[0].text,
     // Match wrangler.jsonc; no fetch_redirect_error flag is added.
     compatibilityDate: "2026-12-13", d1Databases: ["DB"],
-    bindings: preview ? { CHAT_LOCAL_PREVIEW: "1" } : {},
+    bindings: { ...(preview ? { CHAT_LOCAL_PREVIEW: "1" } : {}), ...(python ? { VIKTOR_API_KEY: "synthetic-execution-key" } : {}) },
     outboundService: async request => {
+      const pythonEndpoint = "https://api.viktor.com/api/public/v1/scripts/runs";
+      if (python && ((request.url === pythonEndpoint && request.method === "POST") ||
+          (request.url === pythonEndpoint + "/run_synthetic" && request.method === "GET"))) {
+        assert.equal(request.headers.get("Authorization"), "Bearer synthetic-execution-key");
+        state.pythonRequests.push({ method: request.method, url: request.url });
+        const create = request.method === "POST";
+        if (state.pythonRedirect === (create ? "create" : "poll"))
+          return new Response(null, { status: 307, headers: { Location: "https://redirect-canary.invalid/python" } });
+        if (create) {
+          assert.ok(request.headers.get("Idempotency-Key"));
+          assert.deepEqual(await request.json(), { code: "print(5)", timeout_seconds: 60, wait_seconds: 25 });
+        }
+        return Response.json({ id: "run_synthetic", status: create ? "queued" : "completed",
+          result: create ? null : { exit_code: 0, stdout: "5\n", stderr: "" } }, { status: create ? 202 : 200 });
+      }
       if (request.url !== DESTINATION || request.method !== "POST") {
         // Fail closed even if a future regression tries to follow Location.
         state.unexpected.push({ method: request.method, host: new URL(request.url).host });

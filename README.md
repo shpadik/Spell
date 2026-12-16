@@ -507,8 +507,7 @@ packages, bundler, diff engine, ZIP code, or preview execution were added.
   and limits paths to 240 Unicode characters. Extension inference now also covers
   JSX, TSX and shell. Existing exact-file response/identity semantics are preserved.
 - `PATCH .../files/move`: `{oldPath,newPath,overwrite?}`. Exact file first, otherwise
-  directory-prefix move using path-segment boundaries. Directory names have no
-  trailing slash. Rejects collisions unless overwrite is true and refuses moves
+  directory-prefix move using path-segment boundaries. Directory prefixes accept plain names or trailing `/` or `\` separators. Rejects collisions unless overwrite is true and refuses moves
   into the same folder or its descendants. All renamed paths are revalidated.
 - `DELETE .../files`: `{path}` for a file, or `{prefix:"src/"}` for a directory.
   Prefix deletion does not affect `srcish/`; SQL LIKE wildcard characters are literal.
@@ -523,8 +522,11 @@ packages, bundler, diff engine, ZIP code, or preview execution were added.
   its stable `id` and `edits` proposals on thread/poll reload.
 
 Repeating Apply is an idempotent no-op for already applied paths, never an overwrite
-of subsequent work. Repeating Revert is a no-op. Reapplying a reverted proposal
-returns 409; request a fresh proposal instead. Revert returns 409 if *any* requested
+of subsequent work. Repeating Revert is a no-op. To intentionally reuse the same
+proposal after Revert, send the Apply payload with `reapply:true` (no model call
+needed). The restored paths must be untouched since Revert; fresh snapshots are
+saved for the next Revert. Without this explicit opt-in a reverted path returns
+409, so a delayed retry of the original Apply cannot undo a Revert. Revert returns 409 if *any* requested
 path has changed since apply, even when it was changed back to identical content
 or deleted/recreated (per-path versions retain tombstones). A request racing another
 filesystem mutation returns 409 with no partial changes: reload before retrying.
@@ -549,9 +551,14 @@ Chat without `ide_context` keeps its previous send limits and payload shape.
 Callbacks still require their one-use, job-scoped capability; valid optional
 `edits` are saved atomically alongside answer/plan in 16000-character chunks,
 without splitting Unicode surrogate pairs. Malformed edits return 400 without
-spending the callback. Duplicate callbacks cannot replace saved proposals/state.
-Callback and patch JSON bodies have a 24 MiB streaming ceiling to bound memory;
+spending the callback. Duplicate callbacks cannot replace saved proposals/state. Proposed file contents
+are never passed through the prose sanitizer: known private capabilities cause a
+400 rejection, not a silent rewrite; ordinary source hashes remain unchanged.
+Integration-setup and error replies never retain executable edit proposals.
+Callback and Apply JSON bodies have a 24 MiB streaming ceiling to bound memory;
 individual files remain at most 200 KiB. This ceiling also covers JSON escaping.
+Revert JSON is capped at 296192 bytes; Python requests use a separate 1.21 MB bound
+sufficient for 100000 source codepoints even when JSON-escaped.
 
 `migrations/0002_ide_backend.sql` is additive/idempotent after `0001_project_files.sql`.
 It mirrors lazy runtime initialization, retaining the original file/snapshot tables
@@ -588,7 +595,9 @@ WORKERD_TEST_MODULES=/tmp/router-workerd/node_modules node test/workerd-ide.cjs
 ```
 
 The IDE tests use real SQLite transactions and real session middleware, with
-synthetic webhook/Python responses only. The workerd fixture exercises 100-file
+synthetic webhook/Python responses only. Both configured Python create/poll and
+redirect refusal are also covered under actual workerd (manual redirect mode),
+not just the Node fetch mock. The workerd fixture exercises 100-file
 apply/revert batches and concurrent retries under the actual Workers/D1 runtime.
 CPU headroom is preserved architecturally by keeping all diff/parsing/bundling/ZIP
 work out of the Worker; a universal production <10 ms CPU guarantee is not measured

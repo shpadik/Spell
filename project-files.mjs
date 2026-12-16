@@ -1,7 +1,7 @@
 // D1 virtual files. Every accepted mutation and its before/after history commit
 // in one batch. Snapshot IDs also guard writes, so concurrent requests cannot
 // bypass the file limit, overwrite a rename target, or record stale history.
-import { normalizePath, language, ideSchema } from "./ide-storage.mjs";
+import { normalizePath, normalizeDirectoryPath, language, ideSchema } from "./ide-storage.mjs";
 import { mutate, revision, filesOf, fileReply, patchRoute } from "./ide-patches.mjs";
 import { pythonRoute } from "./ide-python.mjs";
 import { jobsSchema } from "./router-jobs.mjs";
@@ -132,36 +132,54 @@ export async function projectFilesRoute(request, env, url, match) {
     if (url.searchParams.get("seed") === "1") await seed(env, project);
     return listReply((await q(env, `SELECT ${columns} FROM project_files WHERE project_id = ? ORDER BY path ASC`, project).all()).results);
   }
-  const parsed = await readBody(request, operation && !move ? 24 * 1024 * 1024 : undefined);
+  const bodyLimit = operation === "/apply-edits" ? 24 * 1024 * 1024 :
+    operation === "/run-python" ? 100000 * 12 + 8192 :
+    operation === "/revert-edits" ? 100 * 240 * 12 + 8192 : undefined;
+  const parsed = await readBody(request, bodyLimit);
   if (parsed.response) return parsed.response;
   const data = parsed.data;
   if (operation === "/run-python") return pythonRoute(env, data);
   if (operation && !move) return patchRoute(request,env,project,operation.slice(1),data);
-  // Prefix operations use path segment boundaries, not SQL LIKE wildcards.
-  if ((move && typeof data.oldPath === "string") || (method === "DELETE" && data.prefix !== undefined)) {
-    const folder = normalizePath(move ? data.oldPath : (typeof data.prefix === "string" ? data.prefix.replace(/[/\\]+$/, "") : null));
-    const targetFolder = move ? normalizePath(data.newPath) : null;
-    if (!folder || (move && (!targetFolder || (data.overwrite !== undefined && typeof data.overwrite !== "boolean"))))
-      return reply({error:"Invalid file path"},400);
-    const rev = await revision(env, project), all = await filesOf(env,project);
-    const exact = move && all.find(f=>f.path===folder);
-    if (!exact) {
-      const sources=all.filter(f=>f.path.startsWith(folder+"/"));
-      if (!sources.length) return move ? reply({error:"File not found"},404) : reply({ok:true,deleted:0});
-      if (move && (targetFolder===folder || targetFolder.startsWith(folder+"/")))
-        return reply({error:"Cannot move a folder into itself"},400);
-      const edits=sources.map(f=>({path:f.path,action:"delete"}));
-      if (move) for (const file of sources) {
-        const path=normalizePath(targetFolder+file.path.slice(folder.length));
-        if (!path) return reply({error:"Invalid destination path"},400);
-        if (all.some(f=>f.path===path) && data.overwrite!==true) return reply({error:"Target already exists"},409);
-        edits.push({path,action:"upsert",content:file.content});
-      }
-      if (!await mutate(env,project,edits,rev)) return reply({error:"Files changed; reload and retry"},409);
-      return move ? fileReply(await filesOf(env,project)) : reply({ok:true,deleted:sources.length});
-    }
-  }
   const path = normalizePath(move ? data.oldPath : data.path);
+  const targetPath = move ? normalizePath(data.newPath) : null;
+  // An exact file move needs only an existence check, not all file contents.
+  const exactMove = move && path && targetPath && await q(env,
+    "SELECT id FROM project_files WHERE project_id = ? AND path = ?", project, path).first();
+  if ((move && !exactMove) || (method === "DELETE" && data.prefix !== undefined)) {
+    const folder = normalizeDirectoryPath(move ? data.oldPath : data.prefix);
+    const targetFolder = move ? normalizeDirectoryPath(data.newPath) : null;
+    if (!folder || (move && (!targetFolder ||
+        (data.overwrite !== undefined && typeof data.overwrite !== "boolean"))))
+      return reply({ error: "Invalid file path" }, 400);
+    const rev = await revision(env, project), prefix = folder + "/";
+    // substr is a literal, segment-scoped prefix match, not SQL LIKE.
+    // Deletion needs paths only; a folder move reads content only in its subtree.
+    const sources = (await q(env, `SELECT path${move ? ", content" : ""} FROM project_files
+      WHERE project_id = ? AND substr(path, 1, length(?)) = ? ORDER BY path`,
+    project, prefix, prefix).all()).results;
+    if (!sources.length) {
+      if (!move) return reply({ ok: true, deleted: 0 });
+      return !path || !targetPath ? reply({ error: "Invalid file path" }, 400) :
+        reply({ error: "File not found" }, 404);
+    }
+    if (move && (targetFolder === folder || targetFolder.startsWith(prefix)))
+      return reply({ error: "Cannot move a folder into itself" }, 400);
+    const edits = sources.map(file => ({ path: file.path, action: "delete" }));
+    if (move) {
+      const existingPaths = new Set((await q(env,
+        "SELECT path FROM project_files WHERE project_id = ?", project).all()).results.map(file => file.path));
+      for (const file of sources) {
+        const destination = normalizePath(targetFolder + file.path.slice(folder.length));
+        if (!destination) return reply({ error: "Invalid destination path" }, 400);
+        if (existingPaths.has(destination) && data.overwrite !== true)
+          return reply({ error: "Target already exists" }, 409);
+        edits.push({ path: destination, action: "upsert", content: file.content });
+      }
+    }
+    if (!await mutate(env, project, edits, rev))
+      return reply({ error: "Files changed; reload and retry" }, 409);
+    return move ? fileReply(await filesOf(env, project)) : reply({ ok: true, deleted: sources.length });
+  }
   const target = move ? normalizePath(data.newPath) : null;
   if (!path || (move && !target)) return reply({ error: "Invalid file path" }, 400);
   if (move && data.overwrite !== undefined && typeof data.overwrite !== "boolean")

@@ -13,7 +13,7 @@ CREATE TRIGGER IF NOT EXISTS ide_version_insert
     AFTER INSERT ON project_files WHEN EXISTS (SELECT 1 FROM router_projects WHERE id=NEW.project_id) BEGIN
       INSERT INTO ide_file_versions(project_id,path,version) VALUES (NEW.project_id,NEW.path,1)
       ON CONFLICT(project_id,path) DO UPDATE SET version=version+1;
-      
+
     END;
 CREATE TRIGGER IF NOT EXISTS ide_version_update
     AFTER UPDATE ON project_files WHEN EXISTS (SELECT 1 FROM router_projects WHERE id=NEW.project_id) BEGIN
@@ -26,5 +26,5 @@ CREATE TRIGGER IF NOT EXISTS ide_version_delete
     AFTER DELETE ON project_files WHEN EXISTS (SELECT 1 FROM router_projects WHERE id=OLD.project_id) BEGIN
       INSERT INTO ide_file_versions(project_id,path,version) VALUES (OLD.project_id,OLD.path,1)
       ON CONFLICT(project_id,path) DO UPDATE SET version=version+1;
-      
+
     END;
