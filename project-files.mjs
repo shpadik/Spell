@@ -2,7 +2,7 @@
 // in one batch. Snapshot IDs also guard writes, so concurrent requests cannot
 // bypass the file limit, overwrite a rename target, or record stale history.
 import { normalizePath, normalizeDirectoryPath, language, ideSchema } from "./ide-storage.mjs";
-import { mutate, revision, filesOf, fileReply, patchRoute } from "./ide-patches.mjs";
+import { mutate, revision, filesOf, fileReply, patchRoute, editBases } from "./ide-patches.mjs";
 import { pythonRoute } from "./ide-python.mjs";
 import { jobsSchema } from "./router-jobs.mjs";
 
@@ -120,14 +120,15 @@ async function seed(env, project) {
 
 export async function projectFilesRoute(request, env, url, match) {
   const [, project, operation] = match, method = request.method;
-  const move = operation === "/move";
-  if (!(move ? method === "PATCH" : operation ? method === "POST" : ["GET", "PUT", "DELETE"].includes(method)))
+  const move = operation === "/move", bases = operation === "/edit-bases";
+  if (!(move ? method === "PATCH" : bases ? method === "GET" : operation ? method === "POST" : ["GET", "PUT", "DELETE"].includes(method)))
     return reply({ error: "Not found" }, 404);
   await jobsSchema(env);
   if (!await q(env, "SELECT id FROM router_projects WHERE id = ?", project).first())
     return reply({ error: "File container not found" }, 404);
   await filesSchema(env);
   await ideSchema(env, true);
+  if (bases) return editBases(env, project, url.searchParams.get("messageId"));
   if (method === "GET") {
     if (url.searchParams.get("seed") === "1") await seed(env, project);
     return listReply((await q(env, `SELECT ${columns} FROM project_files WHERE project_id = ? ORDER BY path ASC`, project).all()).results);

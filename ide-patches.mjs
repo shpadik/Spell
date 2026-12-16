@@ -13,14 +13,14 @@ const reply = (data, status = 200) =>
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 // Avoid a second monolithic ~20 MiB JSON allocation at the filesystem limit.
-export function fileReply(files) {
+export function fileReply(files, key = "files") {
   let index = -1;
   return new Response(
     new ReadableStream({
       pull(controller) {
         if (index < 0) {
           index = 0;
-          controller.enqueue(encoder.encode('{"ok":true,"files":['));
+          controller.enqueue(encoder.encode('{"ok":true,' + JSON.stringify(key) + ":["));
         } else if (index < files.length) {
           controller.enqueue(encoder.encode((index ? "," : "") + JSON.stringify(files[index])));
           files[index++] = null;
@@ -117,6 +117,25 @@ export async function mutate(env, project, edits, rev, {
   statements.push(q(env, "DELETE FROM ide_operations WHERE id=?", operation));
   const result = await env.DB.batch(statements);
   return !!result[0].meta?.changes;
+}
+// Read-only diff baselines for an assistant message's currently applied paths:
+// the snapshot taken just before Apply (null = the file did not exist). Never-
+// applied and reverted paths have no entry: their baseline is the live file.
+export async function editBases(env, project, message) {
+  await ideSchema(env);
+  if (typeof message !== "string" || !message || message.length > 200)
+    return reply({ error: "Assistant message not found" }, 404);
+  const rows = (
+    await q(
+      env,
+      `SELECT p.path, s.previous_content FROM ide_patch_paths p
+    JOIN project_snapshots s ON s.id=p.snapshot_id AND s.project_id=p.project_id AND s.message_id=p.message_id
+    WHERE p.project_id=? AND p.message_id=? AND p.state='applied' ORDER BY p.path`,
+      project,
+      message,
+    ).all()
+  ).results;
+  return fileReply(rows.map(row => ({ path: row.path, previous_content: row.previous_content })), "bases");
 }
 export async function patchRoute(request, env, project, kind, data) {
   if (request.method !== "POST") return reply({ error: "Not found" }, 404);

@@ -598,3 +598,103 @@ test("error and integration-setup replies never retain edit proposals", async ()
     [],
   );
 });
+
+// B1 browser form: {file_tree, active_file} normalizes into the canonical webhook context.
+const compact = (active = { path: "a.js", content: "hi" }) => ({
+  project_id: project,
+  file_tree: [{ path: "a.js", size: 2 }],
+  active_file: active,
+});
+test("compact active_file context forwards canonically, binds its job and keeps the full-history guard", async () => {
+  assert.equal((await send({ ide_context: compact() })).status, 202);
+  assert.deepEqual(sent.at(-1).ide_context, context());
+  await callback([]);
+  assert.equal((await send({ ide_context: compact(null) })).status, 202);
+  assert.deepEqual(sent.at(-1).ide_context, {
+    active_path: null,
+    open_tabs: [],
+    file_tree: [{ path: "a.js", size: 2 }],
+    files: [],
+  });
+  await callback([]);
+  for (const ide_context of [
+    { ...compact(), files: [] },
+    { ...compact(), active_path: "a.js" },
+    compact({ path: "../x", content: "x" }),
+    compact({ path: "a.js", content: 4 }),
+    compact([]),
+    { ...compact(), file_tree: undefined },
+  ])
+    assert.equal((await send({ ide_context })).status, 400);
+  // ide_context.project_id binds proposals to the originating job.
+  const edits = [{ path: "b.js", action: "upsert", content: "bound" }],
+    message = await proposal(edits, { ide_context: compact() });
+  const other = (await (await call("/api/projects", { method: "POST", body: { name: "Other" } })).json())
+    .project.id;
+  assert.equal(
+    (await call(`/api/projects/${other}/apply-edits`, { method: "POST", body: { messageId: message.id, edits } }))
+      .status,
+    409,
+  );
+  assert.equal((await patch(message.id, edits)).status, 200);
+  // The entire outgoing webhook, including prior history, stays below 240 KiB.
+  const id = crypto.randomUUID();
+  assert.equal((await send({ id })).status, 202);
+  await callback([], { answer: "x".repeat(240000) });
+  const before = sent.length;
+  assert.equal((await send({ id, ide_context: compact({ path: "a.js", content: "y".repeat(6000) }) })).status, 413);
+  assert.equal(sent.length, before);
+  assert.equal(env.DB.db.prepare("SELECT active_job FROM workspace_chats WHERE id=?").get(id).active_job, null);
+});
+test("edit-bases returns pre-apply snapshots for applied paths only, across subset, revert and reapply", async () => {
+  await put("keep.js", "old\n");
+  await put("gone.js", "bye\n");
+  const edits = [
+      { path: "new.js", action: "upsert", content: "fresh\n" },
+      { path: "keep.js", action: "upsert", content: "new\n" },
+      { path: "gone.js", action: "delete" },
+    ],
+    message = await proposal(edits, { project_id: project });
+  const bases = async (id = message.id, options = {}) => {
+    const response = await call(base + "/edit-bases?messageId=" + encodeURIComponent(id), options);
+    return response.status === 200 ? (await response.json()).bases : response.status;
+  };
+  assert.deepEqual(await bases(), []);
+  assert.equal((await patch(message.id, [edits[1]])).status, 200);
+  assert.deepEqual(await bases(), [{ path: "keep.js", previous_content: "old\n" }]);
+  assert.equal((await patch(message.id, edits)).status, 200);
+  assert.deepEqual(await bases(), [
+    { path: "gone.js", previous_content: "bye\n" },
+    { path: "keep.js", previous_content: "old\n" },
+    { path: "new.js", previous_content: null },
+  ]);
+  // Live files are the applied result, never the baseline.
+  assert.deepEqual(
+    (await list()).map(f => [f.path, f.content]),
+    [
+      ["keep.js", "new\n"],
+      ["new.js", "fresh\n"],
+    ],
+  );
+  assert.equal((await revert(message.id, ["keep.js"])).status, 200);
+  assert.deepEqual(
+    (await bases()).map(b => b.path),
+    ["gone.js", "new.js"],
+  );
+  assert.equal((await revert(message.id, ["gone.js", "new.js"])).status, 200);
+  assert.deepEqual(await bases(), []);
+  assert.equal((await patch(message.id, edits, { reapply: true })).status, 200);
+  assert.deepEqual(
+    (await bases()).map(b => [b.path, b.previous_content]),
+    [
+      ["gone.js", "bye\n"],
+      ["keep.js", "old\n"],
+      ["new.js", null],
+    ],
+  );
+  assert.deepEqual(await bases(crypto.randomUUID()), []);
+  assert.equal(await bases(message.id, { session: "" }), 401);
+  assert.equal(await bases(message.id, { headers: { "Sec-Fetch-Site": "cross-site" } }), 403);
+  assert.equal((await call(base + "/edit-bases?messageId=" + message.id, { method: "POST", body: {} })).status, 404);
+  assert.equal((await call("/api/projects/" + crypto.randomUUID() + "/edit-bases?messageId=x")).status, 404);
+});

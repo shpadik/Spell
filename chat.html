@@ -629,6 +629,10 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   </main>
   <div class="compose">
     <p class="error" id="error" role="alert"></p>
+    <div class="code-context" id="codeContextBar" hidden>
+      <button type="button" class="context-pill" id="codeContext" aria-pressed="true"><span aria-hidden="true">📄</span><span class="context-label" id="codeContextLabel"></span><span class="context-state" id="codeContextState">Attached</span></button>
+      <p class="context-note" id="codeContextNote" role="status" aria-live="polite"></p>
+    </div>
     <form class="box composer" id="composer">
       <div id="attachments" class="attachments" aria-label="Attachments"></div><p id="attachmentStatus" class="attachment-status" role="status" aria-live="polite" hidden></p>
       <textarea id="prompt" aria-label="Message" placeholder="Message Viktor…" rows="1"></textarea>
@@ -2355,6 +2359,58 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 @media(max-width:899px){body.code-open{overflow:hidden}
  #codeDrawer{top:calc(var(--code-vv-top,0px) + max(10px,env(safe-area-inset-top)));height:calc(var(--code-vv-height,100dvh) - max(10px,env(safe-area-inset-top)));bottom:auto}}
 @media(prefers-reduced-motion:no-preference){#codeDrawer{animation:code-in .18s ease-out}@keyframes code-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}}
+/* B1: Codex-style disclosures, file change cards and the code context pill. */
+.message details.disclosure-pill{margin:0 0 6px;padding:0;border-radius:14px;color:var(--muted);font-size:13px;
+ background:linear-gradient(120deg,rgba(255,255,255,.74),rgba(244,240,255,.62) 55%,rgba(255,240,248,.6));border:1px solid var(--border);
+ box-shadow:inset 0 1px 0 #fff;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);interpolate-size:allow-keywords}
+.message details.disclosure-pill>summary{list-style:none;display:flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;cursor:pointer;font:600 13px var(--font);color:var(--faint);border-radius:14px}
+.message details.disclosure-pill>summary::-webkit-details-marker{display:none}
+.disclosure-pill .chev{display:inline-block;width:10px;font-size:11px;line-height:1;transition:transform .2s ease}
+.disclosure-pill[open] .chev{transform:rotate(90deg)}
+.message .disclosure-pill pre{font:13px/1.55 var(--font);color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;margin:0;padding:0 12px 10px 29px;border:0}
+.disclosure-pill::details-content{block-size:0;overflow:hidden;transition:block-size .22s ease,content-visibility .22s allow-discrete}
+.disclosure-pill[open]::details-content{block-size:auto}
+.edit-card{margin:12px 0 2px;border-radius:18px;border:1px solid var(--border);background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 #fff,0 6px 20px rgba(70,50,150,.07);overflow:hidden;font-size:13px;line-height:1.4}
+.edit-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 6px 6px 14px;border-bottom:1px solid var(--border)}
+.edit-total{flex:1;min-width:150px;font-weight:650;color:var(--text)}
+.edit-add{color:#1d7347}.edit-del{color:var(--bad)}
+.edit-card button{min-height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font:600 12px var(--font);color:var(--text);cursor:pointer;white-space:nowrap}
+.edit-card button:disabled{opacity:.5;cursor:default}
+.edit-card button:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.edit-card .edit-primary{background:var(--nacre);border-color:rgba(255,255,255,.95);box-shadow:0 0 0 1px var(--ring)}
+.edit-note{margin:0;padding:6px 14px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.edit-note:empty{display:none}
+.edit-files{list-style:none;margin:0;padding:0}
+.edit-file+.edit-file{border-top:1px solid var(--border)}
+.edit-row{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding:3px 6px 3px 2px}
+.edit-card .edit-toggle{flex:1 1 210px;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;border-radius:12px;padding:0 8px;min-height:44px;text-align:left;font-weight:500}
+.edit-toggle .chev{flex:none;width:10px;font-size:11px;color:var(--faint);transition:transform .2s ease}
+.edit-toggle[aria-expanded=true] .chev{transform:rotate(90deg)}
+.edit-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
+.edit-badge{flex:none;font-size:11px;font-weight:650;padding:2px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--muted)}
+.edit-badge[data-status=Created]{color:#1d7347;background:rgba(46,160,90,.1);border-color:rgba(46,160,90,.25)}
+.edit-badge[data-status=Modified]{color:var(--link);background:rgba(90,63,224,.08);border-color:rgba(90,63,224,.2)}
+.edit-badge[data-status=Deleted]{color:var(--bad);background:rgba(180,35,60,.08);border-color:rgba(180,35,60,.2)}
+.edit-counts{flex:none;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.edit-applied{flex:none;font-size:11px;color:var(--muted)}
+.edit-diff{margin:0 8px 8px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.88);max-height:360px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.diff-line{display:flex;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 10px 0 6px;color:var(--text)}
+.diff-line .sign{flex:none;width:1.4em;text-align:center;color:var(--faint);user-select:none}
+.diff-line.add{background:rgba(46,160,90,.13)}.diff-line.add .sign{color:#1d7347}
+.diff-line.del{background:rgba(196,48,72,.11)}.diff-line.del .sign{color:var(--bad)}
+.diff-gap{padding:2px 12px;color:var(--faint);background:var(--surface-2);font-style:italic}
+.code-context{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 8px 8px}
+.code-context[hidden]{display:none}
+.context-pill{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.95);background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 0 0 1px var(--ring),0 4px 14px rgba(108,84,214,.1);font:600 12px var(--font);color:var(--text);cursor:pointer}
+.context-pill .context-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.context-pill .context-state{flex:none;font-weight:500;color:var(--muted)}
+.context-pill[aria-pressed=false]{box-shadow:0 0 0 1px var(--border);background:var(--surface-2);color:var(--faint)}
+.context-pill[aria-pressed=false] .context-label{text-decoration:line-through}
+.context-pill:disabled{opacity:.55;cursor:default}
+.context-note{margin:0;font-size:12px;color:var(--muted)}
+.context-note:empty{display:none}
+@media(max-width:520px){.edit-card .edit-toggle{flex-basis:100%}.edit-row{padding:2px 8px 8px 2px}}
+@media(prefers-reduced-motion:reduce){.disclosure-pill::details-content{transition:none}.disclosure-pill .chev,.edit-toggle .chev{transition:none}}
 </style>
 <aside id="codeDrawer" aria-label="Code" tabindex="-1" hidden>
   <header class="code-head">
@@ -2404,6 +2460,10 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   // Every chat runs as Viktor (skills and workspace files) without a plan step.
   // There is no mode switch or plan toggle; an old saved choice in browser storage is ignored.
   const chatMode="viktor", planning=false;
+  // Disclosure open state survives thread re-renders; code context defaults on.
+  const openDisclosures=new Set();
+  let attachCode=true;
+  const codeProject=()=>window.routerCode?.project() || "";
   const SpeechInput=window.SpeechRecognition || window.webkitSpeechRecognition;
   const voiceHint=SpeechInput ? "Voice uses your browser’s speech service; audio may be sent to its provider." : "Speech input is unavailable here. Try Chrome on Android, or type your message.";
   let speech=null;
@@ -2918,7 +2978,34 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     $("prompt").placeholder = managed && !busy ? "Job paused · resume or start a new chat" : "Message Viktor…";
     for (const id of ["attach","openModel","prompt","voice"]) $(id).disabled = busy || preparing || !!managed || (id === "voice" && !SpeechInput);
     $("menuNew").disabled = !jobsReady || busy || preparing;
+    renderCodeContext();
     updatePending();
+  }
+  function renderCodeContext() {
+    const info=window.routerCode?.summary(), bar=$("codeContextBar");
+    if(!authenticated || !info?.count) { bar.hidden=true; return; }
+    const others=info.count-(info.active?1:0), name=info.active ? info.active.split("/").pop() : "";
+    const label=name ? name+(others ? " + "+others+(others===1?" file":" files") : "") : info.count+(info.count===1?" file":" files");
+    bar.hidden=false; $("codeContextLabel").textContent=label;
+    $("codeContextState").textContent=attachCode?"Attached":"Off";
+    $("codeContext").setAttribute("aria-pressed",String(attachCode));
+    $("codeContext").setAttribute("aria-label",(attachCode?"Project code attached: ":"Project code not attached: ")+label+". Tap to "+(attachCode?"stop attaching":"attach")+" it.");
+    $("codeContext").title=info.active ? "Active file: "+info.active : "Job file list";
+    $("codeContext").disabled=busy || preparing;
+  }
+  $("codeContext").onclick=()=>{ attachCode=!attachCode; $("codeContextNote").textContent=""; renderCodeContext(); };
+  addEventListener("router-code-context",renderCodeContext);
+  // Keep the *whole* request and estimated webhook (history, callback URL and
+  // canonical context overhead) strictly below the server's 240 KiB guard.
+  const IDE_LIMIT=240*1024, IDE_RESERVE=4096, byteLength=value=>new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  function fitContext(body, ide) {
+    const history=byteLength(messages.map(({role,content})=>({role,content})));
+    const fits=candidate=>byteLength(candidate)+history+IDE_RESERVE<IDE_LIMIT;
+    const full={...body,ide_context:ide};
+    if(fits(full)) return {body:full,note:""};
+    const tree={...body,ide_context:{...ide,active_file:null}};
+    if(ide.active_file && fits(tree)) return {body:tree,note:"Sent the file list only: "+ide.active_file.path+" is too large to attach under the 240 KB limit."};
+    return {body,note:"Sent without project code: it does not fit under the 240 KB limit with this chat's history."};
   }
   function renderAttachments() {
     $("attachments").replaceChildren();
@@ -2933,27 +3020,33 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       b.onclick = () => { attachments.splice(i,1); renderAttachments(); if(!attachments.length)$("attachmentStatus").hidden=true; }; $("attachments").append(b);
     });
   }
+  // Proposals belong to the job their user message was sent from; older
+  // unbound replies fall back to the active job (the first Apply binds them).
+  function projectFor(index) {
+    if (messages[index]?.project_id) return messages[index].project_id;
+    for (let i = index - 1; i >= 0; i--) if (messages[i].role === "user") { if (messages[i].project_id) return messages[i].project_id; break; }
+    return codeProject();
+  }
   function renderMessages() {
     $("welcome").hidden = messages.length > 0; $("messages").replaceChildren();
-    for (const m of messages) {
+    for (const [index, m] of messages.entries()) {
       const article = document.createElement("article"); article.className = "message " + m.role;
       const head = document.createElement("div"); head.className = "message-head";
       head.textContent = m.role === "user" ? "You" : (m.mode==="viktor"?"Viktor":"Basic AI") + " · " + (catalog.find(c=>c.id===m.model)?.name || "VIKTOR") + (m.effort ? " · " + m.effort : "");
       article.append(head);
-      if (m.plan) {
-        const details=document.createElement("details"), summary=document.createElement("summary"), pre=document.createElement("pre");
-        details.className="message-plan"; details.open=true; summary.textContent="Plan";
-        pre.textContent=m.plan; pre.tabIndex=0; pre.setAttribute("aria-label","Plan");
+      // Codex-style disclosures, collapsed by default; text only, never markup.
+      for (const [key, label, text, cls] of [["plan","Plan",m.plan,"message-plan"],["reasoning","Reasoning summary",m.reasoning,"thought"]]) {
+        if (!text) continue;
+        const details=document.createElement("details"), summary=document.createElement("summary"), chev=document.createElement("span"), name=document.createElement("span"), pre=document.createElement("pre");
+        const id=(m.id || "local-"+index)+":"+key;
+        details.className="disclosure-pill "+cls; details.open=openDisclosures.has(id);
+        chev.className="chev"; chev.textContent="▸"; chev.setAttribute("aria-hidden","true"); name.textContent=label;
+        summary.append(chev,name); pre.textContent=text; pre.tabIndex=0; pre.setAttribute("aria-label",label);
+        details.addEventListener("toggle",()=>{ if(details.open) openDisclosures.add(id); else openDisclosures.delete(id); });
         details.append(summary,pre); article.append(details);
       }
-      if (m.reasoning) {
-        const details = document.createElement("details"), summary = document.createElement("summary"), pre = document.createElement("pre");
-        details.className = "thought"; summary.textContent = "Thought";
-        summary.insertAdjacentHTML("beforeend",'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg>');
-        pre.textContent = m.reasoning; details.append(summary,pre); head.after(details);
-      }
-      if(m.plan) { const title=document.createElement("h3"); title.className="answer-title"; title.textContent="Answer"; article.append(title); }
       const body = document.createElement("div"); body.className = "message-body"; body.textContent = m.content; article.append(body);
+      if (m.role === "assistant" && Array.isArray(m.edits) && m.edits.length) window.routerCode?.renderEdits(article, m, projectFor(index));
       for (const a of m.attachments || []) {
         const label = document.createElement("p"); label.className = "small muted"; label.textContent = "Attached: " + a.name; article.append(label);
         if (["image/png","image/jpeg","image/webp"].includes(a.type) && /^[A-Za-z0-9+/=]*$/.test(a.data_base64)) {
@@ -3236,15 +3329,27 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   $("composer").onsubmit = async e => {
     e.preventDefault(); if($("send").disabled) return;
     const version=generation, previousMessages=messages, previousJob=activeJob;
-    const text=$("prompt").value.trim();
+    const text=$("prompt").value.trim(), project=codeProject();
+    let request={id:current,text,model:selected.id,effort:selectedEffort(),mode:chatMode,planning,
+      attachments:attachments.map(({name,type,data_base64})=>({name,type,data_base64})),...(project?{project_id:project}:{})};
+    $("codeContextNote").textContent="";
+    if(project && attachCode) {
+      // Reads the job's files (never seeding) and the open editor draft.
+      preparing=true; updateControls();
+      let ide;
+      try { ide=await window.routerCode.context(project); }
+      catch { if(authenticated && version===generation) error("Could not read this job's files to attach them. Try again, or tap the code pill to send without code."); return; }
+      finally { preparing=false; updateControls(); }
+      if(!authenticated || version!==generation || current!==request.id) return;
+      if(ide) { const fit=fitContext(request,ide); request=fit.body; $("codeContextNote").textContent=fit.note; }
+    }
     // Optimistic local echo only. The server still owns persistence and context.
     messages=[...messages,{role:"user",content:text,mode:chatMode,planning,attachments:[...attachments]}];
     activeJob=null; busy=true; error(""); renderMessages();
     $("content").scrollTop=$("content").scrollHeight;
     window.history.replaceState(null,"","#"+current);
     try {
-      const data=await post("/api/chat/send",{id:current,text,model:selected.id,effort:selectedEffort(),mode:chatMode,planning,
-        attachments:attachments.map(({name,type,data_base64})=>({name,type,data_base64}))});
+      const data=await post("/api/chat/send",request);
       if(!authenticated || version!==generation) return;
       $("prompt").value=""; growPrompt(); attachments=[]; renderAttachments(); applyThread(data.thread,true);
       window.history.replaceState(null,"","#"+current); await history();
@@ -3588,7 +3693,9 @@ vec4 scene(vec2 p){
     f.content = content; f.error = ""; current.changeVersion = (current.changeVersion || 0) + 1; clearTimeout(f.timer); const state = current;
     f.timer = setTimeout(() => save(state, f), 900); badge();
   }
-  function count() { const n = current?.count ?? (current?.loaded ? current.files.length : null); $("openCode").textContent = n == null ? "Code" : "Code · " + n; }
+  function count() { const n = current?.count ?? (current?.loaded ? current.files.length : null); $("openCode").textContent = n == null ? "Code" : "Code · " + n; announce(); }
+  // Chat's context pill follows the active job, its file count and open file.
+  function announce() { dispatchEvent(new Event("router-code-context")); }
   function renderFiles() {
     $("codeFiles").replaceChildren(); $("codeSelect").replaceChildren();
     for (const f of current?.files || []) {
@@ -3647,7 +3754,7 @@ vec4 scene(vec2 p){
     const old = file(); if (old) save(current, old);
     selected = path; $("codeSelect").value = path;
     const f = file(); $("codeText").value = f?.content || ""; $("codeText").disabled = !f;
-    mountEditor(); badge();
+    mountEditor(); badge(); announce();
   }
   async function mutate(action, f) {
     const state = current, epoch = uiEpoch;
@@ -3747,11 +3854,14 @@ vec4 scene(vec2 p){
     flush(); if (current) current.pythonOutput = []; uiEpoch++; zipPending = false; stopPreview(); drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false");
     modalState(); $("openCode").focus();
   }
-  $("openCode").onclick = () => {
-    if (!drawer.hidden) return close();
+  function openDrawer(seed = true) {
     uiEpoch++; message(""); drawer.hidden = false; document.body.classList.add("code-open"); $("openCode").setAttribute("aria-expanded","true");
     syncProject(); modalState(); $("codeClose").focus();
-    if (current) load(current, true);
+    return current ? load(current, seed) : Promise.resolve(false);
+  }
+  $("openCode").onclick = () => {
+    if (!drawer.hidden) return close();
+    openDrawer(true);
   };
   $("codeClose").onclick = close; mobile.addEventListener("change",modalState);
   drawer.addEventListener("keydown", event => {
@@ -3935,12 +4045,211 @@ vec4 scene(vec2 p){
     } catch(e) { if (active(state,epoch)) message("ZIP could not be created: " + e.message); }
     finally { if (uiEpoch === epoch) { zipPending = false; controls(); } }
   };
+
+  // ---- Chat bridge (Frontend B1): ide_context and proposed file changes ----
+  const utf8 = value => new TextEncoder().encode(value).byteLength;
+  const route = (project, tail) => "/api/projects/" + encodeURIComponent(project) + "/" + tail;
+  // Discovery reads files without ?seed=1, so Chat never creates starter files.
+  async function liveFiles(project) {
+    const state = cache.get(project);
+    if (state?.loaded) return state.files.map(f => ({path:f.path, content:f.saved}));
+    return (await request(route(project, "files"))).files;
+  }
+  async function contextFor(project) {
+    const state = cache.get(project);
+    const files = state?.loaded ? state.files : (await request(route(project, "files"))).files.map(f => ({...f, saved:f.content}));
+    if (!files.length) return null;
+    // Unsaved editor drafts are what the person sees; an over-limit draft
+    // falls back to its saved size and is not sent as the active file.
+    const sized = f => utf8(f.content) <= 204800 ? utf8(f.content) : Math.min(204800, f.size_bytes ?? utf8(f.saved || ""));
+    const open = state === current && state?.loaded ? file() : null;
+    return {project_id:project, file_tree:files.map(f => ({path:f.path, size:sized(f)})),
+      active_file:open && utf8(open.content) <= 204800 ? {path:open.path, content:open.content} : null};
+  }
+  // Replace a job's cache with the authoritative list returned by Apply/Revert,
+  // then refresh the file list, editor buffer (CodeMirror or textarea) and preview.
+  function replaceFiles(project, files) {
+    const state = cache.get(project);
+    if (!state) return;
+    for (const f of state.files) clearTimeout(f.timer);
+    state.files = files.map(f => ({...f, saved:f.content})); state.loaded = true; state.count = files.length;
+    state.changeVersion = (state.changeVersion || 0) + 1; state.previewVersion = (state.previewVersion || 0) + 1;
+    if (current !== state) return;
+    if (!state.files.some(f => f.path === selected)) selected = state.files[0]?.path || "";
+    renderFiles(); choose(selected, true); renderPreview();
+  }
+  async function openFile(project, path) {
+    if (picker.value !== project) {
+      if (picker.disabled || ![...picker.options].some(o => o.value === project)) return false;
+      picker.value = project; picker.dispatchEvent(new Event("change"));
+    }
+    if (current?.id !== project) return false;
+    const state = current;
+    if (drawer.hidden) await openDrawer(false); else if (!state.loaded) await load(state);
+    if (current !== state) return false;
+    if (!state.files.some(f => f.path === path)) { message(path + " is not in this job's files."); return false; }
+    choose(path); await tab("Editor"); return true;
+  }
+  // Client-side unified line diff: common prefix/suffix, then an LCS of the
+  // changed middle (bounded); an oversized middle is shown as replace-all.
+  function lines(value) { if (value == null || value === "") return []; const out = value.split("\n"); if (out.at(-1) === "") out.pop(); return out; }
+  function lineDiff(before, after) {
+    const a = lines(before), b = lines(after), ops = [];
+    let start = 0, endA = a.length, endB = b.length;
+    while (start < endA && start < endB && a[start] === b[start]) start++;
+    while (endA > start && endB > start && a[endA-1] === b[endB-1]) { endA--; endB--; }
+    for (let i = 0; i < start; i++) ops.push([" ", a[i]]);
+    const x = a.slice(start, endA), y = b.slice(start, endB), n = x.length, m = y.length;
+    if (n && m && n * m <= 2000000) {
+      const w = m + 1, t = new Uint32Array((n + 1) * w);
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+        t[i*w+j] = x[i] === y[j] ? t[(i+1)*w+j+1] + 1 : Math.max(t[(i+1)*w+j], t[i*w+j+1]);
+      let i = 0, j = 0;
+      while (i < n && j < m) {
+        if (x[i] === y[j]) { ops.push([" ", x[i]]); i++; j++; }
+        else if (t[(i+1)*w+j] >= t[i*w+j+1]) ops.push(["-", x[i++]]);
+        else ops.push(["+", y[j++]]);
+      }
+      while (i < n) ops.push(["-", x[i++]]);
+      while (j < m) ops.push(["+", y[j++]]);
+    } else { for (const l of x) ops.push(["-", l]); for (const l of y) ops.push(["+", l]); }
+    for (let i = endA; i < a.length; i++) ops.push([" ", a[i]]);
+    return {ops, added:ops.filter(o => o[0] === "+").length, removed:ops.filter(o => o[0] === "-").length};
+  }
+  const cards = new Map();
+  function cardFor(m) {
+    let c = cards.get(m.id);
+    if (!c) cards.set(m.id, c = {open:new Set(), bases:null, diffs:new Map(), key:"", token:0, busy:false, note:""});
+    return c;
+  }
+  // Baselines: never-applied/reverted paths diff against the live file; applied
+  // paths against the snapshot taken just before Apply (live files are the result).
+  async function loadBases(c) {
+    const {m, project} = c, states = m.applied_paths || {};
+    // Saved file changes (previewVersion) and applied states both invalidate baselines.
+    const key = project + "|" + (cache.get(project)?.previewVersion || 0) + "|" + JSON.stringify(states);
+    if (!project || c.key === key) return;
+    c.key = key; const token = ++c.token;
+    try {
+      const applied = m.edits.some(e => states[e.path] === "applied");
+      const [live, snapshots] = await Promise.all([liveFiles(project),
+        applied ? request(route(project, "edit-bases?messageId=" + encodeURIComponent(m.id))).then(d => d.bases) : []]);
+      if (token !== c.token) return;
+      const now = new Map(live.map(f => [f.path, f.content])), before = new Map(snapshots.map(b => [b.path, b.previous_content]));
+      c.bases = new Map(m.edits.map(e => [e.path, states[e.path] === "applied" ?
+        (before.has(e.path) ? before.get(e.path) : undefined) : (now.has(e.path) ? now.get(e.path) : null)]));
+      c.diffs = new Map(); c.baseError = "";
+    } catch(e) { if (token === c.token) { c.key = ""; c.baseError = "Could not load the files to compare: " + e.message; } }
+    finally { if (token === c.token) draw(c); }
+  }
+  function info(c, e) {
+    const known = !!c.bases && c.bases.get(e.path) !== undefined, before = known ? c.bases.get(e.path) : undefined;
+    const status = e.action === "delete" ? "Deleted" : !known ? "Checking" : before === null ? "Created" : "Modified";
+    let d = null;
+    if (known) { d = c.diffs.get(e.path); if (!d) c.diffs.set(e.path, d = lineDiff(before, e.action === "delete" ? null : e.content)); }
+    const applied = (c.m.applied_paths || {})[e.path] === "applied";
+    const exists = applied ? e.action !== "delete" : known ? before !== null : e.action !== "upsert";
+    return {status, diff:d, applied, exists, absent:known && before === null && e.action === "delete"};
+  }
+  function diffView(d, id, path) {
+    const box = text("div", "", "edit-diff"); box.id = id; box.setAttribute("role","region"); box.setAttribute("aria-label","Line diff for " + path);
+    if (!d) { box.append(text("div", "Comparing with the current file…", "diff-gap")); return box; }
+    if (!d.ops.length) { box.append(text("div", "No line changes.", "diff-gap")); return box; }
+    const near = new Uint8Array(d.ops.length);
+    d.ops.forEach((o, i) => { if (o[0] !== " ") for (let k = Math.max(0, i - 3); k <= Math.min(d.ops.length - 1, i + 3); k++) near[k] = 1; });
+    let shown = 0;
+    for (let i = 0; i < d.ops.length; i++) {
+      if (shown >= 3000) { box.append(text("div", "… " + (d.ops.length - i) + " more lines not shown", "diff-gap")); break; }
+      if (!near[i]) { let j = i; while (j < d.ops.length && !near[j]) j++; box.append(text("div", "⋯ " + (j - i) + " unchanged line" + (j - i === 1 ? "" : "s"), "diff-gap")); i = j - 1; continue; }
+      const [sign, value] = d.ops[i], row = text("div", "", "diff-line " + (sign === "+" ? "add" : sign === "-" ? "del" : "ctx"));
+      row.append(text("span", sign === " " ? " " : sign, "sign"), text("span", value)); box.append(row); shown++;
+    }
+    return box;
+  }
+  function draw(c) {
+    const {el, m, project} = c;
+    if (!el) return;
+    const states = m.applied_paths || {}, rows = m.edits.map(e => [e, info(c, e)]);
+    const known = rows.every(([, i]) => i.diff), add = rows.reduce((n, [, i]) => n + (i.diff?.added || 0), 0), del = rows.reduce((n, [, i]) => n + (i.diff?.removed || 0), 0);
+    const pending = m.edits.filter(e => states[e.path] !== "applied"), applied = m.edits.filter(e => states[e.path] === "applied");
+    const head = text("div", "", "edit-summary"), total = text("span", m.edits.length + (m.edits.length === 1 ? " file changed · " : " files changed · "), "edit-total");
+    total.append(text("span", known ? "+" + add : "+…", "edit-add"), " ", text("span", known ? "-" + del : "-…", "edit-del"));
+    const all = text("button", pending.length ? "Apply All" : "Revert All", "edit-primary edit-all"); all.type = "button";
+    all.disabled = c.busy || !project;
+    all.onclick = () => pending.length ? act(c, "apply", pending.map(e => e.path)) : act(c, "revert", applied.map(e => e.path));
+    head.append(total, all);
+    const note = text("p", c.note || c.baseError || (!project ? "Choose the job these changes belong to, then Apply." : ""), "edit-note"); note.setAttribute("role","status");
+    const list = text("ul", "", "edit-files");
+    rows.forEach(([e, i], index) => {
+      const item = text("li", "", "edit-file"), row = text("div", "", "edit-row"), id = "edit-" + m.id + "-" + index;
+      const toggle = text("button", "", "edit-toggle"), open = c.open.has(e.path);
+      toggle.type = "button"; toggle.setAttribute("aria-expanded", String(open)); toggle.setAttribute("aria-controls", id);
+      const chev = text("span", "▸", "chev"); chev.setAttribute("aria-hidden","true");
+      const badge = text("span", i.status === "Checking" ? "…" : i.status, "edit-badge"); badge.dataset.status = i.status;
+      const counts = text("span", "", "edit-counts");
+      counts.append(text("span", i.diff ? "+" + i.diff.added : "+…", "edit-add"), " ", text("span", i.diff ? "-" + i.diff.removed : "-…", "edit-del"));
+      toggle.append(chev, text("span", e.path, "edit-path"), badge, counts);
+      toggle.setAttribute("aria-label", e.path + ", " + (i.status === "Checking" ? "checking" : i.status.toLowerCase()) + (i.diff ? ", " + i.diff.added + " added, " + i.diff.removed + " removed" : "") + (i.applied ? ", applied" : "") + (i.absent ? ", file not present" : ""));
+      toggle.onclick = () => { if (c.open.has(e.path)) c.open.delete(e.path); else c.open.add(e.path); draw(c); };
+      const show = text("button", "Open", "edit-open"); show.type = "button"; show.disabled = !project || !i.exists;
+      show.setAttribute("aria-label", "Open " + e.path + " in Code"); show.onclick = () => openFile(project, e.path);
+      const one = text("button", i.applied ? "Revert" : "Apply", "edit-one"); one.type = "button"; one.disabled = c.busy || !project;
+      one.setAttribute("aria-label", (i.applied ? "Revert " : "Apply ") + e.path);
+      one.onclick = () => act(c, i.applied ? "revert" : "apply", [e.path]);
+      row.append(toggle);
+      if (i.applied) row.append(text("span", "Applied", "edit-applied"));
+      row.append(show, one); item.append(row);
+      if (open) item.append(diffView(i.diff, id, e.path));
+      list.append(item);
+    });
+    el.replaceChildren(head, note, list);
+  }
+  // Apply/Revert run through the backend's atomic routes; drafts are saved
+  // first and the editor is locked so no stale autosave can overwrite them.
+  async function act(c, kind, paths) {
+    const {m, project} = c;
+    if (c.busy || !project || !paths.length) return;
+    const state = cache.get(project);
+    if (state?.mutating || state?.loading) { c.note = "Code is busy saving or loading. Try again in a moment."; return draw(c); }
+    c.busy = true; c.note = kind === "apply" ? "Applying…" : "Reverting…"; draw(c);
+    if (state) { state.mutating = true; if (current === state) controls(); }
+    try {
+      if (state && !await flush(state)) throw Error("an open draft in Code could not be saved first. Retry that save, then try again");
+      const states = m.applied_paths || (m.applied_paths = {});
+      const body = kind === "apply" ?
+        {messageId:m.id, edits:m.edits.filter(e => paths.includes(e.path)), ...(paths.some(p => states[p] === "reverted") ? {reapply:true} : {})} :
+        {messageId:m.id, paths};
+      const data = await request(route(project, kind + "-edits"), "POST", body);
+      for (const path of paths) states[path] = kind === "apply" ? "applied" : "reverted";
+      replaceFiles(project, data.files);
+      c.note = (kind === "apply" ? "Applied " : "Reverted ") + paths.length + (paths.length === 1 ? " file." : " files.");
+    } catch(e) { c.note = (kind === "apply" ? "Not applied: " : "Not reverted: ") + e.message; }
+    finally {
+      if (state) { state.mutating = false; if (current === state) controls(); }
+      c.busy = false; draw(c); loadBases(c); count();
+    }
+  }
+  window.routerCode = {
+    project: () => picker.disabled ? "" : picker.value,
+    summary() {
+      if (!current) return null;
+      const n = current.count ?? (current.loaded ? current.files.length : 0);
+      return {project:current.id, count:n || 0, active:current.loaded && file() ? selected : ""};
+    },
+    context: contextFor,
+    renderEdits(article, m, project) {
+      if (!m?.id || !Array.isArray(m.edits) || !m.edits.length) return;
+      const c = cardFor(m), el = text("section", "", "edit-card");
+      el.setAttribute("aria-label", "Proposed file changes");
+      c.m = m; c.project = project || ""; c.el = el; article.append(el); draw(c); loadBases(c);
+    }
+  };
   addEventListener("router-project-change",syncProject);
   addEventListener("beforeunload",event => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } });
   // A revoked session must not leave another job's code visible behind sign-in.
   new MutationObserver(() => { if ($("app").hidden) {
     for (const state of cache.values()) for (const f of state.files) clearTimeout(f.timer);
-    uiEpoch++; zipPending = false; cache.clear(); current = null; stopPreview(); message(""); $("codeTitle").textContent = "Choose a job"; $("codeNewPath").value = ""; editorGeneration++; editor?.destroy(); editor = null;
+    uiEpoch++; zipPending = false; cache.clear(); cards.clear(); current = null; stopPreview(); message(""); $("codeTitle").textContent = "Choose a job"; $("codeNewPath").value = ""; editorGeneration++; editor?.destroy(); editor = null;
     $("codeText").value = ""; $("codeFiles").replaceChildren(); $("codeSelect").replaceChildren(); clearConsole();
     drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false"); modalState(); count();
   } }).observe($("app"),{attributes:true,attributeFilter:["hidden"]});

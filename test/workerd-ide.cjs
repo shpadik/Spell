@@ -57,18 +57,46 @@ const { createFixture, PASSWORD } = require("./workerd-chat.cjs");
       ).n,
       100,
     );
+    // B1 diff baselines: applied paths return their pre-apply snapshot (null = created).
+    const bases = async () => (await (await call(base + "/edit-bases?messageId=" + message.id)).json()).bases;
+    const applied = await bases();
+    assert.equal(applied.length, 100);
+    assert.ok(applied.every(b => b.previous_content === null));
     const paths = edits.map(e => e.path);
     assert.equal(
       (await call(base + "/revert-edits", { body: { messageId: message.id, paths } })).status,
       200,
     );
     assert.equal((await (await call(base + "/files")).json()).files.length, 0);
+    assert.deepEqual(await bases(), []);
+    // B1 compact browser context normalizes to the canonical webhook shape.
+    const receipts = state.receipts.length;
+    const compact = await call("/api/chat/send", {
+      body: {
+        id: require("node:crypto").randomUUID(),
+        text: "Synthetic compact context",
+        model: "claude-fable-5-2",
+        effort: "high",
+        attachments: [],
+        project_id: project,
+        ide_context: { file_tree: [{ path: "app.js", size: 2 }], active_file: { path: "app.js", content: "hi" } },
+      },
+    });
+    assert.equal(compact.status, 202);
+    const compactDeadline = Date.now() + 5000;
+    while (state.receipts.length === receipts && Date.now() < compactDeadline) await new Promise(r => setTimeout(r, 10));
+    assert.deepEqual(state.receipts.at(-1).ide_context, {
+      active_path: "app.js",
+      open_tabs: ["app.js"],
+      file_tree: [{ path: "app.js", size: 2 }],
+      files: [{ path: "app.js", content: "hi" }],
+    });
     assert.equal(
       (await call(base + "/revert-edits", { body: { messageId: message.id, paths } })).status,
       200,
     );
     console.log(
-      "PASS workerd IDE: context forwarding, callback persistence, 100-file atomic batch, concurrent retries, 100-path revert",
+      "PASS workerd IDE: context forwarding (canonical + compact active_file), callback persistence, 100-file atomic batch, edit-bases snapshots, concurrent retries, 100-path revert",
     );
     await call(base + "/files", { method: "PUT", body: { path: "src/a.tsx", content: "synthetic" } });
     assert.equal(

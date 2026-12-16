@@ -23,6 +23,9 @@ if (workspaceFixture) {
   await env.DB.prepare("INSERT INTO router_chat_connection VALUES (1, ?, ?)").bind(env.VIKTOR_WEBHOOK_URL,Date.now()).run();
 }
 
+// Opt-in browser fixture (B1): hold chat webhooks so a test can read the exact
+// outgoing payload and answer with its own synthetic callback (plans, edits).
+const holdChat = workspaceFixture && process.env.PREVIEW_HOLD_CHAT === "1", held = [];
 async function dispatch(request) {
   const ctx = executionContext();
   const response = await worker.fetch(request, env, ctx);
@@ -50,6 +53,10 @@ globalThis.fetch = async (url, init) => {
     })).catch(console.error), 300);
     return Response.json({accepted:true},{status:202});
   }
+  if (holdChat && payload.kind === "chat.message") {
+    held.push(payload);
+    return Response.json({accepted:true},{status:202});
+  }
   if (workspaceFixture && payload.kind === "chat.message") {
     setTimeout(() => {
       dispatch(new Request(payload.callback_url, { method:"POST", headers:{"Content-Type":"application/json"},
@@ -74,6 +81,10 @@ globalThis.fetch = async (url, init) => {
 };
 
 http.createServer(async (req, res) => {
+  if (holdChat && req.url === "/__fixture/webhooks") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(held));
+  }
   const chunks = [];
   for await (const c of req) chunks.push(c);
   const request = new Request(`http://localhost:${port}${req.url}`, {

@@ -30,6 +30,7 @@ This dependency-free app uses its one inline stylesheet as the component layer a
 | `.energy`, `.stop-dots`, `.levels` | Pearl knob on a nacre track over a native range; exact levels and Recommended label. |
 | `.drawer`, `.history` | Chats list sheet from the left: New chat, places, past chats, Lock. |
 | `.integration-card`, `.integration-workspace`, `.integration-actions` | Shared Settings/Chat native setup card: disconnected, pending, link ready, reported connected, error; external authorization, explicit confirmation, Router-only reset, disabled unconfirmed endpoint. |
+| `.disclosure-pill`, `.edit-card`, `.context-pill` | Chat code review: collapsed Plan / Reasoning summary rows, file change card (summary bar, per-file rows, unified diff), composer code-context toggle (Attached / Off). |
 | `.panel`, `.credit-pools`, `.looks`, `.options`, `.toggle`, `.slots`, `.disclosure`, `.info-button` | Settings cards and controls on the preview tokens: credit pools, segmented choices, option cards, pearl switches, backup slots, collapsible sections, (i) explanations. |
 
 The model sheet uses the preview's inline provider symbols (Anthropic, OpenAI, Gemini, xAI) via `<use>`. Voice uses the browser SpeechRecognition API (prefixed fallback for Android Chrome); permission only after a tap, one utterance per tap, interim text stays in status and final words append to the draft. Busy/preparing, navigation, tab hiding and sign-out stop recognition; stale events cannot write into another chat. Balanced sends `gpt-6.1-sol/medium`, Smart sends `claude-opus-5-5/medium`, Ultra sends `claude-opus-5-5/high`. Presets reuse the existing send path; custom selection is remembered while switching modes. Search filters only, never silently changes the selection. All icon-only actions have accessible names, focus-visible styling and native dialog focus handling. Browser password fields clear after use; tokenized links are never populated back into the page.
@@ -173,3 +174,17 @@ separately verifies the actual pinned module graph and ZIP download. Browser fix
 are synthetic; real Brave Android keyboard/IME and live Python are not verified. Mobile sheet geometry
 tracks VisualViewport height/offset (geometry-only inline CSS variables) so a
 visual-viewport-only Android keyboard resize keeps the symbol strip reachable.
+
+## Chat code review — Frontend B1
+
+Assistant structure follows Codex's thread view: subtle pearl-glass disclosure rows
+(`▸ Plan`, `▸ Reasoning summary`) sit above the answer, collapsed by default, with a
+rotating chevron and a height transition (`::details-content`, off for reduced motion).
+Proposed edits follow the answer in one glass card: a summary bar with nacre **Apply All**
+/ **Revert All**, then 44px file rows (monospace path, status badge, green/red counts,
+**Open**, **Apply** / **Revert**, an **Applied** marker). Rows expand into a unified diff with
+green-tinted additions, red-tinted removals and collapsed unchanged runs. Below 520px the
+row's actions wrap under the path. The composer gains one glass pill naming the open file
+and file count; off is shown with a muted, struck-through label. Existing tokens only; no
+new palette, fonts, dependencies or runtime requests.
+
