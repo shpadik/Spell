@@ -1,161 +1,270 @@
-// Native OAuth stays at Viktor. Router stores only allowlisted authorization links.
+// Deterministic read-only provider bridge. Ordinary Chat/model output is never proof.
+// Provider credentials stay at the source owner's Viktor connection.
 export const PROVIDERS = Object.freeze({ github: "GitHub", cloudflare: "Cloudflare MCP" });
+export const INTEGRATION_ORIGIN = "https://viktor-router.claudeiscool67.workers.dev";
+const TTL = 300000, STALE = 300000, BODY_LIMIT = 16384;
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9_.-]{1,100}$/;
+const WORKER = /^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$/;
+const HEX = /^[a-f0-9]{64}$/;
 const q = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
 const reply = (value, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
-const migrated = new WeakSet();
+const digest = async value => [...new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode(value)))].map(n => n.toString(16).padStart(2, "0")).join("");
+const capability = () => [...crypto.getRandomValues(new Uint8Array(32))].map(n => n.toString(16).padStart(2, "0")).join("");
+const exact = (value, keys) => value && typeof value === "object" && !Array.isArray(value) &&
+  Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value, k));
+const int = n => Number.isSafeInteger(n) && n >= 0;
+function equal(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || !HEX.test(a) || !HEX.test(b)) return false;
+  let delta = 0; for (let i = 0; i < 64; i++) delta |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return delta === 0;
+}
+const tables = new WeakSet();
 export async function integrationsSchema(env) {
-  if (migrated.has(env.DB)) return;
+  if (tables.has(env.DB)) return;
+  // Keep legacy tables for rollback/history only. Never consume their trust/status.
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_workspace_integrations (
       endpoint_id TEXT NOT NULL, provider TEXT NOT NULL CHECK(provider IN ('github','cloudflare')),
       status TEXT NOT NULL DEFAULT 'disconnected', setup_url TEXT NOT NULL DEFAULT '',
       account_label TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (endpoint_id, provider))`),
+      PRIMARY KEY(endpoint_id,provider))`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_integration_sources (
       job_id TEXT PRIMARY KEY, endpoint_id TEXT NOT NULL, connection_hash TEXT NOT NULL)`),
-    // A generation binds a setup reply to its exact endpoint and one-message capability.
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_integration_requests (
       endpoint_id TEXT NOT NULL, provider TEXT NOT NULL, job_id TEXT NOT NULL,
-      connection_hash TEXT NOT NULL, PRIMARY KEY(endpoint_id, provider))`),
+      connection_hash TEXT NOT NULL, PRIMARY KEY(endpoint_id,provider))`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_provider_checks (
+      endpoint_id TEXT NOT NULL, provider TEXT NOT NULL, request_id TEXT NOT NULL UNIQUE,
+      binding TEXT NOT NULL, policy_hash TEXT NOT NULL, resource_id TEXT NOT NULL,
+      callback_hash TEXT NOT NULL, status TEXT NOT NULL, requested_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL, observed_at INTEGER NOT NULL DEFAULT 0,
+      result TEXT, PRIMARY KEY(endpoint_id,provider))`),
   ]);
-  migrated.add(env.DB);
+  tables.add(env.DB);
 }
-export function validatedSetupURL(provider, value) {
-  if (!Object.hasOwn(PROVIDERS, provider) || typeof value !== "string" || value.length > 8192 ||
-      /[\s\\]/u.test(value) || [...value].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ||
-      /%0[ad]/i.test(value)) return "";
-  try {
-    if (/\[private/i.test(decodeURIComponent(value))) return "";
-    const u = new URL(value);
-    if (u.protocol !== "https:" || u.username || u.password || u.port || u.hash ||
-        [...u.searchParams.keys()].some(k => /token|secret|hash/i.test(k) || /^(?:code|auth_code|authorization_code)$/i.test(k)) ||
-        /\/api\/(?:chat|billing)\/callback\/|\b[a-f0-9]{64}\b/i.test(decodeURIComponent(value))) return "";
-    const redirects = u.searchParams.getAll("redirect_uri");
-    if (redirects.length > 1) return "";
-    if (redirects.length) {
-      const r = new URL(redirects[0]);
-      if (r.protocol !== "https:" || r.hostname !== "api.viktor.com" || r.port ||
-          r.username || r.password || r.hash || !redirects[0].startsWith("https://api.viktor.com/") ||
-          [...r.searchParams.keys()].some(k => /token|secret|hash/i.test(k) || /^(?:code|auth_code|authorization_code)$/i.test(k))) return "";
-    }
-    if (provider === "github") {
-      if (u.hostname !== "github.com") return "";
-      const oauth = ["/login/oauth/select_account", "/login/oauth/authorize"].includes(u.pathname);
-      if (!((oauth && redirects.length === 1) || u.pathname.startsWith("/apps/"))) return "";
-    } else if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+cloudflare\.com$/.test(u.hostname)) return "";
-    return u.href;
-  } catch { return ""; }
-}
-export function extractIntegrationResult(provider, text, status = "done") {
-  if (status !== "done" || typeof text !== "string") return { status: "error", setup_url: "" };
-  // Structured confirmation avoids interpreting "not connected" as success.
-  try {
-    const data = JSON.parse(text);
-    if (data && data.status === "connected" && Object.keys(data).every(k => k === "status"))
-      return { status: "connected", setup_url: "" };
-  } catch { /* Native tools can also return a plain authorization link. */ }
-  for (const candidate of text.match(/https:\/\/[^\s<>"'`]+/g) || []) {
-    const setup_url = validatedSetupURL(provider, candidate.replace(/[),.;\]}]+$/, ""));
-    if (setup_url) return { status: "link_ready", setup_url };
-  }
-  return { status: "error", setup_url: "" };
-}
-export const setupPrompt = provider => `Initiate Viktor.com's native ${PROVIDERS[provider]} ${provider === "cloudflare" ? "MCP OAuth" : "OAuth/App"} setup for this workspace. Use your native integration setup tools. Return the authorization URL, or exactly {"status":"connected"} only if already connected. Do not implement OAuth yourself, ask for keys, or return credentials, webhook links, callback URLs, tokens, or secrets. Router does not handle OAuth or store credentials.`;
 export async function resetEndpointIntegrations(env, endpoint) {
   await integrationsSchema(env);
   await env.DB.batch([
-    q(env, "DELETE FROM router_workspace_integrations WHERE endpoint_id = ?", endpoint),
-    q(env, "DELETE FROM router_integration_requests WHERE endpoint_id = ?", endpoint),
-    q(env, "DELETE FROM router_integration_sources WHERE endpoint_id = ?", endpoint),
+    q(env, "DELETE FROM router_workspace_integrations WHERE endpoint_id=?", endpoint),
+    q(env, "DELETE FROM router_integration_requests WHERE endpoint_id=?", endpoint),
+    q(env, "DELETE FROM router_integration_sources WHERE endpoint_id=?", endpoint),
+    q(env, "DELETE FROM router_provider_checks WHERE endpoint_id=?", endpoint),
   ]);
 }
-export const integrationMessage = result => result.status === "connected" ?
-  "Viktor confirmed this workspace integration is already connected." : result.status === "link_ready" ?
-  "Your secure authorization link is ready. Approve on Viktor.com's provider screen, then verify below." :
-  "No approved authorization link was returned. Open Settings → Integrations to try again.";
-export function integrationStatements(env, endpoint, provider, result, jobID, now, messageID = null) {
-  return [q(env, `UPDATE router_workspace_integrations SET status = ?, setup_url = ?, account_label = '', updated_at = ?
-    WHERE endpoint_id = ? AND provider = ? AND EXISTS (SELECT 1 FROM router_integration_requests
-      WHERE endpoint_id = ? AND provider = ? AND job_id = ?)
-      AND (? IS NULL OR EXISTS (SELECT 1 FROM workspace_chat_messages WHERE id = ?))`,
-    result.status, result.setup_url, now, endpoint, provider, endpoint, provider, jobID, messageID, messageID)];
+function canonicalSource(value) {
+  if (typeof value !== "string") return "";
+  try {
+    const u = new URL(value);
+    return /^https:\/\/api\.viktor\.com\/api\/triggers\/in\/webhook\/wh_[A-Za-z0-9_-]+$/.test(value) &&
+      u.href === value ? value : "";
+  } catch { return ""; }
 }
-const fingerprint = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
-  new TextEncoder().encode(text || ""))), b => b.toString(16).padStart(2,"0")).join("");
-export async function integrationCapabilityLine(env, endpoint, destination) {
-  await integrationsSchema(env);
-  const rows = (await q(env, `SELECT i.provider FROM router_workspace_integrations i JOIN router_integration_requests r
-    ON r.endpoint_id = i.endpoint_id AND r.provider = i.provider
-    WHERE i.endpoint_id = ? AND i.status = 'connected' AND r.connection_hash = ? ORDER BY i.provider DESC`,
-    endpoint, await fingerprint(destination)).all()).results;
-  const names = rows.map(r => PROVIDERS[r.provider]).filter(Boolean);
-  return names.length ? `Workspace integrations active: ${names.join(", ")}.` : "";
+function endpointSource(value) {
+  try {
+    const u = new URL(value);
+    if (u.username || u.password || u.hash || u.searchParams.getAll("token").length !== 1 ||
+        !u.searchParams.get("token") || [...u.searchParams.keys()].some(k => k !== "token")) return "";
+    return canonicalSource(u.origin + u.pathname);
+  } catch { return ""; }
 }
-function publicState(row, provider) {
-  const status = ["pending","link_ready","connected","error"].includes(row?.status) ? row.status : "disconnected";
-  const setup_url = status === "link_ready" ? validatedSetupURL(provider, row?.setup_url) : "";
-  return { status: status === "link_ready" && !setup_url ? "error" : status, setup_url,
-    // No untrusted callback prose/account metadata is persisted or returned.
-    account_label: "", updated_at: Number.isSafeInteger(row?.updated_at) ? row.updated_at : 0,
-    ...(/^[a-f0-9-]{36}$/.test(row?.chat_id || "") ? {chat_id:row.chat_id} : {}) };
+function validResource(provider, resource) {
+  if (!resource || typeof resource.id !== "string" || !ID.test(resource.id)) return false;
+  return provider === "github" ?
+    exact(resource, ["id", "repository"]) && typeof resource.repository === "string" && REPO.test(resource.repository) &&
+      ![".", ".."].includes(resource.repository.split("/")[1]) :
+    exact(resource, ["id", "account_id", "script_name"]) && typeof resource.account_id === "string" &&
+      /^[a-f0-9]{32}$/.test(resource.account_id) && typeof resource.script_name === "string" && WORKER.test(resource.script_name);
+}
+async function registry(env) {
+  if (env.ROUTER_INTEGRATION_SOURCES === undefined) return { sources: [], error: false };
+  try {
+    const rows = JSON.parse(env.ROUTER_INTEGRATION_SOURCES), sources = [], endpoints = new Set(), ids = new Set();
+    if (!Array.isArray(rows) || rows.length > 50) throw Error();
+    for (const row of rows) {
+      if (!row || row.owner_approved !== true) continue;
+      if (!exact(row, ["endpoint_id", "source_id", "source_url", "owner_approved", "providers"]) ||
+          !(row.endpoint_id === "primary" || UUID.test(row.endpoint_id)) ||
+          typeof row.source_id !== "string" || !ID.test(row.source_id) ||
+          !canonicalSource(row.source_url) || !row.providers || typeof row.providers !== "object" ||
+          Array.isArray(row.providers) || !Object.keys(row.providers).length ||
+          endpoints.has(row.endpoint_id) || ids.has(row.source_id)) throw Error();
+      for (const [provider, policy] of Object.entries(row.providers)) {
+        if (!Object.hasOwn(PROVIDERS, provider) || !exact(policy, ["resources"]) ||
+            !Array.isArray(policy.resources) || !policy.resources.length || policy.resources.length > 50 ||
+            policy.resources.some(r => !validResource(provider, r)) ||
+            new Set(policy.resources.map(r => r.id)).size !== policy.resources.length) throw Error();
+      }
+      endpoints.add(row.endpoint_id); ids.add(row.source_id);
+      sources.push({ ...row, policy_hash: await digest(JSON.stringify(row) + "|" + (env.ROUTER_INTEGRATIONS_OWNER_KEY_SHA256 || "")) });
+    }
+    return { sources, error: false };
+  } catch { return { sources: [], error: true }; }
+}
+const keyConfigured = env => HEX.test(env.ROUTER_INTEGRATIONS_OWNER_KEY_SHA256 || "");
+async function ownerAccess(request, env) {
+  const key = request.headers.get("X-Router-Integration-Key");
+  return keyConfigured(env) && typeof key === "string" && key.length >= 32 && key.length <= 256 &&
+    equal(await digest(key), env.ROUTER_INTEGRATIONS_OWNER_KEY_SHA256);
+}
+function approvedSource(sources, endpoint) {
+  return endpoint?.eligible && endpoint._url ?
+    sources.find(s => s.endpoint_id === endpoint.id && s.source_url === endpointSource(endpoint._url)) : null;
+}
+const resourceBody = (provider, r) => provider === "github" ? { repository: r.repository } :
+  { account_id: r.account_id, script_name: r.script_name };
+function validResult(provider, value, resource) {
+  if (provider === "github") {
+    return exact(value, ["repository", "default_branch", "open_issues", "archived", "private"]) &&
+      value.repository === resource.repository && typeof value.default_branch === "string" &&
+      /^[A-Za-z0-9_.\/-]{1,255}$/.test(value.default_branch) && !value.default_branch.includes("..") &&
+      !value.default_branch.startsWith("/") && !value.default_branch.startsWith("-") &&
+      !value.default_branch.endsWith("/") && !value.default_branch.endsWith(".") && !value.default_branch.includes("//") &&
+      !/[a-f0-9]{64}/i.test(value.default_branch) &&
+      int(value.open_issues) && typeof value.archived === "boolean" && typeof value.private === "boolean";
+  }
+  return exact(value, ["worker", "deployment_id", "created_on", "versions"]) && value.worker === resource.script_name &&
+    typeof value.deployment_id === "string" && UUID.test(value.deployment_id) &&
+    typeof value.created_on === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(value.created_on) &&
+    Number.isFinite(Date.parse(value.created_on)) && int(value.versions);
+}
+function publicState(row, resource, unlocked, configured) {
+  if (!unlocked) return { status: "locked" };
+  if (!configured) return { status: "unconfigured" };
+  if (!row) return { status: "disconnected", result: null, observed_at: 0 };
+  let result = null;
+  try { result = JSON.parse(row.result); } catch { /* Never surface stored error prose. */ }
+  let status = row.status;
+  if (status === "pending" && row.expires_at <= Date.now()) status = "error";
+  if (status === "connected" && !validResult(row.provider, result, resource)) { status = "error"; result = null; }
+  if (status === "connected" && Date.now() - row.observed_at > STALE) status = "stale";
+  return { status, result: ["connected", "stale"].includes(status) ? result : null,
+    observed_at: row.observed_at, resource_id: row.resource_id };
+}
+async function currentRow(env, endpoint, source, provider) {
+  if (!source?.providers[provider]) return null;
+  const row = await q(env, "SELECT * FROM router_provider_checks WHERE endpoint_id=? AND provider=?", endpoint.id, provider).first();
+  return row && row.binding === await digest(endpoint._url) && row.policy_hash === source.policy_hash &&
+    source.providers[provider].resources.some(r => r.id === row.resource_id) ? row : null;
+}
+async function readJSON(request) {
+  if (!request.headers.get("Content-Type")?.startsWith("application/json")) return { response: reply({ error: "Send JSON." }, 415) };
+  const reader = request.body?.getReader(); if (!reader) return { response: reply({ error: "Send JSON." }, 400) };
+  let size = 0; const chunks = [];
+  while (true) {
+    const { done, value } = await reader.read(); if (done) break;
+    size += value.byteLength;
+    if (size > BODY_LIMIT) { await reader.cancel(); return { response: reply({ error: "Provider request is too large." }, 413) }; }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size); let offset = 0;
+  for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.length; }
+  try { return { data: JSON.parse(new TextDecoder().decode(all)) }; }
+  catch { return { response: reply({ error: "Invalid JSON." }, 400) }; }
+}
+async function dispatch(env, endpoint, payload) {
+  try {
+    const response = await fetch(endpoint._url, { method: "POST", redirect: "manual",
+      signal: AbortSignal.timeout(10000), headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    if (!response.ok) await q(env, `UPDATE router_provider_checks SET status='error'
+      WHERE request_id=? AND status='pending'`, payload.request_id).run();
+  } catch { /* Network uncertainty: keep pending to expiry, never automatically resend or log capabilities. */ }
 }
 export async function integrationsRoute(request, env, url, ctx, deps, endpoints) {
   await integrationsSchema(env);
-  const method = request.method;
-  if (url.pathname === "/api/integrations" && method === "GET") {
-    const rows = (await env.DB.prepare(`SELECT i.endpoint_id, i.provider, i.status, i.setup_url, i.updated_at,
-      (SELECT r.connection_hash FROM router_integration_requests r WHERE r.endpoint_id = i.endpoint_id AND r.provider = i.provider) AS binding,
-      (SELECT j.expires_at FROM router_integration_requests r JOIN workspace_chat_jobs j ON j.id = r.job_id
-        WHERE r.endpoint_id = i.endpoint_id AND r.provider = i.provider) AS expires_at,
-      (SELECT j.chat_id FROM router_integration_requests r JOIN workspace_chat_jobs j ON j.id = r.job_id
-        WHERE r.endpoint_id = i.endpoint_id AND r.provider = i.provider) AS chat_id FROM router_workspace_integrations i`).all()).results;
+  const { sources, error } = await registry(env), unlocked = await ownerAccess(request, env);
+  if (url.pathname === "/api/integrations" && request.method === "GET") {
+    if (request.headers.has("X-Router-Integration-Key") && !unlocked) return reply({ error: "Owner access key required." }, 403);
     const publicEndpoints = [];
-    for (const [i, e] of endpoints.entries()) {
-      const binding = await fingerprint(e._url);
-      publicEndpoints.push({
-        id: e.id, kind: e.kind, label: e.id === "primary" ? "Primary workspace" : `Pool workspace ${i}`,
-        masked: "Private link", configured: e.configured, enabled: e.enabled, eligible: e.eligible,
-        integrations: Object.fromEntries(Object.keys(PROVIDERS).map(provider => {
-          const row = rows.find(r => r.endpoint_id === e.id && r.provider === provider);
-          const current = row?.binding === binding ? row : null;
-          return [provider, publicState(current?.status === "pending" && current.expires_at <= Date.now() ?
-            {...current, status:"error", setup_url:""} : current, provider)];
-        })),
-      });
+    for (const [index, endpoint] of endpoints.entries()) {
+      const source = approvedSource(sources, endpoint), integrations = {};
+      for (const provider of Object.keys(PROVIDERS)) {
+        const policy = source?.providers[provider], row = unlocked ? await currentRow(env, endpoint, source, provider) : null;
+        const resource = policy?.resources.find(r => r.id === row?.resource_id);
+        integrations[provider] = { ...publicState(row, resource, unlocked, !!policy),
+          ...(unlocked && policy ? { resources: policy.resources.map(r => ({ id: r.id,
+            label: provider === "github" ? r.repository : r.script_name })) } : {}) };
+      }
+      publicEndpoints.push({ id: endpoint.id, label: endpoint.id === "primary" ? "Primary workspace" : `Pool workspace ${index}`,
+        eligible: endpoint.eligible, integrations });
     }
-    return reply({ endpoints:publicEndpoints });
+    return reply({ owner_unlocked: !!unlocked, activation_required: !keyConfigured(env) || !sources.length,
+      configuration_error: error, endpoints: publicEndpoints });
   }
-  const match = url.pathname.match(/^\/api\/integrations\/(primary|[a-f0-9-]{36})\/(github|cloudflare)(?:\/(connect|verify))?$/);
-  if (!match) return reply({ error: "Integration not found." }, 404);
+  const match = url.pathname.match(/^\/api\/integrations\/(primary|[a-f0-9-]{36})\/(github|cloudflare)(?:\/(check))?$/);
+  if (!match) return reply({ error: "Integration route not found. Provider checks replace Chat setup and self-verification." }, 404);
+  if (!unlocked) return reply({ error: "Owner access key required. A shared Router password does not authorize provider access." }, 403);
   const [, endpointID, provider, action] = match, endpoint = endpoints.find(e => e.id === endpointID);
   if (!endpoint) return reply({ error: "Workspace not found." }, 404);
-  if (method === "DELETE" && !action) {
-    await env.DB.batch([
-      q(env, "DELETE FROM router_workspace_integrations WHERE endpoint_id = ? AND provider = ?", endpointID, provider),
-      q(env, "DELETE FROM router_integration_requests WHERE endpoint_id = ? AND provider = ?", endpointID, provider),
-      q(env, "DELETE FROM router_integration_sources WHERE endpoint_id = ?", endpointID),
-    ]);
-    return reply({ ok: true, integration: publicState(null, provider) });
+  if (request.method === "DELETE" && !action) {
+    await q(env, "DELETE FROM router_provider_checks WHERE endpoint_id=? AND provider=?", endpointID, provider).run();
+    return reply({ ok: true });
   }
-  if (method !== "POST" || !action) return reply({ error: "Integration not found." }, 404);
-  if (!endpoint.eligible || !endpoint._url) return reply({ error: "Connect and enable a confirmed workspace endpoint first." }, 409);
-  let row = await q(env, "SELECT * FROM router_workspace_integrations WHERE endpoint_id = ? AND provider = ?", endpointID, provider).first();
-  const generation = await q(env, "SELECT connection_hash FROM router_integration_requests WHERE endpoint_id = ? AND provider = ?", endpointID, provider).first();
-  if (generation?.connection_hash !== await fingerprint(endpoint._url)) row = null;
-  if (action === "verify") {
-    // Explicit owner attestation, not a fabricated remote OAuth status check.
-    if (!["link_ready","connected"].includes(publicState(row, provider).status))
-      return reply({ error: "Get an authorization link and approve it before verifying." }, 409);
-    await q(env, `UPDATE router_workspace_integrations SET status = 'connected', setup_url = '', updated_at = ?
-      WHERE endpoint_id = ? AND provider = ? AND status IN ('link_ready','connected')`,
-      Date.now(), endpointID, provider).run();
-    return reply({ ok: true, integration: publicState({ status:"connected", updated_at:Date.now() }, provider) });
+  if (request.method !== "POST" || action !== "check") return reply({ error: "Integration route not found." }, 404);
+  const source = approvedSource(sources, endpoint), policy = source?.providers[provider];
+  if (!policy) return reply({ error: "Operator activation required: approve this exact source and resource scope first." }, 409);
+  const parsed = await readJSON(request); if (parsed.response) return parsed.response;
+  const resource = policy.resources.find(r => r.id === parsed.data?.resource_id);
+  if (!exact(parsed.data, ["resource_id"]) || !resource) return reply({ error: "Select an approved resource. Commands and custom tool input are not supported." }, 400);
+  const allowedOrigin = url.origin === INTEGRATION_ORIGIN ||
+    (env.CHAT_LOCAL_PREVIEW === "1" && /^http:\/\/localhost:\d+$/.test(url.origin));
+  if (!allowedOrigin) return reply({ error: "Provider checks require the approved Router callback origin." }, 503);
+  const now = Date.now(), id = crypto.randomUUID(), token = capability(), binding = await digest(endpoint._url);
+  await q(env, `INSERT INTO router_provider_checks
+    (endpoint_id,provider,request_id,binding,policy_hash,resource_id,callback_hash,status,requested_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,'pending',?,?) ON CONFLICT(endpoint_id,provider) DO UPDATE SET
+    request_id=excluded.request_id,binding=excluded.binding,policy_hash=excluded.policy_hash,
+    resource_id=excluded.resource_id,callback_hash=excluded.callback_hash,status='pending',
+    requested_at=excluded.requested_at,expires_at=excluded.expires_at,observed_at=0,result=NULL
+    WHERE router_provider_checks.status!='pending' OR router_provider_checks.expires_at<=excluded.requested_at
+    OR router_provider_checks.binding!=excluded.binding OR router_provider_checks.policy_hash!=excluded.policy_hash`,
+    endpointID, provider, id, binding, source.policy_hash, resource.id, await digest(token), now, now + TTL).run();
+  const claimed = await q(env, "SELECT request_id FROM router_provider_checks WHERE endpoint_id=? AND provider=?", endpointID, provider).first();
+  if (claimed?.request_id === id) {
+    const payload = { kind: "router.integration.request.v1", request_id: id, source_id: source.source_id,
+      endpoint_id: endpointID, provider, resource_id: resource.id, resource: resourceBody(provider, resource),
+      requested_at: now, expires_at: now + TTL,
+      callback_url: `${url.origin}/api/integrations/callback/${id}?token=${token}` };
+    ctx.waitUntil(dispatch(env, endpoint, payload));
   }
-  if (row?.status === "connected") return reply({ ok: true, integration: publicState(row, provider) });
-  const origin = deps.chat.callbackOrigin(url, env);
-  if (!origin) return reply({ error: "Setup requires this site's HTTPS callback address." }, 503);
-  const result = await deps.chat.startIntegrationSetup(env, ctx, endpoint, provider, origin);
-  return reply({ ok: true, ...result }, 202);
+  return reply({ ok: true, status: "pending" }, 202);
+}
+export async function integrationCallback(request, env, url) {
+  const id = url.pathname.slice("/api/integrations/callback/".length), token = url.searchParams.get("token");
+  if (!UUID.test(id) || typeof token !== "string" || !HEX.test(token) || [...url.searchParams].length !== 1)
+    return reply({ error: "Invalid provider callback capability." }, 401);
+  await integrationsSchema(env);
+  const row = await q(env, "SELECT * FROM router_provider_checks WHERE request_id=?", id).first();
+  if (!row || !equal(await digest(token), row.callback_hash)) return reply({ error: "Invalid provider callback capability." }, 401);
+  // Revalidate source binding, owner-key revocation and scope before even acknowledging a duplicate.
+  const { sources } = await registry(env), destination = row.endpoint_id === "primary" ?
+    await q(env, "SELECT url FROM router_chat_connection WHERE id=1").first() :
+    await q(env, "SELECT url,enabled,status FROM addon_webhooks WHERE id=?", row.endpoint_id).first();
+  const eligible = row.endpoint_id === "primary" || (destination?.enabled === 1 && destination?.status !== "unconfirmed");
+  const source = sources.find(s => s.endpoint_id === row.endpoint_id && s.source_url === endpointSource(destination?.url));
+  const resource = source?.providers[row.provider]?.resources.find(r => r.id === row.resource_id);
+  if (!keyConfigured(env) || !eligible || !resource || source.policy_hash !== row.policy_hash ||
+      await digest(destination?.url || "") !== row.binding || row.expires_at <= Date.now())
+    return reply({ error: "Provider callback expired or scope changed." }, 410);
+  if (row.status !== "pending") return reply({ ok: true, duplicate: true });
+  const parsed = await readJSON(request); if (parsed.response) return parsed.response;
+  const data = parsed.data, now = Date.now();
+  if (!exact(data, ["request_id", "source_id", "endpoint_id", "provider", "resource_id", "status", "observed_at", "result", "error"]) ||
+      data.request_id !== id || data.source_id !== source.source_id || data.endpoint_id !== row.endpoint_id ||
+      data.provider !== row.provider || data.resource_id !== row.resource_id || !int(data.observed_at) ||
+      data.observed_at < row.requested_at - 10000 || data.observed_at > now + 10000 ||
+      (data.status === "connected" ? data.error !== null || !validResult(row.provider, data.result, resource) :
+        data.status !== "error" || data.result !== null || data.error !== "provider_unavailable"))
+    return reply({ error: "Invalid typed provider result." }, 400);
+  const privateValues = [token, ...new URL(destination.url).searchParams.values()].filter(Boolean);
+  if (data.status === "connected" && privateValues.some(value => JSON.stringify(data.result).includes(value)))
+    return reply({ error: "Provider result contains private connection data." }, 400);
+  await q(env, `UPDATE router_provider_checks SET status=?,observed_at=?,result=?
+    WHERE request_id=? AND callback_hash=? AND status='pending' AND expires_at>?`,
+    data.status, data.observed_at, data.result ? JSON.stringify(data.result) : null, id, row.callback_hash, now).run();
+  return reply({ ok: true });
 }

@@ -2,7 +2,7 @@
 // zero-credit context bus. One workspace only: every pool endpoint is a webhook
 // into the same Viktor workspace, so all of them draw on one credit balance.
 // Responses, logs and errors never carry a webhook URL, a callback token or a hash.
-import { integrationsSchema, integrationsRoute, integrationCapabilityLine, resetEndpointIntegrations } from "./workspace-integrations.mjs";
+import { integrationsSchema, integrationsRoute, resetEndpointIntegrations } from "./workspace-integrations.mjs";
 import { readBridge, requestBridge } from "./keyless-billing.mjs";
 import { billingMetrics } from "./viktor-billing.mjs";
 import { webhookProvider } from "./webhook-metadata.mjs";
@@ -508,10 +508,7 @@ export async function runJob(env, url, ctx, deps, id, initial = null) {
         if (!message) { await fail(env, job, "This job's chat is busy with another message or was deleted, so the job could not be sent."); return { outcome: "failed" }; }
         job = await jobRow(env, id);
       }
-      await q(env, `INSERT OR REPLACE INTO router_integration_sources (job_id, endpoint_id, connection_hash)
-        VALUES (?, ?, ?)`, message.id, endpoint.id, await deps.chat.hash(endpoint._url)).run();
-      const capability = await integrationCapabilityLine(env, endpoint.id, endpoint._url);
-      const payload = await messagePayload(env, deps, job, message, (await augment()) + (capability ? "\n\n" + capability : ""), settings, origin, !!parent);
+      const payload = await messagePayload(env, deps, job, message, await augment(), settings, origin, !!parent);
       if (parent) {
         const marked = await q(env, `UPDATE router_jobs SET dispatch_started = ? WHERE id = ?
           AND status IN ('queued','handed_off') AND dispatch_started = 0 AND EXISTS

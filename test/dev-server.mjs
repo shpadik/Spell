@@ -1,7 +1,7 @@
 // Local preview: `node test/dev-server.mjs`; choose a made-up 16-word password in the page.
 // Uses the in-memory D1 stand-in and a fake Viktor that answers after 3 seconds.
 import http from "node:http";
-import { pbkdf2Sync } from "node:crypto";
+import { createHash, pbkdf2Sync } from "node:crypto";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 
 const chatEnabled = process.env.PREVIEW_CHAT === "1";
@@ -21,6 +21,20 @@ if (workspaceFixture) {
   env.CHAT_LOCAL_PREVIEW = "1";
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS router_chat_connection (id INTEGER PRIMARY KEY CHECK(id = 1), url TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
   await env.DB.prepare("INSERT INTO router_chat_connection VALUES (1, ?, ?)").bind(env.VIKTOR_WEBHOOK_URL,Date.now()).run();
+}
+
+// Synthetic owner-only provider bridge. Never uses real provider accounts.
+const integrationsFixture = workspaceFixture && process.env.PREVIEW_INTEGRATIONS === "1";
+const integrationReceipts = [];
+let integrationFailure = false;
+if (integrationsFixture) {
+  env.VIKTOR_WEBHOOK_URL = "https://api.viktor.com/api/triggers/in/webhook/wh_integrations_fixture?token=synthetic-only";
+  await env.DB.prepare("UPDATE router_chat_connection SET url=? WHERE id=1").bind(env.VIKTOR_WEBHOOK_URL).run();
+  env.ROUTER_INTEGRATIONS_OWNER_KEY_SHA256 = createHash("sha256").update("fixture-owner-only-key-with-32-bytes-minimum").digest("hex");
+  env.ROUTER_INTEGRATION_SOURCES = JSON.stringify([{endpoint_id:"primary",source_id:"fixture-source",
+    source_url:env.VIKTOR_WEBHOOK_URL.split("?")[0],owner_approved:true,
+    providers:{github:{resources:[{id:"repo",repository:"fixture-org/router"}]},
+      cloudflare:{resources:[{id:"worker",account_id:"a".repeat(32),script_name:"fixture-router"}]}}}]);
 }
 
 // Opt-in browser fixture (B1): hold chat webhooks so a test can read the exact
@@ -58,6 +72,18 @@ globalThis.fetch = async (url, init) => {
   }
   if (String(url) !== env.VIKTOR_WEBHOOK_URL) return realFetch(url, init);
   const payload = JSON.parse(init.body);
+  if (integrationsFixture && payload.kind === "router.integration.request.v1") {
+    integrationReceipts.push({provider:payload.provider,resource_id:payload.resource_id});
+    setTimeout(() => dispatch(new Request(payload.callback_url,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({request_id:payload.request_id,source_id:payload.source_id,endpoint_id:payload.endpoint_id,
+        provider:payload.provider,resource_id:payload.resource_id,status:integrationFailure?"error":"connected",observed_at:Date.now(),
+        result:integrationFailure?null:payload.provider==="github"?
+          {repository:"fixture-org/router",default_branch:"main",open_issues:7,archived:false,private:true}:
+          {worker:"fixture-router",deployment_id:"11111111-2222-4333-8444-555555555555",created_on:"2026-12-15T10:00:00.000Z",versions:1},
+        error:integrationFailure?"provider_unavailable":null})
+    })).catch(console.error),150);
+    return Response.json({accepted:true},{status:202});
+  }
   if (workspaceFixture && payload.purpose === "router.billing.snapshot.v1") {
     // Explicit fabricated SDK-shaped snapshot; never contact a real workspace.
     setTimeout(() => dispatch(new Request(payload.callback_url, {
@@ -96,6 +122,12 @@ globalThis.fetch = async (url, init) => {
 };
 
 http.createServer(async (req, res) => {
+  if (integrationsFixture && req.url === "/__fixture/integrations") {
+    res.writeHead(200,{"Content-Type":"application/json"}); return res.end(JSON.stringify(integrationReceipts));
+  }
+  if (integrationsFixture && req.url === "/__fixture/integration-failure" && req.method === "POST") {
+    integrationFailure = true; res.writeHead(200); return res.end("{}");
+  }
   if (holdChat && req.url === "/__fixture/webhooks") {
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify(held));

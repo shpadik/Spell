@@ -13,7 +13,7 @@ const ORIGIN = "https://viktor-router.fixture.workers.dev";
 const DESTINATION = "https://api.viktor.com/api/triggers/in/webhook/synthetic?token=synthetic-only";
 const PASSWORD = "synthetic-workerd-password";
 
-async function createFixture({ preview = false, python = false } = {}) {
+async function createFixture({ preview = false, python = false, bindings = {}, origin = ORIGIN, destination = DESTINATION } = {}) {
   const bundled = await build({
     entryPoints: [path.join(__dirname, "..", "worker.js")],
     bundle: true, write: false, format: "esm", platform: "neutral",
@@ -24,7 +24,7 @@ async function createFixture({ preview = false, python = false } = {}) {
     modules: true, script: bundled.outputFiles[0].text,
     // Match wrangler.jsonc; no fetch_redirect_error flag is added.
     compatibilityDate: "2026-12-13", d1Databases: ["DB"],
-    bindings: { ...(preview ? { CHAT_LOCAL_PREVIEW: "1" } : {}), ...(python ? { VIKTOR_API_KEY: "synthetic-execution-key" } : {}) },
+    bindings: { ...bindings, ...(preview ? { CHAT_LOCAL_PREVIEW: "1" } : {}), ...(python ? { VIKTOR_API_KEY: "synthetic-execution-key" } : {}) },
     outboundService: async request => {
       const pythonEndpoint = "https://api.viktor.com/api/public/v1/scripts/runs";
       if (python && ((request.url === pythonEndpoint && request.method === "POST") ||
@@ -41,7 +41,7 @@ async function createFixture({ preview = false, python = false } = {}) {
         return Response.json({ id: "run_synthetic", status: create ? "queued" : "completed",
           result: create ? null : { exit_code: 0, stdout: "5\n", stderr: "" } }, { status: create ? 202 : 200 });
       }
-      if (request.url !== DESTINATION || request.method !== "POST") {
+      if (request.url !== destination || request.method !== "POST") {
         // Fail closed even if a future regression tries to follow Location.
         state.unexpected.push({ method: request.method, host: new URL(request.url).host });
         return new Response("Unexpected synthetic destination", { status: 502 });
@@ -55,9 +55,9 @@ async function createFixture({ preview = false, python = false } = {}) {
       });
     },
   }));
-  const call = (route, { body, cookie = state.cookie, method = body === undefined ? "GET" : "POST" } = {}) =>
-    mf.dispatchFetch(route.startsWith("http") ? route : ORIGIN + route, {
-      method, headers: { "Content-Type": "application/json", Cookie: cookie },
+  const call = (route, { body, cookie = state.cookie, method = body === undefined ? "GET" : "POST", headers = {} } = {}) =>
+    mf.dispatchFetch(route.startsWith("http") ? route : origin + route, {
+      method, headers: { "Content-Type": "application/json", Cookie: cookie, ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   return { mf, state, call };

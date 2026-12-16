@@ -354,50 +354,114 @@ A reload or mobile reopen reads `/api/jobs?active=1` without another dispatch PO
 
 ## Workspace integrations: GitHub and Cloudflare MCP
 
-**Settings → Integrations** lists the primary Chat endpoint and every saved pool
-endpoint. Pool endpoints currently belong to the same Viktor workspace, not
-separate accounts. Unconfigured, disabled or unconfirmed endpoints cannot start
-setup. Each endpoint has separate GitHub and Cloudflare MCP records.
+**Settings → Connections → Connected tools** now makes deterministic, owner-authorized,
+read-only resource checks. The previous Chat-generated authorization/status claims and
+“I've Authorized / Verify” attestation do not prove access and are retired. Existing
+legacy records/history are preserved for rollback but are never treated as connected.
+Ordinary Chat remains text-only; neither Chat nor Jobs gains provider tools or a
+model-generated “active integration” capability line.
 
-**Connect** sends one lightweight native-setup request as a normal `chat.message`
-to that endpoint's Viktor handler. It may use workspace credits. It does not use
-a reserved model/protocol or implement OAuth in Router. Pending requests coalesce;
-refresh reads saved state only. Native setup uses the existing expiring, hashed,
-one-message callback capability. Uncertain delivery never resends automatically.
-Use **Open setup chat**, or the chats drawer, to see its saved reply.
+### Disabled by default; activation is a separate operator task
 
-Viktor must return an authorization link or exactly `{"status":"connected"}`.
-Router accepts only HTTPS GitHub `/apps/…` URLs or the exact GitHub
-`/login/oauth/select_account` / `/login/oauth/authorize` paths with a
-`redirect_uri` under `https://api.viktor.com/`, and HTTPS Cloudflare subdomains.
-Credentials, fragments, nondefault ports, duplicate/untrusted redirect URIs,
-token/secret parameters and untrusted URLs are rejected. Raw setup prose,
-reasoning, plans, provider credentials and untrusted account labels are not saved;
-`account_label` remains empty. Ordinary native Chat replies containing approved
-links also produce the shared inline setup card.
+Do not activate this by merely connecting a Chat webhook or knowing the shared Router
+password. Before any deployment/activation, an authorized operator and each source owner
+must approve the exact webhook source, provider identity, allowed resources and their
+disclosure to the designated owner-key holder. This PR changes no live settings,
+permissions, subscriptions, provider data or deployments.
 
-Authorization opens outside Router. **I've Authorized / Verify** records the
-signed-in owner's explicit confirmation; it is not an independent remote access
-check. **Reset in Router** clears only the local record, never revokes upstream
-access. Revoke real access in Viktor or the provider. Replacing/removing an
-endpoint clears its records and invalidates pending setup generations. Private
-endpoint fingerprints additionally prevent stale records from crossing a
-connection-replacement race. Connected records add a concise capability line
-only to Jobs dispatched to that endpoint.
+1. In the source owner's Viktor workspace, connect GitHub and/or Cloudflare MCP with
+   only the permissions needed for the resources below. Verify the expected provider
+   identity independently. Router never receives provider tokens or Viktor credentials.
+2. Install and review the separate deterministic counterpart
+   `integrations_counterpart.py` with its owner-controlled disabled config. It is not
+   part of this repository or an automatic Worker deploy. A matching text-only
+   `router/reply.py` cannot handle this protocol. Configure its trusted platform source
+   ID/path/kind, logical source ID, endpoint, expected provider identity and exact resource
+   allowlist. Enable it only after explicit authorization. Its subscription must filter
+   `$.kind == "router.integration.request.v1"`; all ordinary Chat/model subscriptions
+   must exclude this kind. Do not send integration requests/capabilities to a model.
+3. Configure the server-only `ROUTER_INTEGRATION_SOURCES` JSON registry. Its `source_url`
+   is the **token-free**, canonical exact approved inbound URL, not an origin-wide
+   allowlist. The saved endpoint still holds the existing tokenized webhook privately.
+   Both sides' source/resource IDs and resource values must agree:
 
-No OAuth tokens or provider secrets are accepted or stored. D1 creates
-`router_workspace_integrations` plus private generation/source tables
-automatically. GET `/api/integrations` is authenticated, same-origin, read-only,
-and exposes only fixed masked endpoint metadata, sanitized states and public
-setup-chat IDs. The four controls are POST
-`/api/integrations/:endpointId/:provider/connect`, POST `…/verify`, DELETE
-`/api/integrations/:endpointId/:provider`, and the GET list.
+   ```json
+   [{
+     "endpoint_id": "primary",
+     "source_id": "synthetic-source",
+     "source_url": "https://api.viktor.com/api/triggers/in/webhook/wh_SYNTHETIC_ONLY",
+     "owner_approved": true,
+     "providers": {
+       "github": {"resources": [{"id": "repo", "repository": "synthetic-owner/synthetic-repo"}]},
+       "cloudflare": {"resources": [{"id": "worker", "account_id": "00000000000000000000000000000000", "script_name": "synthetic-worker"}]}
+     }
+   }]
+   ```
 
-Offline tests: `node --test test/integrations.test.mjs`. Browser proof:
-`PLAYWRIGHT_MODULE=/tmp/router-browser/node_modules/playwright node test/ui-integrations.cjs`.
-`PROOF_DIR` optionally captures the phone and desktop states. These fixtures do
-not prove live native-handler support or real provider approval; no production
-OAuth, account, webhook, Cloudflare deployment or D1 data is touched.
+   These are deliberately unusable example identifiers, not approved live resources.
+   Omit unapproved providers/resources. Each source is pinned to one endpoint; at most
+   50 sources/resources per provider are accepted. Invalid registries fail closed.
+4. Separately provision a random, high-entropy owner tools access key (at least 32 random
+   bytes). Store **only its lowercase SHA-256 hex digest** as the server secret
+   `ROUTER_INTEGRATIONS_OWNER_KEY_SHA256`; deliver the key securely only to the designated
+   source-approved owner. Never put it in a URL, repo, Chat or localStorage. Do not reuse
+   a Router password, provider token or Viktor credential. Possession of this key grants
+   access to all scopes in this Router registry; per-person grants are not implemented.
+5. After an independently authorized deployment and activation, test with the product's
+   own controls: sign in, open Connections, unlock owner tools, select an approved resource
+   and run a check. Verify actual provider identity/scope and response shape, including
+   GitHub `GET /user` availability for the chosen connection type. No live provider
+   compatibility or OAuth flow is proved by the synthetic tests in this PR.
+
+The browser keeps the owner key only in memory, in a header on integration routes.
+It clears the input on submit and locks on Settings close, reload, sign-out or explicit
+**Lock owner tools**. It is not a second provider credential and does not grant shared
+Router logins automatic access. Use a trusted device/browser; this does not protect
+against a compromised browser or somebody taking over an already-unlocked sheet.
+
+### Useful scoped reads, not an arbitrary tool proxy
+
+- **GitHub:** fixed `GET /user` identity check, then `GET /repos/{approved owner/repo}`.
+  Returns only repository name, default branch, open issue/PR count, visibility and
+  archived state. No source files, issue bodies, arbitrary commands, PR writes or merges.
+- **Cloudflare MCP:** fixed `whoami` identity check, then a fixed GET of the approved
+  Worker's deployments through MCP. Returns only Worker name and the newest deployment's
+  ID, creation time and version count. No logs, binding values, secrets, D1 reads, DNS
+  changes, deployments or arbitrary JavaScript accepted from Router. Empty/unexpected
+  deployment responses fail closed as unavailable.
+
+**Check access / Read again** explicitly performs the read. **Refresh status** reads
+saved state only. Success expires visually after five minutes and is labelled out of
+date, not perpetual access. **Clear saved check** invalidates its pending callback but
+does not revoke upstream OAuth access. Revoke that at Viktor/the provider.
+
+### Protocol and safeguards
+
+- Authenticated same-origin `GET /api/integrations` lists locked cards without the owner
+  key; approved resource names/results require it. POST
+  `/api/integrations/:endpointId/:provider/check` accepts exactly `{ "resource_id": "…" }`;
+  DELETE `/api/integrations/:endpointId/:provider` clears only that saved check. Session
+  and origin checks remain mandatory alongside the separate owner header.
+- Requests are typed `router.integration.request.v1`, never `chat.message`: request ID,
+  logical source ID, endpoint/provider/resource, timestamps and one-use callback URL.
+  Callbacks use `/api/integrations/callback/:requestId?token=…`, with hashed capabilities,
+  strict result schemas and a five-minute security expiry. Only the approved production
+  Router callback origin (or explicit localhost test mode) can start checks.
+- Endpoint/token replacement, source/resource policy changes, owner key rotation,
+  disabling/removing an endpoint or reset invalidate cached/in-flight proof. Concurrent
+  checks coalesce to one in-flight request per endpoint/provider. No automatic resend;
+  refused delivery is an error, uncertain delivery remains pending until expiry.
+- Callback capability possession is the bridge's authentication boundary, not proof
+  from text. Keep the separate deterministic handler and source verifier trustworthy.
+  The counterpart pins observed provider identity and strips raw/errors/identity fields.
+  Unexpected provider shapes fail closed. No browser/Worker/model receives SDK tokens.
+
+Synthetic checks:
+`node --test test/integrations.test.mjs`,
+`WORKERD_TEST_MODULES=/tmp/router-tools/node_modules node test/workerd-integrations.cjs`,
+`PLAYWRIGHT_MODULE=/tmp/router-tools/node_modules/playwright node test/ui-integrations.cjs`.
+`PROOF_DIR` optionally captures mobile/desktop. The separate adapter has offline Python
+tests and a no-read/no-send dry run. No production access or real data is used.
 
 
 ## Bounded coding runs
