@@ -113,6 +113,19 @@ let browser;
   await says("codeMessage","Kept your newer draft");
   if (cdn) assert.ok((await page.locator("#codeEditorHost .cm-content").textContent()).includes("keep newer draft"));
   else assert.equal(await at("codeText").inputValue(),newer);
+  // Refresh captures the edit version BEFORE awaiting its own flushing PUT.
+  let releasePut, gotPut;
+  const putHeld = new Promise(resolve => releasePut = resolve), putWaiting = new Promise(resolve => gotPut = resolve);
+  await page.route("**/api/projects/"+a.id+"/files",async route => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    const response = await route.fetch(); gotPut(); await putHeld; await route.fulfill({response});
+  },{times:1});
+  await fill(app+"\\n// flushing first draft");
+  await click("codeFilesTab"); await click("codeRefresh"); await putWaiting;
+  await click("codeEditorTab"); await fill(app+"\\n// typed during flushing PUT"); releasePut();
+  await waitFile(a.id,"app.js",app+"\\n// typed during flushing PUT");
+  if (cdn) assert.ok((await page.locator("#codeEditorHost .cm-content").textContent()).includes("typed during flushing PUT"));
+  else assert.ok((await at("codeText").inputValue()).includes("typed during flushing PUT"));
   // A fresh open re-fetches seed=1, and does not show stale cached saved text.
   await click("codeClose");
   await body(await context.request.put(base+"/api/projects/"+a.id+"/files",{data:{path:"app.js",content:newer+"\n// external update"}}));
@@ -131,6 +144,22 @@ let browser;
   // Inline file creation, rename and confirm delete.
   await create("notes.txt"); await fill("draft"); await waitFile(a.id,"notes.txt","draft");
   await click("codeFilesTab"); page.once("dialog",d => d.accept("renamed.txt")); await page.getByRole("button",{name:"Rename notes.txt",exact:true}).click();
+  await page.getByRole("button",{name:"Delete renamed.txt",exact:true}).waitFor();
+  // Rename locks editor/selector from before flush until its reload completes.
+  let releaseMove, gotMove;
+  const moveHeld = new Promise(resolve => releaseMove = resolve), moveWaiting = new Promise(resolve => gotMove = resolve);
+  await page.route("**/files/move",async route => {
+    const response = await route.fetch(); gotMove(); await moveHeld; await route.fulfill({response});
+  },{times:1});
+  page.once("dialog",d => d.accept("locked.txt")); await page.getByRole("button",{name:"Rename renamed.txt",exact:true}).click();
+  await moveWaiting; await click("codeEditorTab");
+  assert.equal(await at("codeSelect").isDisabled(),true);
+  assert.equal(await at("codeEditorPanel").evaluate(n => n.inert),true);
+  assert.equal(await at("codeText").evaluate(n => n.readOnly),true);
+  releaseMove(); await click("codeFilesTab"); await page.getByRole("button",{name:"Delete locked.txt",exact:true}).waitFor();
+  assert.ok(!(await files(a.id)).some(f => f.path === "renamed.txt"),"rename cannot recreate the old path");
+  assert.equal((await files(a.id)).find(f => f.path === "locked.txt").content,"draft");
+  page.once("dialog",d => d.accept("renamed.txt")); await page.getByRole("button",{name:"Rename locked.txt",exact:true}).click();
   await page.getByRole("button",{name:"Delete renamed.txt",exact:true}).waitFor();
   page.once("dialog",d => d.dismiss()); await page.getByRole("button",{name:"Delete renamed.txt",exact:true}).click();
   assert.ok((await files(a.id)).some(f => f.path === "renamed.txt"));
@@ -158,7 +187,9 @@ let browser;
     await page.route("**/run-python",async route => { startedPython(); await pythonHeld; await route.fulfill({json:result}); },{times:1});
     await click("codeRun"); await pythonWaiting;
     await click("codeEditorTab"); assert.equal(await at("codeRun").isDisabled(),true,"one pending Python request");
-    await click("codePreviewTab"); releasePython();
+    releasePython();
+    await page.waitForFunction(() => !document.getElementById("codeRun").disabled);
+    await click("codePreviewTab");
     await says("codeLogs",result.status === "completed" ? "fixture stderr" : result.status === "queued" ? "Python is queued" : "Python failed");
     assert.equal(await at("codeLogs").isVisible(),true);
     if (result.status === "completed") await says("codeLogs","fixture stdout");

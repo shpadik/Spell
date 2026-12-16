@@ -3547,7 +3547,10 @@ vec4 scene(vec2 p){
   function controls() {
     const unavailable = !current?.loaded || current.loading || current.loadError || current.mutating;
     for (const n of $("codeNew").elements) n.disabled = !!unavailable;
-    for (const n of $("codeFiles").querySelectorAll(".code-row button:not(.code-filename)")) n.disabled = !!unavailable;
+    for (const n of $("codeFiles").querySelectorAll(".code-row button")) n.disabled = n.classList.contains("code-filename") ? !!current?.mutating : !!unavailable;
+    const locked = !!current?.mutating;
+    $("codeEditorPanel").inert = locked; $("codeSelect").disabled = locked; $("codeText").readOnly = locked;
+    if (editor) editor.contentDOM.setAttribute("contenteditable", String(!locked));
     $("codeRefresh").disabled = !current || !!current.loading || !!current.mutating;
     $("codeRefresh").textContent = current?.loading ? "Refreshing…" : current?.loadError ? "Retry loading files" : "Refresh";
     $("codeZip").disabled = !!unavailable || zipPending;
@@ -3581,7 +3584,7 @@ vec4 scene(vec2 p){
     return (await Promise.all(state.files.map(f => save(state, f)))).every(Boolean);
   }
   function edited(content) {
-    const f = file(); if (!f) return;
+    const f = file(); if (!f || current.mutating) return;
     f.content = content; f.error = ""; current.changeVersion = (current.changeVersion || 0) + 1; clearTimeout(f.timer); const state = current;
     f.timer = setTimeout(() => save(state, f), 900); badge();
   }
@@ -3602,15 +3605,19 @@ vec4 scene(vec2 p){
     if (current?.loaded && !current.files.length) $("codeFiles").append(text("p", "No files yet. Create one above."));
     $("codeSelect").value = selected; count(); badge();
   }
-  async function load(state, seed = false) {
-    if (!state || (state.loading && state.loadEpoch === uiEpoch) || state.mutating) return false;
+  async function load(state, seed = false, fromMutation = false) {
+    if (!state || (state.loading && state.loadEpoch === uiEpoch) || (state.mutating && !fromMutation)) return false;
     const epoch = uiEpoch, requestID = state.loadRequest = (state.loadRequest || 0) + 1;
     state.loadEpoch = epoch;
     state.loading = true; state.loadError = false; controls();
     if (active(state,epoch)) message("Refreshing files…");
     try {
-      if (!await flush(state)) return false;
       const version = state.changeVersion || 0;
+      if (!await flush(state)) return false;
+      if ((state.changeVersion || 0) !== version) {
+        if (active(state,epoch)) message("Kept your newer draft. Refresh again after it saves.");
+        return false;
+      }
       const data = await request(endpoint(state) + (seed ? "?seed=1" : ""));
       if (state.loadRequest !== requestID) return false;
       // A GET can finish after a newer edit/save. Never replace that draft or
@@ -3623,7 +3630,7 @@ vec4 scene(vec2 p){
       state.count = state.files.length; state.previewVersion = (state.previewVersion || 0) + 1;
       if (!active(state,epoch)) return true;
       selected = state.files.some(f => f.path === selected) ? selected : state.files[0]?.path || "";
-      renderFiles(); choose(selected); renderPreview(); message(""); return true;
+      renderFiles(); choose(selected, true); renderPreview(); message(""); return true;
     } catch(e) {
       if (state.loadRequest !== requestID) return false;
       state.loadError = true;
@@ -3635,7 +3642,8 @@ vec4 scene(vec2 p){
   function canonical(value) {
     return value.replace(/\\/g,"/").replace(/^(?:\.\/|\/)+/,"").replace(/\/+/g,"/");
   }
-  function choose(path) {
+  function choose(path, internal = false) {
+    if (current?.mutating && !internal) return;
     const old = file(); if (old) save(current, old);
     selected = path; $("codeSelect").value = path;
     const f = file(); $("codeText").value = f?.content || ""; $("codeText").disabled = !f;
@@ -3647,15 +3655,14 @@ vec4 scene(vec2 p){
     let path;
     if (action === "rename") { path = prompt("New file path", f.path); if (!path) return; path = canonical(path.trim()); if (path === f.path) return; }
     if (action === "delete" && !confirm("Delete " + f.path + "? This cannot be undone here.")) return;
-    if (!await flush(state) || !active(state,epoch)) return;
     state.mutating = true; controls();
     try {
+      if (!await flush(state) || !active(state,epoch)) return;
       const result = await request(endpoint(state) + (action === "rename" ? "/move" : ""), action === "rename" ? "PATCH" : "DELETE",
         action === "rename" ? {oldPath:f.path, newPath:path} : {path:f.path});
       state.changeVersion = (state.changeVersion || 0) + 1;
       if (active(state,epoch)) { if (selected === f.path) selected = result.file?.path || ""; }
-      state.mutating = false;
-      await load(state);
+      await load(state, false, true);
     } catch(e) { if (active(state,epoch)) message(e.message); }
     finally { state.mutating = false; if (current === state) controls(); }
   }
@@ -3676,7 +3683,7 @@ vec4 scene(vec2 p){
       state.changeVersion = (state.changeVersion || 0) + 1;
       if (!active(state,epoch)) return;
       selected = result.file.path; $("codeNewPath").value = "";
-      state.mutating = false; await load(state);
+      await load(state, false, true);
       if (active(state,epoch)) tab("Editor");
     } catch(e) { if (active(state,epoch)) message(e.message); }
     finally { state.mutating = false; if (current === state) controls(); }
@@ -3690,6 +3697,7 @@ vec4 scene(vec2 p){
     editorGeneration++; editor?.destroy(); editor = null;
     current = id ? cache.get(id) || {id,files:[],loaded:false} : null;
     if (current) cache.set(id, current);
+    if (current) current.pythonOutput = [];
     selected = current?.files[0]?.path || "";
     $("codeTitle").textContent = id ? picker.selectedOptions[0]?.textContent : "Choose a job";
     stopPreview(); $("codeNewPath").value = "";
@@ -3736,7 +3744,7 @@ vec4 scene(vec2 p){
     $("app").inert = modal;
   }
   function close() {
-    flush(); uiEpoch++; zipPending = false; stopPreview(); drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false");
+    flush(); if (current) current.pythonOutput = []; uiEpoch++; zipPending = false; stopPreview(); drawer.hidden = true; document.body.classList.remove("code-open"); $("openCode").setAttribute("aria-expanded","false");
     modalState(); $("openCode").focus();
   }
   $("openCode").onclick = () => {
@@ -3799,7 +3807,7 @@ vec4 scene(vec2 p){
         cm.EditorView.contentAttributes.of({"aria-label":"File content",autocapitalize:"off",spellcheck:"false"}),
         cm.EditorView.updateListener.of(update => { if (update.docChanged) edited(update.state.doc.toString()); })
       ]});
-      $("codeText").hidden = true; $("codeEditorHint").textContent = "CodeMirror · auto-saves after 900 ms";
+      $("codeText").hidden = true; $("codeEditorHint").textContent = "CodeMirror · auto-saves after 900 ms"; controls();
     } catch { if (generation === editorGeneration) $("codeEditorHint").textContent = "Plain text editor · enhanced editor unavailable. Auto-save still works."; }
   }
   function consoleBadge() { $("codeErrors").textContent = errors + (errors === 1 ? " error" : " errors"); $("codeErrors").classList.toggle("has-errors", errors > 0); }
@@ -3816,6 +3824,7 @@ vec4 scene(vec2 p){
     const key = current.id + ":" + current.previewVersion;
     if (!force && previewKey === key) return;
     previewKey = key; clearConsole();
+    for (const entry of current.pythonOutput || []) log(entry.level, entry.value);
     const files = current.files, html = files.find(f => f.path === "index.html")?.saved || "<!doctype html><html><body><p>Create index.html to preview your app.</p></body></html>";
     const doc = new DOMParser().parseFromString(html,"text/html");
     // Deny ambient network/navigation from untrusted app code, including CSS
@@ -3852,28 +3861,29 @@ vec4 scene(vec2 p){
     log(d.level,d.text);
   });
   $("codeConsoleToggle").onclick = () => { const hidden = !$("codeLogs").hidden; $("codeLogs").hidden = hidden; $("codeConsoleToggle").setAttribute("aria-expanded",String(!hidden)); };
-  $("codeClear").onclick = clearConsole;
+  $("codeClear").onclick = () => { if (current) current.pythonOutput = []; clearConsole(); };
   $("codeReload").onclick = async () => { const state = current, epoch = uiEpoch; if (await flush(state) && active(state,epoch)) renderPreview(true); };
   $("codeRun").onclick = async () => {
     const state = current, epoch = uiEpoch, f = file();
     if (!f || state.pythonPending) return;
     const python = f.path.toLowerCase().endsWith(".py");
-    if (python) { state.pythonPending = true; badge(); }
+    if (python) { state.pythonPending = true; state.pythonOutput = []; clearConsole(); badge(); }
+    const print = (level, value) => { state.pythonOutput.push({level,value}); log(level,value); };
     try {
       if (!await flush(state) || !active(state,epoch)) return;
       await tab("Preview");
       if (!active(state,epoch) || !python) return;
-      showConsole(); log("log","Running " + f.path + "…");
+      showConsole(); print("log","Running " + f.path + "…");
       const result = await request("/api/projects/"+encodeURIComponent(state.id)+"/run-python","POST",{path:f.path,code:f.saved});
       if (!active(state,epoch)) return;
       showConsole();
-      if (result.unconfigured || result.message) { log("warn",result.message || "Python execution is not configured."); return; }
-      if (result.stdout) log("log",result.stdout);
-      if (result.stderr) log("error",result.stderr);
-      if (["queued","in_progress"].includes(result.status)) log("warn","Python is " + result.status.replace("_"," ") + "; execution may still be running. No automatic retry.");
-      else if (result.status === "completed") log("log","Python completed" + (result.exit_code == null ? "." : " (exit " + result.exit_code + ")."));
-      else log("error","Python " + (result.status || "failed") + (result.error ? ": " + result.error : "."));
-    } catch(e) { if (active(state,epoch)) { showConsole(); log("error",e.message); } }
+      if (result.unconfigured || result.message) { print("warn",result.message || "Python execution is not configured."); return; }
+      if (result.stdout) print("log",result.stdout);
+      if (result.stderr) print("error",result.stderr);
+      if (["queued","in_progress"].includes(result.status)) print("warn","Python is " + result.status.replace("_"," ") + "; execution may still be running. No automatic retry.");
+      else if (result.status === "completed") print("log","Python completed" + (result.exit_code == null ? "." : " (exit " + result.exit_code + ")."));
+      else print("error","Python " + (result.status || "failed") + (result.error ? ": " + result.error : "."));
+    } catch(e) { if (active(state,epoch)) { showConsole(); print("error",e.message); } }
     finally { state.pythonPending = false; if (current === state) badge(); }
   };
   // ZIP32 store fallback: UTF-8 filenames, CRC-32, no compression or dependency.
