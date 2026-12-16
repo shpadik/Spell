@@ -65,6 +65,12 @@ async function registry(env){
   }catch{return {sources:[],error:true};}
 }
 const addSafe=values=>{const total=values.reduce((a,b)=>a+b,0);return integer(total)?total:null;};
+function monthlyTarget(env){
+  // A comparison target only: never a provider allowance or spending cutoff.
+  const raw=env.VIKTOR_USAGE_MONTHLY_TARGET;
+  if(raw===undefined)return 10000000;
+  return typeof raw==="string"&&/^[1-9]\d*$/.test(raw)&&integer(Number(raw))?Number(raw):null;
+}
 export async function readWorkspaceUsage(env){
   const {sources,error}=await registry(env),period=usagePeriod();
   await schema(env);
@@ -82,16 +88,15 @@ export async function readWorkspaceUsage(env){
       status:used===null?"unavailable":stale?"stale":total===null?"partial":"current",
       pending,denominator:"configured_budget",updated_at:used!==null?snapshot.observed_at:null});
   }
-  const complete=rows.length>0&&rows.every(row=>row.used!==null&&row.total!==null);
+  const complete=rows.length>0&&rows.every(row=>row.used!==null);
   const observedRows=rows.filter(row=>row.used!==null);
   const knownUsed=observedRows.length?addSafe(observedRows.map(row=>row.used)):null;
-  const knownTotal=addSafe(rows.filter(row=>row.total!==null).map(row=>row.total));
-  const used=complete?knownUsed:null,total=complete?knownTotal:null;
-  return {period,sources:rows,configuration_error:error,
+  const used=complete?knownUsed:null,total=monthlyTarget(env);
+  return {period,sources:rows,configuration_error:error,target_configuration_error:total===null,
     summary:{used,total,percent:used!==null&&total>0?used/total*100:null,
       known_used:knownUsed,reported:rows.filter(row=>row.used!==null).length,count:rows.length,
       status:!rows.length?"unavailable":!complete||used===null||total===null?"partial":rows.some(row=>row.status==="stale")?"stale":"current",
-      denominator:"configured_budget"}};
+      denominator:"reporting_target"}};
 }
 async function dispatch(env,source,payload){
   const controller=new AbortController();let timer;

@@ -18,7 +18,9 @@
   ]
   // Dashboard + owner login need only DB.
   // Optional reporting-only registry: server secret VIKTOR_USAGE_SOURCES (JSON).
-  // Each source needs independent owner approval and a month-specific budget.
+  // Each source needs independent owner approval; month-specific row budgets are optional.
+  // Optional VIKTOR_USAGE_MONTHLY_TARGET overrides the 10000000 monthly reporting target.
+  // Positive decimal safe-integer string only. Reporting, not a spending cutoff.
   // No sources or live credentials are configured in this repository. See README.
   // Optional keyless source override: server-only VIKTOR_BILLING_APPROVED_SOURCE.
   // Exact token-free Viktor inbound URL; owner-verified, with a separately enabled

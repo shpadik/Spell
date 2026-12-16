@@ -8,7 +8,7 @@ const ORIGIN="https://viktor-router.claudeiscool67.workers.dev";
  const month=new Date().toISOString().slice(0,7),sources=["one","two"].map(id=>({
   id,label:"Synthetic "+id,workspace_id:"verified-"+id,owner_approved:true,
   webhook_url:`https://api.viktor.com/api/triggers/in/webhook/wh_runtime_${id}?token=synthetic`,
-  budget:{month,credits:10000}
+  budget:id==="one"?{month,credits:10000}:null
  }));
  const bundle=await build({entryPoints:[path.join(__dirname,"..","worker.js")],bundle:true,write:false,format:"esm",platform:"neutral",loader:{".html":"text"}});
  const receipts=[],unexpected=[];
@@ -35,9 +35,10 @@ const ORIGIN="https://viktor-router.claudeiscool67.workers.dev";
     workspace_id:p.workspace_id,month:p.period.month,timezone:"UTC",observed_at:new Date().toISOString(),used_credits:5000,error:null},"")).status,200);
   }
   const report=await(await call("/api/usage")).json();
-  assert.equal(report.summary.used,10000);assert.equal(report.summary.total,20000);assert.equal(report.summary.percent,50);
+  assert.equal(report.summary.used,10000);assert.equal(report.summary.total,10000000);assert.equal(report.summary.percent,0.1);
+  assert.deepEqual(report.sources.map(s=>s.percent),[50,null]);
   assert.equal(report.sources.length,2);assert.equal(report.summary.status,"current");
   assert.equal(JSON.stringify(report).includes("token="),false);assert.deepEqual(unexpected,[]);
-  console.log("PASS actual workerd: independent sources, capability callbacks, weighted report and private cache; local D1 only");
+  console.log("PASS actual workerd: independent 10m target, nullable row budgets, capability callbacks and private cache; local D1 only");
  }finally{await mf.dispose();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
