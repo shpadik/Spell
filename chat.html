@@ -3026,7 +3026,7 @@ if ("serviceWorker" in navigator) {
     const progress = savedPending && activeJob.progress;
     $("liveReply").hidden = !progress || $("thinkToggle").getAttribute("aria-expanded")==="false";
     $("thinkToggle").disabled = !progress;
-    const label = progress ? "Working" : "Waiting for Viktor";
+    const label = progress && Date.now() - progress.updated_at < REPLY_NOTICE_MS ? "Working" : "Waiting for Viktor";
     if ($("thinkLabel").textContent !== label) $("thinkLabel").textContent = $("thinkSheenText").textContent = label;
     if ($("liveReplyBody").textContent !== (progress?.answer || ""))
       $("liveReplyBody").textContent = progress?.answer || "";
@@ -3089,10 +3089,12 @@ if ("serviceWorker" in navigator) {
     const managed = jobHere();
     const updates = savedPending && progress ? observedUpdates(activeJob) : [];
     const earlier = updates.length && updates.at(-1).text === (progress.answer || "").trim().slice(0, 1200) ? updates.slice(0, -1) : updates;
-    const list = $("activityLog"), have = [...list.children].map(li => li.dataset.seq);
-    if (have.some((seq, i) => String(earlier[i]?.seq) !== seq)) list.replaceChildren();
-    earlier.slice(list.children.length).forEach(u => { const li = document.createElement("li"); li.className = "update"; li.dataset.seq = String(u.seq); li.textContent = u.text; list.append(li); });
-    const calm = !uncertain && !$("pending").classList.contains("delayed") && !(progress && Date.now() - progress.updated_at >= REPLY_NOTICE_MS);
+    // Rows are keyed by run and text, so one chat's updates never stay under another's.
+    const run = activeJob?.id || "", list = $("activityLog");
+    if ([...list.children].some((li, i) => li.dataset.run !== run || li.dataset.seq !== String(earlier[i]?.seq) || li.textContent !== earlier[i]?.text)) list.replaceChildren();
+    earlier.slice(list.children.length).forEach(u => { const li = document.createElement("li"); li.className = "update"; li.dataset.run = run; li.dataset.seq = String(u.seq); li.textContent = u.text; list.append(li); });
+    const stale = !!progress && Date.now() - progress.updated_at >= REPLY_NOTICE_MS;
+    const calm = !uncertain && !$("pending").classList.contains("delayed") && !stale;
     if ($("pending").classList.contains("calm") !== calm) $("pending").classList.toggle("calm", calm);
     // The pill times the saved message (or the send in flight); "Working" only
     // once public updates arrive. Managed jobs: their own state and start time.
@@ -3102,7 +3104,7 @@ if ("serviceWorker" in navigator) {
       ticking = dispatching(managed); started = Number.isFinite(managed.created_at) ? managed.created_at : 0;
     } else if (busy && !managed) {
       started = savedPending && Number.isFinite(activeJob.created_at) ? activeJob.created_at : submitting && !activeJob ? sendStartedAt : 0;
-      label = progress ? "Working" : "Waiting";
+      label = progress && !stale ? "Working" : "Waiting";
     }
     const show = !!label && (!ticking || !!started);
     if ($("workingPill").hidden !== !show) $("workingPill").hidden = !show;
@@ -4504,7 +4506,9 @@ vec4 scene(vec2 p){
   // records a path as applied, then "Edited …". Paths and counts come from the card.
   const PENCIL = ["M4 20h4L19 9l-4-4L4 16z","M13 7l4 4"];
   function fileActivity(c, rows, known, add, del) {
-    const applied = rows.filter(([, i]) => i.applied).length, total = rows.length, first = rows[0][0].path;
+    const done = rows.filter(([, i]) => i.applied), applied = done.length, total = rows.length, first = rows[0][0].path;
+    // A partial apply counts only the applied files' lines; the card keeps the full diff.
+    if (applied && applied < total) { known = done.every(([, i]) => i.diff); add = done.reduce((n, [, i]) => n + (i.diff?.added || 0), 0); del = done.reduce((n, [, i]) => n + (i.diff?.removed || 0), 0); }
     const target = total === 1 ? first : total + " files";
     const verb = !applied ? "Proposed changes to " : applied === total ? "Edited " : "Edited " + applied + " of ";
     const label = c.row.querySelector(".fa-text"), svg = c.row.querySelector("svg");

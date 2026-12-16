@@ -150,7 +150,7 @@ let browser;
       const summary = page.locator(".message.assistant .file-activity > summary").last();
       await summary.filter({hasText:/Proposed changes to 2 files \+5 -0/}).waitFor();
       await page.locator('.message.assistant .edit-one[aria-label="Apply table.js"]').click();
-      await summary.filter({hasText:/Edited 1 of 2 files/}).waitFor();
+      await summary.filter({hasText:/Edited 1 of 2 files \+1 -0/}).waitFor(); // only the applied file's lines
       assert.equal(await at("workingPill").isVisible(), false);
       assert.equal(await at("pending").isVisible(), false);
       if (wide) {
@@ -169,10 +169,39 @@ let browser;
       const back = await nav();
       await (await folderRow(back, job.id)).click();
       await page.locator(".message.assistant .file-activity").waitFor();
+      await page.waitForTimeout(500); await shot("4-files");
+      // Two chats waiting at once, both past seq 2: each shows only its own updates.
+      const runs = {B:["B run: opening the score board file.", "B run: checking the serve rules.", "B run: drafting the rally counter."],
+        C:["C run: reading the lighting notes.", "C run: comparing lamp heights.", "C run: drafting the light rig."]};
+      for (const name of ["B","C"]) {
+        const box = (await nav()).locator(`details.folder[data-project="${empty.id}"]`);
+        if (!await box.evaluate(d => d.open)) await box.locator("summary").click();
+        await box.locator(".folder-new").click();
+        if (!wide) await page.waitForFunction(() => !document.querySelector("#historyDialog").open);
+        await send(name+" waiting chat for "+label);
+        for (const [i, text] of runs[name].entries()) { await answer({status:"progress",seq:i+1,answer:text}); await at("liveReplyBody").filter({hasText:text.slice(0,20)}).waitFor(); }
+        await page.waitForTimeout(1200);
+        assert.deepEqual(await page.locator("#activityLog li").allTextContents(), runs[name].slice(0,2), name+" shows its own earlier updates");
+      }
+      await (await nav()).locator('[data-section="recents"] .chat-row').filter({hasText:"B waiting chat for "+label}).click();
+      await at("liveReplyBody").filter({hasText:"B run: drafting"}).waitFor(); await page.waitForTimeout(1200);
+      assert.deepEqual(await page.locator("#activityLog li").allTextContents(), runs.B.slice(0,2), "switching never keeps the other run's rows");
+      // A stale snapshot (no update for over a minute) is "Waiting", never "Working".
+      await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 61000; });
+      await at("workingPill").filter({hasText:"Waiting"}).waitFor();
+      assert.equal(await at("thinkLabel").textContent(), "Waiting for Viktor");
+      assert.equal(await page.locator("#pending").evaluate(n => n.classList.contains("calm")), false, "stale warning is visible");
+      await page.reload(); await at("makeJob").waitFor();
+      // Leave the shared fixture idle for the next viewport: stop waiting on both runs.
+      page.on("dialog", d => d.accept());
+      for (const name of ["B","C"]) {
+        await (await nav()).locator('[data-section="recents"] .chat-row').filter({hasText:name+" waiting chat for "+label}).click();
+        await at("stop").click(); await at("pending").waitFor({state:"hidden"});
+      }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(overflow <= 1, label+": no horizontal overflow");
     }
-    await page.waitForTimeout(500); await shot("4-files");
+    if (!head) { await page.waitForTimeout(500); await shot("4-files"); }
     assert.deepEqual(errors, []);
     console.log(label+": PASS distinct updates, honest timer, file rows, rail/drawer, drafts, job selection, leave and resume");
     await context.close();
