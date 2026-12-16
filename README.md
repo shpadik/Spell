@@ -636,13 +636,17 @@ request is part of this check.
 
 With an active job that has files, Chat shows a compact pill above the composer
 (`📄 app.js + 2 files`, **Attached** / **Off**). While it is on, each send attaches
-`ide_context` with every file's path and UTF-8 size plus the Editor's open file
-(including an unsaved draft); the job is sent as `project_id` either way so proposals
+`ide_context` with every file's path and UTF-8 size plus the file you opened in the Editor
+(picked, selected, opened from a card, typed in, or shown when you choose the Editor tab by
+click or keyboard; renames follow it; including an unsaved draft; an automatically selected
+first file is not attached); the job is sent as `project_id` either way so proposals
 stay bound to it. Discovery reads files without `?seed=1`, so Chat never creates
 starter files. The browser keeps the whole request and its estimated webhook
 (history, callback URL, canonical-context overhead) strictly below 240 KiB: it drops the
-active file content first, then the context, and says so under the pill. A server 413
-keeps the draft and is never resent.
+active file content first, then the context, and says so under the pill. If even the
+message without code would exceed the limit, nothing is sent and the draft stays. Every
+job-bound request is also below 240 KiB serialized. A server 413 keeps the draft and is
+never resent.
 
 Assistant replies render **Plan** and **Reasoning summary** as collapsed pearl rows.
 `edits` render a changes bar (`2 files changed · +14 -3`, **Apply All** / **Revert All**)
@@ -653,10 +657,17 @@ against `edit-bases` snapshots, so counts stay truthful after Apply and on reloa
 Apply/Revert save open drafts first, lock the editor, call the atomic routes (reverted
 paths are re-applied with `reapply:true`), then replace the Code file list, editor buffer
 and Live Preview from the returned files. Conflicts (409) are shown on the card and change
-nothing. All model text, paths and diff lines are DOM text nodes; `chat.html` has no raw
+nothing. Every card of a job recompares after any Apply/Revert, Code save or refresh, so
+overlapping proposals show current counts. **Open** on a file that does not exist (proposed,
+reverted creation, or deleted by Apply) shows a read-only proposal or pre-Apply snapshot in
+the Editor panel with no writes; applying or reverting from that view switches to the real,
+editable file once it exists. Open on another job waits for that job's files before
+selecting the file and never seeds starter files (only the Code button seeds an empty job). All model text, paths and diff lines are DOM text nodes; `chat.html` has no raw
 HTML assignment.
 
 Browser check: `PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-code-review.cjs`
 (`PROOF_DIR=/tmp/b1-proof` for fixture screenshots). It uses the dev server's opt-in
-`PREVIEW_HOLD_CHAT=1` fixture, which holds chat webhooks for inspection and lets the test
-answer with synthetic callbacks. No agent, webhook delivery, deployment or production data.
+`PREVIEW_HOLD_CHAT=1` fixture, which holds chat webhooks for inspection
+(`GET /__fixture/webhooks`) and answers the newest one in-process
+(`POST /__fixture/answer`, callback fields only). `CODE_CDN=1` runs it with the real
+pinned CodeMirror. No agent, webhook delivery, deployment or production data.
