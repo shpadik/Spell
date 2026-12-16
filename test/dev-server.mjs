@@ -25,6 +25,13 @@ if (workspaceFixture) {
 
 // Opt-in browser fixture (B1): hold chat webhooks so a test can read the exact
 // outgoing payload and answer with its own synthetic callback (plans, edits).
+const usageFixture = workspaceFixture && process.env.PREVIEW_USAGE === "1";
+const usageMonth = new Date().toISOString().slice(0,7);
+if (usageFixture) env.VIKTOR_USAGE_SOURCES = JSON.stringify(["Personal","Studio"].map((label,index)=>({
+  id:"fixture-"+index,label,workspace_id:"verified-fixture-"+index,owner_approved:true,
+  webhook_url:"https://api.viktor.com/api/triggers/in/webhook/wh_usage_fixture_"+index+"?token=synthetic-only",
+  budget:{month:usageMonth,credits:16000}
+})));
 const holdChat = workspaceFixture && process.env.PREVIEW_HOLD_CHAT === "1", held = [];
 async function dispatch(request) {
   const ctx = executionContext();
@@ -40,6 +47,14 @@ globalThis.fetch = async (url, init) => {
     const host = new URL(url).hostname;
     if (host === "hooks.example.com" || host === "api.viktor.com") return new Response(null, { status: 204 });
     if (host === "dead.example.com") throw new TypeError("Simulated DNS failure");
+  }
+  if (usageFixture && String(url).startsWith("https://api.viktor.com/api/triggers/in/webhook/wh_usage_fixture_")) {
+    const p = JSON.parse(init.body);
+    setTimeout(()=>dispatch(new Request(p.callback_url,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({request_id:p.request_id,source_id:p.source_id,workspace_id:p.workspace_id,month:p.period.month,
+        timezone:"UTC",observed_at:new Date().toISOString(),used_credits:p.source_id==="fixture-0"?8000:4000,error:null})
+    })).catch(console.error),100);
+    return Response.json({accepted:true},{status:202});
   }
   if (String(url) !== env.VIKTOR_WEBHOOK_URL) return realFetch(url, init);
   const payload = JSON.parse(init.body);

@@ -888,7 +888,7 @@ test("settings has a Persistent Mode switch, four labelled tabs, live job defaul
     'id="webhookForm"', 'id="changePasswordForm"', 'id="lock"', "Sign out everywhere", 'action: "revoke_sessions"', "resetSettings();"])
     assert.ok(html.includes(text), text);
   const groups = [...html.matchAll(/<h3 class="group-label" id="[^"]+">([^<]+)<\/h3>/g)].map(m => m[1]);
-  assert.deepEqual(groups, ["Workspace credits", "Credit guardrails", "Job defaults", "Context Bus",
+  assert.deepEqual(groups, ["Overall usage", "Workspace credits", "Credit guardrails", "Job defaults", "Context Bus",
     "Pool endpoints", "Viktor connection", "Webhooks", "Account &amp; security", "Diagnostics"]);
   const tabs = [...html.matchAll(/id="(\w+)Tab" role="tab"/g)].map(m => m[1]);
   assert.deepEqual(tabs, ["pool","agent","integrations","diagnostics"]);

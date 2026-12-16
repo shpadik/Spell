@@ -7,6 +7,7 @@ import { webhookChat, chatCallback, jobChat } from "./webhook-chat.js";
 import { integrationsSchema, resetEndpointIntegrations } from "./workspace-integrations.mjs";
 import { webhookMetadata } from "./webhook-metadata.mjs";
 import { readBridge, resetBridge, requestBridge, billingRoute, billingCallback } from "./keyless-billing.mjs";
+import { workspaceUsageRoute, workspaceUsageCallback } from "./workspace-usage.mjs";
 import { routerJobsRoute, orchestratorHeartbeat, settleJobCallback, addMissingColumns, POOL_COLUMNS, JOB_SETTING_COLUMNS, JOB_SETTING_DEFAULTS,
   JOB_SETTING_RULES, SCOPE_LOCKS, CREDIT_MAX, sanitizeJobSettings } from "./router-jobs.mjs";
 
@@ -665,6 +666,8 @@ export default {
     if (path.startsWith("/auth/")) return auth(request, env, url);
     if (method === "POST" && path.startsWith("/api/billing/callback/"))
       return billingCallback(request, env, url);
+    if (method === "POST" && path.startsWith("/api/usage/callback/"))
+      return workspaceUsageCallback(request, env, url);
     // Agent replies authenticate with a random, expiring capability for this
     // message only, not a browser cookie or the parked CALLBACK_SECRET.
     if (method === "POST" && path.startsWith("/api/chat/callback/")) {
@@ -689,18 +692,19 @@ export default {
     const settingsRoute = path === "/settings" && ["GET", "POST"].includes(method);
     const workspaceChatRoute = path.startsWith("/api/chat/");
     const bridgeRoute = path.startsWith("/api/billing/");
+    const usageRoute = path === "/api/usage" || path.startsWith("/api/usage/");
     // Projects, Jobs and the pool. /api/settings is the extended settings API; /settings stays as it was.
     const jobsRoute = ["/api/projects", "/api/jobs"].includes(path) || path.startsWith("/api/projects/") ||
       path === "/api/orchestrator" || path.startsWith("/api/orchestrator/") || path.startsWith("/api/jobs/") || path.startsWith("/api/pool/") || path === "/api/integrations" || path.startsWith("/api/integrations/");
     const apiSettingsRoute = path === "/api/settings" && ["GET", "POST"].includes(method);
-    const api = workspaceChatRoute || bridgeRoute || jobsRoute || apiSettingsRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
+    const api = usageRoute || workspaceChatRoute || bridgeRoute || jobsRoute || apiSettingsRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
     if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // Reads are private too. Do not loosen the parked webhook route switch.
-    if ((workspaceChatRoute || jobsRoute || apiSettingsRoute) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if ((usageRoute || workspaceChatRoute || jobsRoute || apiSettingsRoute) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // File routes share the existing authenticated project namespace and read
     // CSRF check. Require JSON on their writes too (including PUT) without
     // changing the behavior of any existing routes.
@@ -718,6 +722,12 @@ export default {
     if (jobsRoute) {
       const response = await routerJobsRoute(request, env, url, ctx, jobDeps());
       // Sync and endpoint checks may wait on the network: a session revoked meanwhile gets nothing.
+      if (!await signedIn(request, await authRow(env), env))
+        return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
+      return response;
+    }
+    if (usageRoute) {
+      const response = await workspaceUsageRoute(request, env, url, ctx);
       if (!await signedIn(request, await authRow(env), env))
         return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
       return response;
