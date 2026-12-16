@@ -22,12 +22,14 @@ let browser;
   const context = await browser.newContext({viewport:{width:1280,height:900},reducedMotion:"reduce"});
   const page = await context.newPage(), errors = [], sends = [], patches = [], writes = [];
   page.on("pageerror",e => errors.push(e.message));
-  page.on("dialog",d => errors.push("unexpected dialog: "+d.message()));
+  let expectDialog = null, seeds = [];
+  page.on("dialog",d => { if (expectDialog !== null) { const value = expectDialog; expectDialog = null; d.accept(value); } else { errors.push("unexpected dialog: "+d.message()); d.dismiss(); } });
   page.on("request",r => {
     const url = new URL(r.url());
     if (r.method() === "POST" && url.pathname === "/api/chat/send") sends.push(JSON.parse(r.postData()));
     if (r.method() === "POST" && /\/(apply|revert)-edits$/.test(url.pathname)) patches.push({kind:url.pathname.split("/").pop(),body:JSON.parse(r.postData())});
     if (/\/api\/projects\/[^/]+\/(files|apply-edits|revert-edits)/.test(url.pathname) && r.method() !== "GET") writes.push(r.method()+" "+url.pathname);
+    if (url.searchParams.get("seed") === "1") seeds.push(url.pathname);
   });
   await context.route("**/*",route => {
     const url = new URL(route.request().url());
@@ -39,7 +41,7 @@ let browser;
   const files = async id => (await body(await context.request.get(base+"/api/projects/"+id+"/files"))).files;
   const held = async () => (await body(await context.request.get(base+"/__fixture/webhooks")));
   const assistants = () => page.locator(".message.assistant");
-  const trim = value => value.replace(/\n+$/,"");
+  const trim = value => { let end = value.length; while (end && value[end - 1] === "\n") end--; return value.slice(0, end); };
   // Editor helpers: native textarea in CI, CodeMirror with CODE_CDN=1.
   async function editorReady() { if (cdn) await at("codeEditorHint").filter({hasText:"CodeMirror"}).waitFor(); }
   async function fill(content) {
@@ -108,6 +110,11 @@ let browser;
   await at("openCode").click(); await page.locator(".code-filename").filter({hasText:"app.js"}).waitFor();
   await at("codeContextBar").waitFor();
   assert.equal(await at("codeContextLabel").textContent(),"3 files","auto-selected first file is not attached as active");
+  // Keyboard selection of the Editor tab opens the shown file on purpose.
+  await at("codeFilesTab").focus(); await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(() => document.getElementById("codeEditorTab").getAttribute("aria-selected") === "true");
+  await at("codeContextLabel").filter({hasText:/^app\.js \+ 2 files$/}).waitFor();
+  await at("codeFilesTab").click();
   await page.locator(".code-filename").filter({hasText:"app.js"}).click();
   await waitSaved();
   assert.equal(await at("codeContextLabel").textContent(),"app.js + 2 files");
@@ -222,7 +229,12 @@ let browser;
   await page.waitForTimeout(1200);
   assert.equal(writes.length,writesBefore,"viewing a proposal never writes");
   assert.equal((await files(a.id)).length,3);
-  await at("codeProposalClose").click(); assert.equal(await at("codeProposal").isHidden(),true);
+  // Apply straight from the read-only view: it becomes the real, editable file.
+  await row("escaped").locator(".edit-one").click();
+  await row("escaped").locator(".edit-one",{hasText:"Revert"}).waitFor();
+  await at("codeProposal").waitFor({state:"hidden"});
+  await page.waitForFunction(() => document.getElementById("codeSelect").value === "notes/<b>escaped</b>.md");
+  assert.equal(await editorValue(),trim(edits[2].content),"applied file replaces the stale read-only preview");
 
   // ---- Apply one: exact proposal body, files, editor and preview update.
   await page.locator("#codePreviewTab").click();
@@ -241,7 +253,7 @@ let browser;
   // ---- Apply All: only pending proposals.
   await card.locator(".edit-all").click();
   await card.locator(".edit-all",{hasText:"Revert All"}).waitFor();
-  assert.deepEqual(patches.at(-1),{kind:"apply-edits",body:{messageId:id,edits:edits.slice(1)}});
+  assert.deepEqual(patches.at(-1),{kind:"apply-edits",body:{messageId:id,edits:[edits[1],edits[3]]}});
   const applied = ["app.js","index.html","notes/<b>escaped</b>.md"];
   assert.deepEqual((await files(a.id)).map(f => f.path),applied);
   await page.locator("#codeFilesTab").click();
@@ -257,7 +269,15 @@ let browser;
   assert.match(await at("codeProposalNote").textContent(),/deleted by this change/);
   assert.equal(await at("codeProposalText").textContent(),style);
   await page.waitForTimeout(500); assert.equal(writes.length,writesBefore,"snapshot view never writes");
-  await at("codeProposalClose").click();
+  // Revert straight from the snapshot view: the restored file opens for editing.
+  await row("style.css").locator(".edit-one").click();
+  await row("style.css").locator(".edit-one",{hasText:"Apply"}).waitFor();
+  await at("codeProposal").waitFor({state:"hidden"});
+  await page.waitForFunction(() => document.getElementById("codeSelect").value === "style.css");
+  assert.equal(await editorValue(),trim(style),"restored file replaces the snapshot view");
+  await row("style.css").locator(".edit-one").click();
+  await row("style.css").locator(".edit-one",{hasText:"Revert"}).waitFor();
+  assert.deepEqual(patches.at(-1).body,{messageId:id,edits:[edits[3]],reapply:true});
 
   // ---- Reload: status and baselines persist (snapshot baselines, not live files).
   await page.reload(); await assistants().last().locator(".edit-card .edit-total").filter({hasText:/\+\d+ -\d+/}).waitFor();
@@ -337,6 +357,37 @@ let browser;
   await row2("index.html").locator(".edit-open").click();
   await page.waitForFunction(id => document.getElementById("activeProject").value === id && document.getElementById("codeSelect").value === "index.html" && !document.getElementById("codeEditorPanel").hidden, a.id);
   assert.equal(await editorValue(),trim(index + "<!-- x -->\n"),"requested file, not the first sorted file");
+
+  // ---- Rename keeps the opened file as the active file.
+  await at("codeSelect").selectOption("x.js");
+  await at("codeContextLabel").filter({hasText:/^x\.js \+/}).waitFor();
+  await at("codeFilesTab").click();
+  expectDialog = "lib/x.js";
+  await page.getByRole("button",{name:"Rename x.js"}).click();
+  await page.locator(".code-filename",{hasText:"lib/x.js"}).waitFor();
+  assert.equal(await page.evaluate(() => window.routerCode.summary().active),"lib/x.js");
+
+  // ---- Open from another job's card while Code is visible never seeds that job.
+  const c = (await body(await context.request.post(base+"/api/projects",{data:{name:"Blank fixture"}}))).project;
+  await page.reload(); await page.waitForFunction(id => [...document.querySelector("#activeProject").options].some(o => o.value === id), c.id);
+  await at("activeProject").selectOption(c.id);
+  sent = await send("Create a starter for this blank job");
+  assert.equal(sent.request.project_id,c.id); assert.equal(sent.request.ide_context,undefined);
+  await answer({answer:"Proposed a starter.",edits:[{path:"start.js",action:"upsert",content:"console.log(\"start\");\n"}]});
+  const cardC = assistants().nth(await assistants().count() - 1).locator(".edit-card");
+  await cardC.locator(".edit-total").filter({hasText:/\+1 -0/}).waitFor();
+  await at("activeProject").selectOption(a.id);
+  await at("openCode").click(); await page.locator(".code-filename").first().waitFor();
+  const seedsBefore = seeds.length; writesBefore = writes.length;
+  await cardC.locator(".edit-open").click();
+  await at("codeProposal").waitFor();
+  assert.equal(await at("activeProject").inputValue(),c.id);
+  assert.equal(await at("codeProposalText").textContent(),'console.log("start");\n');
+  await page.waitForTimeout(800);
+  assert.deepEqual(seeds.slice(seedsBefore),[],"no seed request for the card's job");
+  assert.equal(writes.length,writesBefore);
+  assert.equal((await files(c.id)).length,0,"blank job stays blank");
+  await at("activeProject").selectOption(a.id);
 
   // ---- No dispatch when even the no-context fallback is over the limit.
   sent = await send("Huge reply incoming");

@@ -2439,7 +2439,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <p id="codeEditorHint">Loading enhanced editor… Plain text is ready now.</p>
     <div id="codeEditorHost"><textarea id="codeText" aria-label="File content" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div>
     <div id="codeSymbols" aria-label="Coding symbols"></div>
-    <div id="codeProposal" class="code-proposal" hidden><p id="codeProposalNote" role="status"></p><pre id="codeProposalText" tabindex="0" aria-label="Read-only file content"></pre><button id="codeProposalClose" type="button">Back to editor</button></div>
+    <div id="codeProposal" class="code-proposal" hidden><p id="codeProposalNote" role="status"></p><pre id="codeProposalText" aria-label="Read-only file content"></pre><button id="codeProposalClose" type="button">Back to editor</button></div>
   </section>
   <section id="codePreviewPanel" class="code-pane" role="tabpanel" aria-labelledby="codePreviewTab" hidden>
     <div class="code-tools"><span>Live Preview</span><button id="codeReload">Reload</button></div>
@@ -3773,7 +3773,7 @@ vec4 scene(vec2 p){
     return value.replace(/\\/g,"/").replace(/^(?:\.\/|\/)+/,"").replace(/\/+/g,"/");
   }
   // Read-only view for a proposed-only or deleted path: no editor, no saves.
-  let proposal = null;
+  let proposal = null, noSeed = false;
   function showProposal(path, content, note) {
     proposal = path; $("codeEditorPanel").classList.add("proposal-mode"); $("codeProposal").hidden = false;
     $("codeProposalNote").textContent = note; $("codeProposalText").textContent = content;
@@ -3803,6 +3803,7 @@ vec4 scene(vec2 p){
       const result = await request(endpoint(state) + (action === "rename" ? "/move" : ""), action === "rename" ? "PATCH" : "DELETE",
         action === "rename" ? {oldPath:f.path, newPath:path} : {path:f.path});
       state.changeVersion = (state.changeVersion || 0) + 1;
+      if (state.opened === f.path) state.opened = action === "rename" ? result.file?.path || "" : "";
       if (active(state,epoch)) { if (selected === f.path) selected = result.file?.path || ""; }
       await load(state, false, true);
     } catch(e) { if (active(state,epoch)) message(e.message); }
@@ -3851,7 +3852,7 @@ vec4 scene(vec2 p){
       const state = current, epoch = uiEpoch;
       request(endpoint(state)).then(data => { if (current === state && epoch === uiEpoch) { state.count = data.files.length; count(); } }).catch(() => {});
     }
-    if (!drawer.hidden && current) load(current, true);
+    if (!drawer.hidden && current) load(current, !noSeed);
   }
   async function tab(name) {
     const state = current, epoch = uiEpoch;
@@ -3910,12 +3911,17 @@ vec4 scene(vec2 p){
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }
   });
+  // Choosing the Editor tab (click or keyboard) opens the shown file on purpose.
+  function selectTab(name) {
+    if (name === "Editor" && current?.loaded && file()) { current.opened = selected; announce(); }
+    return tab(name);
+  }
   for (const name of ["Files","Editor","Preview"]) {
-    $("code"+name+"Tab").onclick = () => { if (name === "Editor" && current?.loaded && file()) { current.opened = selected; announce(); } tab(name); };
+    $("code"+name+"Tab").onclick = () => selectTab(name);
     $("code"+name+"Tab").onkeydown = event => {
       if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
       event.preventDefault(); const names = ["Files","Editor","Preview"], i = names.indexOf(name);
-      tab(names[event.key === "Home" ? 0 : event.key === "End" ? 2 : (i + (event.key === "ArrowRight" ? 1 : 2)) % 3]); $("code"+view+"Tab").focus();
+      selectTab(names[event.key === "Home" ? 0 : event.key === "End" ? 2 : (i + (event.key === "ArrowRight" ? 1 : 2)) % 3]); $("code"+view+"Tab").focus();
     };
   }
   $("codeSelect").onchange = () => { if (current && !current.mutating) current.opened = $("codeSelect").value; choose($("codeSelect").value); };
@@ -4113,6 +4119,7 @@ vec4 scene(vec2 p){
     state.changeVersion = (state.changeVersion || 0) + 1; state.previewVersion = (state.previewVersion || 0) + 1;
     refreshCards(project);
     if (current !== state) return;
+    if (proposal !== null && state.files.some(f => f.path === proposal)) { selected = state.opened = proposal; hideProposal(); announce(); }
     if (!state.files.some(f => f.path === selected)) selected = state.files[0]?.path || "";
     renderFiles(); choose(selected, true); renderPreview();
   }
@@ -4124,7 +4131,9 @@ vec4 scene(vec2 p){
   async function openFile(project, path, readOnly = null) {
     if (picker.value !== project) {
       if (picker.disabled || ![...picker.options].some(o => o.value === project)) return false;
-      picker.value = project; picker.dispatchEvent(new Event("change"));
+      // A card never seeds starter files into its job (read-only Open stays read-only).
+      picker.value = project; noSeed = true;
+      try { picker.dispatchEvent(new Event("change")); } finally { noSeed = false; }
     }
     if (current?.id !== project) return false;
     const state = current;

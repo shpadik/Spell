@@ -637,8 +637,9 @@ request is part of this check.
 With an active job that has files, Chat shows a compact pill above the composer
 (`📄 app.js + 2 files`, **Attached** / **Off**). While it is on, each send attaches
 `ide_context` with every file's path and UTF-8 size plus the file you opened in the Editor
-(picked, selected, opened from a card or typed in; including an unsaved draft; an
-automatically selected first file is not attached); the job is sent as `project_id` either way so proposals
+(picked, selected, opened from a card, typed in, or shown when you choose the Editor tab by
+click or keyboard; renames follow it; including an unsaved draft; an automatically selected
+first file is not attached); the job is sent as `project_id` either way so proposals
 stay bound to it. Discovery reads files without `?seed=1`, so Chat never creates
 starter files. The browser keeps the whole request and its estimated webhook
 (history, callback URL, canonical-context overhead) strictly below 240 KiB: it drops the
@@ -659,8 +660,9 @@ and Live Preview from the returned files. Conflicts (409) are shown on the card 
 nothing. Every card of a job recompares after any Apply/Revert, Code save or refresh, so
 overlapping proposals show current counts. **Open** on a file that does not exist (proposed,
 reverted creation, or deleted by Apply) shows a read-only proposal or pre-Apply snapshot in
-the Editor panel with no writes; Open on another job waits for that job's files before
-selecting the file. All model text, paths and diff lines are DOM text nodes; `chat.html` has no raw
+the Editor panel with no writes; applying or reverting from that view switches to the real,
+editable file once it exists. Open on another job waits for that job's files before
+selecting the file and never seeds starter files (only the Code button seeds an empty job). All model text, paths and diff lines are DOM text nodes; `chat.html` has no raw
 HTML assignment.
 
 Browser check: `PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-code-review.cjs`
