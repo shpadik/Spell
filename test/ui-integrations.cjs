@@ -1,6 +1,7 @@
 // Native setup cards through real mobile controls and the in-process Worker/D1.
 // All links, accounts and callbacks are local fixtures. Never approves real OAuth.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const { fork } = require("node:child_process");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
@@ -32,7 +33,7 @@ async function fits() {
   await page.setViewportSize({width:390,height:844});
 }
 async function settings() {
-  await at("#openSettings").click();await at("#settingsDialog[open]").waitFor();
+  await openSettingsVia(page);await at("#settingsDialog[open]").waitFor();
   await at("#integrationsTab").click();await card("github").waitFor();
 }
 async function connect(provider) {

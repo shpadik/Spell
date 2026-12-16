@@ -1,5 +1,6 @@
 // All browser/account data is invented. No production requests or credentials.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const {spawn}=require("node:child_process"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LABEL || "after",
  out=process.env.OUT || fs.mkdtempSync(path.join(require("node:os").tmpdir(),"router-keyless-ui-"));
@@ -7,7 +8,7 @@ const root=process.env.ROOT || path.resolve(__dirname,".."),label=process.env.LA
 const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
 // One page: credits live in the Settings sheet (⚙), which reopens itself after a reload at /#settings.
 async function openDashboard(page){
- if(!await page.locator("#settingsDialog[open]").count())await page.locator("#openSettings").click();
+ if(!await page.locator("#settingsDialog[open]").count())await openSettingsVia(page);
  await page.locator("#settingsDialog[open]").waitFor();
 }
 (async()=>{
@@ -69,7 +70,7 @@ async function openDashboard(page){
    await page.unroute("**/credits");
    // Settings closes back to Chat on the same page, reopens from ⚙, and Chat still works.
    await page.locator("#closeSettings").click();await page.locator("#settingsDialog[open]").waitFor({state:"detached"});
-   await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();
+   await openSettingsVia(page);await page.locator("#settingsDialog[open]").waitFor();
    await page.screenshot({path:path.join(out,"after-settings-320.png"),fullPage:true});
    await page.locator("#closeSettings").click();
    await page.locator("#prompt").fill("Keyless billing regression fixture");await page.locator("#send").click();

@@ -1,6 +1,7 @@
 // Optional browser verification. Install Playwright outside this dependency-free app:
 // PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-chat.cjs
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -21,7 +22,7 @@ const PASSWORD=require("node:crypto").randomBytes(11).toString("base64url"); // 
 const appReady=page=>page.waitForFunction(()=>{const app=document.querySelector("#app");return !!app&&!app.hidden&&!app.inert;});
 // One page: credits and Settings are the sheet behind ⚙.
 async function openDashboard(page){
- if(!await page.locator("#settingsDialog[open]").count())await page.locator("#openSettings").click();
+ if(!await page.locator("#settingsDialog[open]").count())await openSettingsVia(page);
  await page.locator("#settingsDialog[open]").waitFor();
 }
 async function phonePhotoFixture(page) {
@@ -73,7 +74,7 @@ async function login(page,url,capture) {
       if(process.env.BEFORE_ROOT) {
         await login(page,"http://localhost:8790",`signin-before-${name}.png`);
         await page.screenshot({path:path.join(out,`before-${name}.png`)});
-        await page.locator("#openSettings").click();
+        await openSettingsVia(page);
         await page.locator("#settingsDialog[open]").waitFor();
         await page.screenshot({path:path.join(out,`settings-before-${name}.png`)});
         await page.locator("#closeSettings").click();

@@ -1,6 +1,7 @@
 // Real page controls against the Worker and SQLite. No external fetch, real
 // credentials, live balance, network webhook or paid agent.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const { fork } = require("node:child_process");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
@@ -31,7 +32,7 @@ async function command(command, answer) {
 
 let browser, page;
 const at = selector => page.locator(selector);
-const click = selector => at(selector).click();
+const click = selector => selector === "#openSettings" ? openSettingsVia(page) : at(selector).click();
 const text = (selector, hasText) => at(selector).filter({hasText}).waitFor();
 const shoot = async name => {
   if (!out) return;

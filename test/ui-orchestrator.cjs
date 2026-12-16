@@ -1,5 +1,6 @@
 // End-to-end UI against the real Worker/SQLite fixture. Never sends live webhooks.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const {fork}=require("node:child_process"), path=require("node:path"), fs=require("node:fs");
 const assert=require("node:assert/strict");
 const origin="http://localhost:8798", out=process.env.PROOF_DIR||fs.mkdtempSync(path.join(require("node:os").tmpdir(),"router-coding-proof-"));
@@ -23,10 +24,10 @@ let browser;
  assert.equal(await at("workspaceStrip").locator("#poolPill, .floor-comparison").count(),0);await shot("home-phone");
  await click("openProjects");await at("projectName").fill("Coding workspace");await at("projectObjective").fill("Implement and verify the change.");await click("saveProject");
  await text("projectMessage","created");await click("closeProjects");
- await click("openSettings");await click("connectCredits");await text("billingPool","4,200");
+ await openSettingsVia(page);await click("connectCredits");await text("billingPool","4,200");
  await at("wrapFloor").fill("700");await click("saveSettings");await text("settingsMessage","saved");
  await click("closeSettings");await page.reload();await page.locator("#makeJob:not(:disabled)").waitFor();
- await click("openSettings");await click("poolDetails summary");await text("floorCaption","Wrap-up floor 700");await text("floorValue","4,280");
+ await openSettingsVia(page);await click("poolDetails summary");await text("floorCaption","Wrap-up floor 700");await text("floorValue","4,280");
  assert.equal(await at("floorMeter").isVisible(),true);await shot("workspace-threshold-phone");
  await page.locator("#wrapFloor:not(:disabled)").waitFor();assert.equal(await at("wrapFloor").inputValue(),"700");
  await click("integrationsTab");await text("endpoints","Priority 0");await text("endpoints","Latency unavailable");await at("endpoints").scrollIntoViewIfNeeded();await shot("unified-endpoints-phone");await click("closeSettings");

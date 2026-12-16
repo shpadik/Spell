@@ -1,4 +1,5 @@
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const {spawn} = require("node:child_process"), fs=require("node:fs"), path=require("node:path"), assert=require("node:assert/strict");
 // node test/ui-settings.cjs <head-root> <output-dir>, or <head-root> <old-base-root> <output-dir> to also drive the pre-fix base.
 const args=process.argv.slice(2), [head,base,out]=args.length>2?args:[args[0],null,args[1]], children=[];
@@ -33,7 +34,7 @@ async function serve(root,port) {
   await page.waitForTimeout(150);
   results[label]={deepLinkOpened:await page.locator("#settingsDialog").evaluate(el=>el.open)};
   await page.screenshot({path:path.join(out,`link-${label}-phone.png`)});
-  if(!results[label].deepLinkOpened)await page.locator("#openSettings").click();
+  if(!results[label].deepLinkOpened)await openSettingsVia(page);
   if(label==="after")await page.locator("#diagnosticsTab").click();
   await page.locator("#sessionCount").filter({hasText:/1/}).waitFor();
   results[label].phone=await page.evaluate(()=>{
@@ -73,13 +74,13 @@ async function serve(root,port) {
    await page.locator("#closeSettings").click();
    await page.reload();await appReady(page);
    // Password changes still take effect immediately; Save is only for job defaults.
-   await page.locator("#openSettings").click();
+   await openSettingsVia(page);
    assert.equal(await page.locator("#settingsDialog .advanced, #backupList").count(),0);
    assert.equal(await page.locator("#saveSettings").isDisabled(),true);
    await page.locator("#closeSettings").click();
    assert.equal(await page.locator("#workspaceStrip #poolPill, #workspaceStrip .floor-comparison").count(),0,"pool detail is out of chat header");
    assert.equal(await page.locator("header b").textContent(),"","top center stays empty");
-   await page.locator("#openSettings").click();
+   await openSettingsVia(page);
    assert.deepEqual(await page.getByRole("tab").allTextContents(),["Credits","Jobs","Connections","Account"]);
    for(const [tab,ids] of [["pool",["protectTopup","wrapFloor"]],["agent",["persistentMode","planFirst","autoAttach"]],
      ["integrations",["poolFailover","jobTimeout","settingsConnection"]],["diagnostics",["passwordSettings","revokeAll"]]]) {
@@ -120,7 +121,7 @@ async function serve(root,port) {
    await page.locator("#workspaceWarning").filter({hasText:/stale.*Top-up is protected/}).waitFor();
    await page.unroute("**/api/pool/status");
    for(const width of [320,375,430,768,1440]){
-    await page.setViewportSize({width,height:844});await page.locator("#openSettings").click();
+    await page.setViewportSize({width,height:844});await openSettingsVia(page);
     for (const tab of ["pool","agent","integrations","diagnostics"]) {
      await page.locator("#"+tab+"Tab").click();
      assert.ok(await page.locator(".settings-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth),`overflow ${tab} ${width}`);
@@ -128,12 +129,12 @@ async function serve(root,port) {
     await page.locator("#closeSettings").click();
    }
    // Signed-out #settings survives the successful login navigation.
-   await page.locator("#openSettings").click();await page.locator("#diagnosticsTab").click();await page.locator("#lock").click();await page.locator("#locked").waitFor({state:"visible"});
+   await openSettingsVia(page);await page.locator("#diagnosticsTab").click();await page.locator("#lock").click();await page.locator("#locked").waitFor({state:"visible"});
    await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
    await page.locator("#password").fill(NEXT);await page.locator("#unlock").click();
    await page.locator("#settingsDialog[open]").waitFor();
    assert.equal(new URL(page.url()).pathname,"/");
-   await page.locator("#closeSettings").click();await page.locator("#openSettings").click();
+   await page.locator("#closeSettings").click();await openSettingsVia(page);
   } else {
    assert.equal(results[label].deepLinkOpened,false);assert.equal(results[label].firstStillSignedIn,false);
   }
