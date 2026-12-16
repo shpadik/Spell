@@ -2,6 +2,7 @@
 // Real controls against the local preview; every value is made up. No real agent, account or password.
 // PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-home.cjs   (PROOF_DIR=<dir> also saves screenshots)
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const {spawn}=require("node:child_process"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const root=path.join(__dirname,".."),out=process.env.PROOF_DIR,base="http://localhost:8811";
 const made=()=>require("node:crypto").randomBytes(12).toString("base64url"),password=made(),wrong=made(); // Per-run fixtures; never real credentials.
@@ -80,7 +81,7 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
 
    // 3. Credits, webhooks and Settings are a sheet on this same page: ⚙ or the side menu, no other address.
    assert.equal(await page.locator('a[href^="/dashboard"], a[href^="/settings"]').count(),0,"no links to old pages");
-   await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();
+   await openSettingsVia(page);await page.locator("#settingsDialog[open]").waitFor();
    assert.equal(page.url(),base+"/#settings");
    assert.deepEqual((await page.getByRole("tab").allInnerTexts()).map(text=>text.replace(/\s+/g," ")),
     ["Credits","Jobs","Connections","Account"]);

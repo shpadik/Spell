@@ -1,5 +1,6 @@
 // Real controls + deterministic local callbacks, never a paid agent or microphone.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const {spawn}=require("node:child_process");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
@@ -26,7 +27,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    assert.equal(await page.locator("#openHistory").getAttribute("aria-expanded"),"true");
    let box=await page.locator("#historyDialog").boundingBox();
    assert.ok(Math.abs(box.x)<1&&Math.abs(box.y)<1&&box.height===height&&box.width<width);
-   assert.match(await page.locator("#menuSettings").innerText(),/Credits & settings/);
+   assert.match(await page.locator("#menuSettings").innerText(),/Settings/);
    assert.equal(await page.locator('#historyDialog a[href^="/dashboard"]').count(),0,"no old dashboard links");
    assert.match(await page.locator("#history").innerText(),/fresh start|Navigation fixture/);
    for(let i=0;i<12;i++){
@@ -49,7 +50,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    await page.locator("#openHistory").click();await page.locator("#menuSettings").click();
    await page.locator("#settingsDialog[open]").waitFor();assert.equal(new URL(page.url()).hash,"#settings");
    await page.locator("#closeSettings").click();
-   await page.locator("#openSettings").click();await page.locator("#settingsDialog[open]").waitFor();await page.locator("#closeSettings").click();
+   await openSettingsVia(page);await page.locator("#settingsDialog[open]").waitFor();await page.locator("#closeSettings").click();
    await page.locator("#prompt").fill("Navigation fixture "+width);await page.locator("#send").click();
    await page.locator(".message.assistant").waitFor();
    const title=await page.locator(".message.user .message-body").innerText();

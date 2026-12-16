@@ -445,6 +445,16 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .history button{display:block;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:12px;background:none;color:var(--muted);font:500 14px var(--font);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .history button:hover{background:rgba(255,255,255,.75);color:var(--text)}
 .history button[aria-current=true]{background:#fff;color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--border)}
+.account-foot{display:grid;gap:8px;margin-top:8px;padding:10px 4px 0;border-top:1px solid var(--border)}
+.acct{display:flex;align-items:center;gap:10px;padding:0 6px;min-width:0}
+.avatar{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#bfe8f7,#d9cffd 55%,#fbd3ea);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7)}
+.avatar svg{width:17px;height:17px;stroke:#5b5287;fill:none;stroke-width:1.7;stroke-linecap:round}
+.acct-name{display:grid;min-width:0;line-height:1.2}.acct-name b{font-size:13.5px;font-weight:650}.acct-name small{font-size:12px;color:var(--faint)}
+.acct-actions{display:flex;flex-wrap:wrap;gap:6px}
+.acct-actions button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.6);color:var(--text);font:500 13px var(--font);cursor:pointer;transition:background .15s,transform .15s}
+.acct-actions button:hover{background:#fff}.acct-actions button:active{transform:scale(.97)}
+.acct-actions svg{width:15px;height:15px;stroke:var(--icon);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.acct-actions button:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
 .history-empty{padding:4px 10px;font-size:13px;color:var(--faint);line-height:1.5}
 .menu-foot{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
 /* sign-in */
@@ -660,14 +670,15 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 <aside id="chatRail" class="rail" aria-label="Chats" hidden>
   <div class="rail-head"><b>Chats</b><button id="railNew" class="ib" type="button" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div id="railNav"></div>
+  <div class="account-foot" role="group" aria-label="Account"><div class="acct"><span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></span><span class="acct-name"><b>Owner</b><small>Viktor workspace</small></span></div><div class="acct-actions"><button id="railUsage" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Usage</button><button id="openSettings" type="button" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg>Settings</button></div></div>
 </aside>
 <div id="app" class="shell" hidden>
   <header class="top">
     <button class="ib" id="openHistory" aria-label="Chats" aria-haspopup="dialog" aria-controls="historyDialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
     <b aria-hidden="true"></b>
     <span class="sr-only"><i id="statusDot"></i><span id="connection" role="status">Not connected</span></span>
-    <button id="openCode" type="button" aria-controls="codeDrawer" aria-expanded="false">Code</button>
-    <button class="ib" id="openSettings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg></button>
+    <button id="openCode" type="button" aria-controls="codeDrawer" aria-expanded="false" title="Files and changes for the selected job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg><span id="openCodeLabel">Files</span></button>
+    
   </header>
   <section class="workspace" id="workspaceStrip" aria-label="Jobs">
     <div class="project-pick">
@@ -794,10 +805,9 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <button id="menuProjects" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11H3zM3 11h18"/></svg>Jobs &amp; Context Bus</button>
     <button type="button" id="showRuns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Coding runs</button>
     <button id="menuJobs" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM8 10h8M8 15h5"/></svg>Recent jobs</button>
-    <button id="menuSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg>Credits &amp; settings</button>
-    <button id="menuConnection" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Viktor connection</button>
   </nav>
   <div id="history" class="history" aria-label="Past chats"></div>
+  <div class="account-foot" role="group" aria-label="Account"><div class="acct"><span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></span><span class="acct-name"><b>Owner</b><small>Viktor workspace</small></span></div><div class="acct-actions"><button id="menuUsage" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Usage</button><button id="menuSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg>Settings</button><button id="menuConnection" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Connection</button></div></div>
   <div class="menu-foot"><span>Private to your workspace</span><button id="menuLock" class="linkbtn quiet" type="button">Lock</button></div>
 </dialog>
 
@@ -964,7 +974,8 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <p class="help" id="creditConnection">Connect this workspace once using its approved Chat webhook. No API key or Cloudflare secret to enter.</p>
       <div class="actions"><button class="linkbtn" id="connectCredits" type="button" disabled>Connect workspace credits</button>
         <button class="linkbtn" id="refreshCredits" type="button" hidden>Refresh credits</button>
-        <button class="linkbtn quiet" id="disconnectCredits" type="button" hidden>Disconnect credits</button></div>
+        <button class="linkbtn quiet" id="disconnectCredits" type="button" hidden>Disconnect credits</button>
+        <button class="linkbtn" id="creditsFixConnection" type="button" aria-haspopup="dialog" aria-controls="connectionDialog" hidden>Open Viktor connection</button></div>
       <p class="help">Connecting and refreshing may use Viktor credits. Everyone who signs in here sees the same balance.</p>
       <p class="addon-message" id="creditMessage" role="status" aria-live="polite"></p>
     </section>
@@ -1235,13 +1246,15 @@ if ("serviceWorker" in navigator) {
     $("connectCredits").hidden = !!bridge.enabled || !!bridge.api_available;
     $("refreshCredits").hidden = !bridge.enabled && !bridge.api_available;
     $("disconnectCredits").hidden = !bridge.enabled;
+    $("creditsFixConnection").hidden = !!bridge.available || !!bridge.enabled || !!bridge.api_available;
+    $("connectCredits").title = !bridge.available && !bridge.enabled ? "Needs the owner’s approved Viktor Chat webhook" : "";
     $("creditConnection").textContent = bridge.enabled ?
       (bridge.status === "pending" ? "Snapshot requested. Waiting for this workspace; no AI task was started." :
        ["error","partial"].includes(bridge.status) ? (bridge.error || "Workspace snapshot unavailable. Refresh to retry.") :
        "Workspace credit sharing connected. Refresh only when you need an updated snapshot.") :
       (bridge.api_available ? "Advanced server API connection. Refresh to request updated workspace billing." :
        bridge.available ? "Approved Chat webhook detected. Connect credits once—no key to enter." :
-       "Save this owner’s approved Viktor Chat webhook in Your Viktor connection first. Other webhook links do not grant billing access.");
+       "Unavailable: the saved Chat link isn’t this owner’s approved Viktor webhook (or none is saved). Credit access only works through that one link, so other links connect Chat but never billing. Open Viktor connection to save it.");
   }
   function loadCredits() {
     var request = ++creditRequest;
@@ -1707,7 +1720,7 @@ if ("serviceWorker" in navigator) {
       $("settingsConnectionValue").textContent=data.configured?"Connected · replace":"Not connected";
     }).catch(() => { if (authenticated) $("chatWebhookState").textContent = "Connection status unavailable."; });
   }
-  $("settingsConnection").onclick = () => shell().openConnection?.();
+  $("settingsConnection").onclick = $("creditsFixConnection").onclick = () => shell().openConnection?.();
   $("connectionDialog").addEventListener("close", function () {
     if (!authenticated) return;
     readPool();
@@ -1739,7 +1752,7 @@ if ("serviceWorker" in navigator) {
     clearInterval(dashboardTimer);
     resetSettings();
     if (location.hash === "#settings") history.replaceState(null, "", location.pathname + location.search + (shell().chatHash?.() || ""));
-    $("openSettings").focus();
+    ($("openSettings").getClientRects().length ? $("openSettings") : $("openHistory")).focus();
   }
   function openSettings() {
     if (!authenticated || settingsDialog.open) return;
@@ -2375,7 +2388,7 @@ if ("serviceWorker" in navigator) {
       if (!settingsDialog.open) readPool();
       loadProjects();
     },
-    signedOut:reset, open:openSettings, linksChanged, displayText, endpointLabel, renderIntegration,
+    signedOut:reset, open:openSettings, usage:() => { openSettings(); if (settingsDialog.open) selectTab($("poolTab")); }, linksChanged, displayText, endpointLabel, renderIntegration,
     restoreProject(id) {
       if (!id || activeProject) return;
       if ($("activeProject").disabled) activeProject = id; // Validated by projectPicker once loaded.
@@ -2392,7 +2405,9 @@ if ("serviceWorker" in navigator) {
 /* Code extends the existing pearl/native-control kit; Chat stays primary. */
 #openCode{justify-self:end;min-height:36px;border:1px solid var(--border);border-radius:999px;background:var(--glass);color:var(--text);padding:6px 14px;font:inherit}
 .top b{flex:1}
-#openCode{margin-right:8px}
+#openCode{display:inline-flex;align-items:center;gap:7px;margin-right:2px;cursor:pointer}
+#openCode svg{width:16px;height:16px;stroke:var(--icon);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#openCode[aria-expanded=true]{background:#fff;box-shadow:0 0 0 1px var(--border)}
 #codeDrawer{position:fixed;inset: max(10px,env(safe-area-inset-top)) 0 0;z-index:45;display:flex;flex-direction:column;min-width:0;background:var(--surface);backdrop-filter:blur(24px);border:1px solid var(--border);border-radius:24px 24px 0 0;box-shadow:var(--shadow);padding:14px 14px max(14px,env(safe-area-inset-bottom));color:var(--text)}
 #codeDrawer[hidden],#codeDrawer [hidden]{display:none!important}
 #codeDrawer button,#codeDrawer select,#codeDrawer input{font:inherit;color:var(--text);background:var(--glass);border:1px solid var(--border);border-radius:12px;min-height:44px;padding:8px 12px}
@@ -3485,6 +3500,8 @@ if ("serviceWorker" in navigator) {
   $("railNew").onclick=()=>{if(!preparing&&!submitting)newChat();};
   $("menuConnection").onclick=()=>closeDrawer(openConnection);
   $("menuSettings").onclick=()=>closeDrawer(()=>settingsSheet().open?.());
+  $("menuUsage").onclick=()=>closeDrawer(()=>settingsSheet().usage?.());
+  $("railUsage").onclick=()=>settingsSheet().usage?.();
   $("menuProjects").onclick=()=>closeDrawer(()=>$("openProjects").click());
   $("menuJobs").onclick=()=>closeDrawer(openJobs);
   $("workspaceStrip").addEventListener("click", cancelSpeech);
@@ -3939,7 +3956,7 @@ vec4 scene(vec2 p){
     f.content = content; f.error = ""; current.changeVersion = (current.changeVersion || 0) + 1; clearTimeout(f.timer); const state = current;
     f.timer = setTimeout(() => save(state, f), 900); badge();
   }
-  function count() { const n = current?.count ?? (current?.loaded ? current.files.length : null); $("openCode").textContent = n == null ? "Code" : "Code · " + n; announce(); }
+  function count() { const n = current?.count ?? (current?.loaded ? current.files.length : null); $("openCodeLabel").textContent = n == null ? "Files" : "Files · " + n; announce(); }
   // Chat's context pill follows the active job, its file count and open file.
   function announce() { dispatchEvent(new Event("router-code-context")); }
   function renderFiles() {
@@ -4076,7 +4093,7 @@ vec4 scene(vec2 p){
     selected = current?.files[0]?.path || "";
     $("codeTitle").textContent = id ? picker.selectedOptions[0]?.textContent : "Choose a job";
     stopPreview(); $("codeNewPath").value = "";
-    renderFiles(); choose(selected); message(id ? "" : "Choose an active job in Chat to open its files.");
+    renderFiles(); choose(selected); message(id ? "" : "No job selected. Pick a job for this chat to see its files and changes; opening Files never creates one.");
     $("codeNew").hidden = !id; $("codeZip").disabled = !id; $("codeRefresh").disabled = !id;
     // Selecting a job may read its count, but never seeds files from Chat.
     if (current && drawer.hidden) {
@@ -4130,7 +4147,7 @@ vec4 scene(vec2 p){
   }
   $("openCode").onclick = () => {
     if (!drawer.hidden) return close();
-    openDrawer(true);
+    openDrawer(true); // Never creates a job; an empty selected job may get its starter files.
   };
   $("codeClose").onclick = close; mobile.addEventListener("change",modalState);
   drawer.addEventListener("keydown", event => {

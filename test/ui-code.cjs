@@ -53,7 +53,7 @@ let browser;
   await shot("before-action-chat-phone");
   await click("openCode"); await click("codeFilesTab"); await page.locator(".code-filename").filter({hasText:"index.html"}).waitFor();
   assert.equal((await files(a.id)).length,3,"drawer seeds real backend");
-  assert.equal(await at("openCode").textContent(),"Code · 3");
+  assert.equal(await at("openCode").textContent(),"Files · 3");
   assert.equal(await at("codeDrawer").getAttribute("role"),"dialog");
   assert.equal(await at("app").getAttribute("inert"),"");
   await shot("after-files-phone");
