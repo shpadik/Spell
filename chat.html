@@ -3257,8 +3257,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   }
   init();
 })();
-</script>
-<script>
+
 /* Preset slider: the original "Tide" aura from the look preview (viktor-router-look, style 4), ported as is.
    WebGL1 fragment shader over the native range input, which keeps keyboard, screen reader and value handling.
    Without WebGL the bar keeps the plain pearl. Animates only while the bar is on screen. */
@@ -3435,6 +3434,7 @@ vec4 scene(vec2 p){
   if(window.IntersectionObserver)new IntersectionObserver(function(en){en[en.length-1].isIntersecting?start():stop();}).observe(root);else start();
   document.addEventListener("visibilitychange",function(){if(!document.hidden&&S.running&&!REDUCED)loop();});
 })();
+
 </script>
 </body>
 </html>
