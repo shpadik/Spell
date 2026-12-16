@@ -60,6 +60,7 @@ async function schema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chats (
       id TEXT PRIMARY KEY, title TEXT NOT NULL,
       updated_at INTEGER NOT NULL, active_job TEXT)`),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS workspace_chats_recency ON workspace_chats(updated_at DESC, id DESC)"),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS workspace_chat_jobs (
       id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL,
       status TEXT NOT NULL, callback_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
@@ -365,10 +366,14 @@ export async function chatCallback(request, env, url) {
     data.answer = integrationMessage(integrationResult || { status:"error" });
     data.plan = ""; data.reasoning = "";
   }
-  const assistant = { reasoning: data.reasoning || "", mode: options.mode === "viktor" ? "viktor" : "basic",
+  // Router-observed wall time from accepted message to final callback.
+  // Persist per reply, not on the expiring job; never trust callback timing.
+  const now = Date.now();
+  const duration = now - job.created_at;
+  const assistant = { ...(Number.isFinite(duration) && duration >= 0 ? { worked_ms: duration } : {}),
+    reasoning: data.reasoning || "", mode: options.mode === "viktor" ? "viktor" : "basic",
     planning: options.planning === true, model: job.model, effort: job.effort,
     ...(setup ? { integration:setup } : {}), ...(discovered.length ? { integrations:discovered } : {}) };
-  const now = Date.now();
   await env.DB.batch([
     q(env, `UPDATE workspace_chat_jobs SET status = ?, error = ?
       WHERE id = ? AND status IN ('sending', 'waiting') AND expires_at > ?`,
@@ -426,16 +431,26 @@ export async function webhookChat(request, env, url, ctx) {
     provider: m.provider, price_tier: m.price_tier, fast: m.fast,
   })) });
   await schema(env); await expire(env);
-  if (path === "/threads" && method === "GET")
+  if (path === "/threads" && method === "GET") {
+    // Page size is a navigation batch, never a retained-chat/count cap.
+    const cursor = url.searchParams.get("before");
+    const match = cursor?.match(/^(\d+):([a-f0-9-]{36})$/);
+    if (cursor !== null && (!match || !Number.isSafeInteger(Number(match[1]))))
+      return reply({ error: "Invalid chat cursor." }, 400);
+    const where = match ? "WHERE c.updated_at < ? OR (c.updated_at = ? AND c.id < ?)" : "";
+    const args = match ? [Number(match[1]), Number(match[1]), match[2]] : [];
     // project_id groups a chat under the job its newest job-bound message used
     // (or the Router job that owns it). Read-only: nothing is moved or rewritten.
-    return reply({ threads: (await env.DB.prepare(`SELECT c.id, c.title, c.updated_at, c.active_job,
+    const rows = (await q(env, `SELECT c.id, c.title, c.updated_at, c.active_job,
       COALESCE((SELECT json_extract(m.metadata, '$.project_id') FROM workspace_chat_messages m
           WHERE m.chat_id = c.id AND m.role = 'user' AND json_extract(m.metadata, '$.project_id') IS NOT NULL
           ORDER BY m.seq DESC LIMIT 1),
         (SELECT j.project_id FROM router_jobs j WHERE j.chat_id = c.id AND j.project_id IS NOT NULL
           ORDER BY j.created_at DESC LIMIT 1)) AS project_id
-      FROM workspace_chats c ORDER BY c.updated_at DESC LIMIT 50`).all()).results });
+      FROM workspace_chats c ${where} ORDER BY c.updated_at DESC, c.id DESC LIMIT 51`, ...args).all()).results;
+    const threads = rows.slice(0, 50), last = threads.at(-1);
+    return reply({ threads, next_cursor: rows.length > 50 ? `${last.updated_at}:${last.id}` : null });
+  }
   const threadID = path.startsWith("/threads/") ? path.slice(9) : "";
   if (idOK(threadID)) {
     if (method === "GET") {
@@ -449,6 +464,7 @@ export async function webhookChat(request, env, url, ctx) {
         q(env, "DELETE FROM workspace_chat_chunks WHERE message_id IN (SELECT id FROM workspace_chat_messages WHERE chat_id = ?)", threadID),
         ...["ide_message_chunks","ide_message_projects","ide_patch_paths"].map(table=>q(env,
           `DELETE FROM ${table} WHERE message_id IN (SELECT id FROM workspace_chat_messages WHERE chat_id=?)`,threadID)),
+        q(env, "DELETE FROM workspace_chat_progress WHERE job_id IN (SELECT id FROM workspace_chat_jobs WHERE chat_id = ?)", threadID),
         q(env, "DELETE FROM workspace_chat_messages WHERE chat_id = ?", threadID),
         q(env, "DELETE FROM workspace_chats WHERE id = ?", threadID),
       ]);
@@ -479,7 +495,9 @@ export async function webhookChat(request, env, url, ctx) {
   const destination = await webhookURL(env), origin = callbackOrigin(url, env);
   if (!destination) return reply({ error: "Connect your Viktor webhook in Chat or Settings first." }, 503);
   if (!origin) return reply({ error: "Chat callbacks require this site's HTTPS workers.dev address." }, 503);
-  const parsed = await readJSON(request, 250000);
+  // No Router text-length allowance: the transport/platform still owns its
+  // real request limits. Keep counting bytes for the IDE safety check below.
+  const parsed = await readJSON(request, Infinity);
   if (parsed.response) return parsed.response;
   const data = parsed.data, model = CATALOG.find(m => m.id === data?.model);
   const attachments = attachmentsOf(data?.attachments);

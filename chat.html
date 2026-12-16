@@ -638,6 +638,13 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .folder[open]>.folder-chats,.history-section[open]>.section-chats{animation:folderIn .26s cubic-bezier(.16,1,.3,1)}
 @keyframes folderIn{from{opacity:0;transform:translateY(-4px)}}
 .history .chat-row{display:flex;align-items:center;gap:8px}
+.chat-entry{display:flex;align-items:center;gap:2px}
+.chat-entry .chat-row{flex:1;min-width:0;min-height:44px;user-select:none;-webkit-touch-callout:none}
+.chat-entry .chat-delete{flex:none;width:44px;height:44px;border:0;border-radius:10px;background:none;color:var(--faint);font:20px var(--font);cursor:pointer}
+.chat-delete:hover,.chat-delete:focus-visible{background:var(--surface);color:var(--text)}
+.worked-time{margin:0 0 10px;color:var(--faint);font-size:12px}
+.delete-actions{display:flex;gap:12px;align-items:center}
+.delete-actions>*{flex:1}
 .chat-row .chat-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-row .chat-meta{flex:none;font-size:11.5px;font-weight:500;color:var(--faint)}
 .chat-row .spinner{flex:none;width:12px;height:12px;border-radius:50%;border:1.6px solid rgba(90,63,224,.22);border-top-color:var(--accent);animation:spin .9s linear infinite}
@@ -796,6 +803,15 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   <p id="connectionMessage" class="msg" role="status"></p>
   <button id="disconnectChat" type="button" class="rowlink danger" hidden>Disconnect webhook</button>
   <p class="sheet-note">Saving this owner’s approved webhook also requests its approved workspace credit snapshot; other links connect Chat only. Anyone signed in can use your Viktor credits. No site usage caps are added. Only one Viktor workspace is supported.</p>
+</dialog>
+
+<dialog id="deleteChatDialog" class="sheet" aria-labelledby="deleteChatTitle" aria-describedby="deleteChatHelp">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="deleteChatTitle">Delete chat?</h2></div>
+  <p class="pick" id="deleteChatName"></p>
+  <p class="help" id="deleteChatHelp">This permanently deletes this chat and its messages. Job files stay. A running Viktor task may continue, but its late reply will not be saved here.</p>
+  <p id="deleteChatError" class="msg" role="alert"></p>
+  <div class="delete-actions"><button id="cancelDeleteChat" class="rowlink" type="button" autofocus>Cancel</button><button id="confirmDeleteChat" class="rowlink danger" type="button">Delete chat</button></div>
 </dialog>
 
 <dialog id="historyDialog" class="drawer" aria-labelledby="historyTitle">
@@ -3201,6 +3217,12 @@ if ("serviceWorker" in navigator) {
       const head = document.createElement("div"); head.className = "message-head";
       head.textContent = m.role === "user" ? "You" : (m.mode==="viktor"?"Viktor":"Basic AI") + " · " + (catalog.find(c=>c.id===m.model)?.name || "VIKTOR") + (m.effort ? " · " + m.effort : "");
       article.append(head);
+      if (m.role === "assistant" && Number.isFinite(m.worked_ms) && m.worked_ms >= 0) {
+        const worked=document.createElement("p"); worked.className="worked-time";
+        worked.textContent="Worked for "+elapsed(m.worked_ms);
+        worked.title="Measured from the Router accepting your message to receiving the final reply, including waiting and delivery.";
+        article.append(worked);
+      }
       // Codex-style disclosures, collapsed by default; text only, never markup.
       for (const [key, label, text, cls] of [["plan","Plan",m.plan,"message-plan"],["reasoning","Reasoning summary",m.reasoning,"thought"]]) {
         if (!text) continue;
@@ -3259,8 +3281,68 @@ if ("serviceWorker" in navigator) {
     if (t.active_job) { meta.className="spinner"; meta.setAttribute("role","img"); meta.setAttribute("aria-label","Waiting for a reply"); }
     else { meta.className="chat-meta"; meta.textContent=Number.isFinite(t.updated_at) ? ago(t.updated_at) : ""; }
     b.append(title,meta); b.setAttribute("aria-current",String(t.id === current)); b.disabled = preparing || submitting;
-    b.onclick = () => openChat(t.id, t.project_id || ""); return b;
+    // Long press is a shortcut, not the only way to reach Delete.
+    let timer, origin, held=false;
+    const cancel=()=>{clearTimeout(timer);timer=null;origin=null;};
+    b.addEventListener("pointerdown",e=>{
+      cancel(); held=false;
+      if(e.button!==0 || e.isPrimary===false || b.disabled) return;
+      origin={x:e.clientX,y:e.clientY};
+      timer=setTimeout(()=>{timer=null;if(b.isConnected && !document.hidden){held=true;requestDelete(t,b);}},550);
+    });
+    b.addEventListener("pointermove",e=>{
+      if(origin && Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>10) cancel();
+    });
+    for(const event of ["pointerup","pointercancel","pointerleave","lostpointercapture"]) b.addEventListener(event,cancel);
+    b.addEventListener("contextmenu",e=>{e.preventDefault();cancel();held=true;requestDelete(t,b);});
+    b.addEventListener("keydown",e=>{
+      if(e.key==="Delete" || (e.shiftKey && e.key==="F10")) {e.preventDefault();requestDelete(t,b);}
+    });
+    b.onclick = e => {if(held){e.preventDefault();held=false;return;} openChat(t.id, t.project_id || "");};
+    const row=document.createElement("div"), remove=document.createElement("button");
+    row.className="chat-entry"; row.dataset.chat=t.id;
+    remove.type="button"; remove.className="chat-delete"; remove.textContent="⋯";
+    remove.setAttribute("aria-label","Delete chat: "+display(t.title));
+    remove.setAttribute("aria-haspopup","dialog"); remove.disabled=b.disabled;
+    remove.onclick=()=>requestDelete(t,remove);
+    row.append(b,remove); return row;
   }
+  let deleteTarget=null, deleteTrigger=null, deleting=false;
+  function requestDelete(t,trigger) {
+    if(!authenticated || preparing || submitting || deleting || $("deleteChatDialog").open) return;
+    deleteTarget=t; deleteTrigger=trigger;
+    $("deleteChatName").textContent=display(t.title);
+    $("deleteChatError").textContent="";
+    $("deleteChatDialog").showModal(); $("cancelDeleteChat").focus();
+  }
+  $("cancelDeleteChat").onclick=()=>{if(!deleting)$("deleteChatDialog").close();};
+  $("deleteChatDialog").addEventListener("cancel",e=>{if(deleting)e.preventDefault();});
+  $("deleteChatDialog").addEventListener("close",()=>{
+    deleteTarget=null;
+    if(deleteTrigger?.isConnected) deleteTrigger.focus();
+    else if($("historyDialog").open) $("closeHistory").focus();
+    else $("openHistory").focus();
+    deleteTrigger=null;
+  });
+  $("confirmDeleteChat").onclick=async()=>{
+    if(!deleteTarget || deleting) return;
+    const id=deleteTarget.id, version=generation;
+    deleting=true; $("confirmDeleteChat").disabled=$("cancelDeleteChat").disabled=true;
+    try {
+      await api("/api/chat/threads/"+id,{method:"DELETE",headers:{"Content-Type":"application/json"}});
+      if(!authenticated || generation!==version) {$("deleteChatDialog").close();return;}
+      drafts.delete(id);
+      if(id===current) {
+        // Avoid stashing the deleted chat's draft in newChat().
+        $("prompt").value=""; attachments=[]; newChat();
+      }
+      await history(); $("deleteChatDialog").close();
+    } catch(e) {
+      if(authenticated) $("deleteChatError").textContent=e.message || "Could not delete this chat. Try again.";
+    } finally {
+      deleting=false; $("confirmDeleteChat").disabled=$("cancelDeleteChat").disabled=false;
+    }
+  };
   function folderIcon() {
     const box=document.createElement("span"); box.style.display="contents";
     box.append(svgPaths(["M3 19V5h6l2 3h10v11H3z"],"shut"),svgPaths(["M3 19V5h6l2 3h8v3","M3 19l3-8h16l-3 8z"],"opened")); return box;
@@ -3301,14 +3383,36 @@ if ("serviceWorker" in navigator) {
     out.push(section("recents","Recents",recents));
     el.replaceChildren(...out);
   }
+  let historyRevision=0;
   async function history() {
-    const version = generation;
+    const version = generation, revision=++historyRevision;
     const [data, projectData] = await Promise.all([api("/api/chat/threads"), api("/api/projects").catch(() => ({projects:[]}))]);
-    if (!authenticated || version !== generation) return [];
-    const nav = navState(), projects = projectData.projects || [];
-    threadJobs = new Map(data.threads.map(t => [t.id, t.project_id || ""]));
-    buildNav($("history"), data.threads, projects, nav);
-    buildNav($("railNav"), data.threads, projects, nav);
+    if (!authenticated || version !== generation || revision!==historyRevision) return [];
+    const projects = projectData.projects || [];
+    let threads=data.threads, cursor=data.next_cursor, loading=false;
+    const draw=()=>{
+      threadJobs=new Map(threads.map(t=>[t.id,t.project_id || ""]));
+      for(const el of [$("history"),$("railNav")]) {
+        buildNav(el,threads,projects,navState());
+        if(cursor) {
+          const more=document.createElement("button"); more.type="button"; more.className="rowlink history-more";
+          more.textContent=loading?"Loading chats…":"Load older chats"; more.disabled=loading;
+          more.onclick=async()=>{
+            if(loading) return;
+            loading=true; draw();
+            try {
+              const next=await api("/api/chat/threads?before="+encodeURIComponent(cursor));
+              if(!authenticated || generation!==version || revision!==historyRevision) return;
+              const seen=new Set(threads.map(t=>t.id));
+              threads.push(...next.threads.filter(t=>!seen.has(t.id))); cursor=next.next_cursor;
+            } catch(e) {if(authenticated && generation===version && revision===historyRevision) error(e.message);}
+            finally {loading=false;if(authenticated && generation===version && revision===historyRevision)draw();}
+          };
+          el.append(more);
+        }
+      }
+    };
+    draw();
     $("chatRail").hidden = false; document.body.classList.add("rail-on");
     return data.threads;
   }

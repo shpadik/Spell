@@ -320,7 +320,7 @@ test("invalid pairs, unsafe attachments and oversized incoming request bodies ca
     {attachments:[{name:"large.png",type:"image/png",data_base64:"YWJj".repeat(33334)}]}])
     assert.equal((await send(change)).status,400);
   assert.equal((await call("/api/chat/send",{method:"POST",raw:"{"})).status,400);
-  assert.equal((await call("/api/chat/send",{method:"POST",raw:"x".repeat(250001)})).status,413);
+  assert.equal((await call("/api/chat/send",{method:"POST",raw:"x".repeat(250001)})).status,400);
   assert.equal((await send({}, {headers:{"Content-Type":"text/plain"}})).status,415); assert.equal(sent.length,0);
 });
 test("whole-thread replay has no application conversation-count cap",async()=>{
@@ -657,4 +657,61 @@ test("motion stays on the compositor: no full-screen backdrop blur, transform-on
   assert.match(html,/@keyframes drift\{/); // background keeps drifting
   assert.match(html,/prefers-reduced-motion:reduce\)\{[^\n]*\.think-sheen\{display:none\}/);
   assert.match(html,/id="thinkSheenText"/);
+});
+
+test("ordinary text above the former 250 KB guard is saved and replayed without truncation",async()=>{
+  const text="🧭".repeat(70000);
+  assert.equal((await send({text})).status,202);
+  assert.equal(sent.at(-1).payload.messages.at(-1).content,text);
+  const answer="Full reply ".repeat(30000);
+  assert.equal((await callback(undefined,{answer})).status,200);
+  assert.equal((await getThread()).messages.at(-1).content,answer);
+  assert.equal((await send({text:"Continue"})).status,202);
+  assert.equal(sent.at(-1).payload.messages.at(-2).content,answer);
+});
+
+test("completed reply stores server-measured wall time, survives job expiry, and ignores supplied timing",async()=>{
+  await send();
+  const payload=sent.at(-1).payload, start=Date.now()-65000;
+  env.DB.db.prepare("UPDATE workspace_chat_jobs SET created_at=? WHERE id=?").run(start,payload.job_id);
+  assert.equal((await callback(payload,{worked_ms:1})).status,200);
+  let message=(await getThread()).messages.at(-1);
+  assert.ok(message.worked_ms>=65000 && message.worked_ms<70000);
+  const duration=message.worked_ms;
+  await callback(payload,{worked_ms:999999});
+  env.DB.db.prepare("DELETE FROM workspace_chat_jobs").run();
+  message=(await getThread()).messages.at(-1);
+  assert.equal(message.worked_ms,duration);
+  assert.equal((await getThread()).messages[0].worked_ms,undefined);
+});
+
+test("all saved chats are reachable through deterministic cursor pages, including timestamp ties",async()=>{
+  await call("/api/chat/threads");
+  const put=env.DB.db.prepare("INSERT INTO workspace_chats(id,title,updated_at) VALUES(?,?,?)");
+  for(let i=0;i<125;i++) put.run(crypto.randomUUID(),"Saved chat "+i,1700000000000+Math.floor(i/60));
+  const ids=[];
+  let cursor=null, pages=0;
+  do {
+    const response=await call("/api/chat/threads"+(cursor?"?before="+encodeURIComponent(cursor):""));
+    assert.equal(response.status,200);
+    const data=await response.json(); pages++;
+    assert.ok(data.threads.length<=50);
+    ids.push(...data.threads.map(t=>t.id)); cursor=data.next_cursor;
+  } while(cursor && pages<10);
+  assert.equal(pages,3); assert.equal(ids.length,125); assert.equal(new Set(ids).size,125);
+  for(const cursor of ["bad","0:bad","9007199254740992:"+ID])
+    assert.equal((await call("/api/chat/threads?before="+encodeURIComponent(cursor))).status,400);
+});
+
+test("delete clears pending progress, rejects late callback, and leaves a different chat intact",async()=>{
+  await send();
+  const payload=sent.at(-1).payload;
+  await callback(payload,{status:"progress",seq:1,answer:"Checking files",reasoning:undefined});
+  const other=crypto.randomUUID();
+  await send({id:other,text:"Keep this chat"});
+  assert.equal((await call("/api/chat/threads/"+ID,{method:"DELETE"})).status,200);
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM workspace_chat_progress WHERE job_id=?").get(payload.job_id).n,0);
+  assert.deepEqual(await (await callback(payload)).json(),{ok:true,duplicate:true});
+  assert.equal((await call("/api/chat/threads/"+ID)).status,404);
+  assert.equal((await call("/api/chat/threads/"+other)).status,200);
 });
