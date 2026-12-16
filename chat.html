@@ -547,6 +547,16 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .energy:focus-within .energy-liquid{outline:0}
 .energy input:focus-visible~.energy-liquid{box-shadow:0 0 0 1px var(--ring),0 5px 12px rgba(108,84,214,.3),0 0 0 3px #fff,0 0 0 5px var(--link)}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.think-sheen{display:none}}
+
+/* Preset slider: the original Tide aura (WebGL canvas over the native range; the plain pearl stays without WebGL) */
+.preset-bar.aura{height:104px;margin-top:0}
+.preset-bar.aura:before,.preset-bar.aura .stop-dots{display:none}
+.preset-bar .aura-canvas{position:absolute;left:-18px;top:50%;width:calc(100% + 36px);height:160px;margin-top:-80px;pointer-events:none;display:block;z-index:1}
+.preset-bar.aura input{-webkit-appearance:none;appearance:none;background:none}
+.preset-bar.aura input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:72px;height:72px}
+.preset-bar.aura input::-moz-range-thumb{width:72px;height:72px;border:0}
+.preset-bar.aura .energy-liquid{left:calc(36px + (100% - 72px)*var(--progress));width:36px;height:36px;margin:-18px 0 0 -18px;background:none;box-shadow:none;z-index:2}
+.preset-bar.aura input:focus-visible~.energy-liquid{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--link)}
 </style>
 </head>
 <body data-chat-enabled="__CHAT_ENABLED__">
@@ -3015,7 +3025,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     }
     $("presetSlider").value=String(index); $("presetValue").textContent=choice.name;
     $("presetSlider").setAttribute("aria-valuetext",choice.name+(model?", "+model.name+" "+choice.effort:""));
-    $("presetBar").style.setProperty("--progress",String(index/2));
+    $("presetBar").style.setProperty("--progress",String(index/2)); if(window.presetAura) window.presetAura(index);
     [...$("presetDots").children].forEach((dot,i)=>dot.classList.toggle("filled",i<=index));
     document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.preset===presetKey)));
   }
@@ -3246,6 +3256,184 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     }
   }
   init();
+})();
+</script>
+<script>
+/* Preset slider: the original "Tide" aura from the look preview (viktor-router-look, style 4), ported as is.
+   WebGL1 fragment shader over the native range input, which keeps keyboard, screen reader and value handling.
+   Without WebGL the bar keeps the plain pearl. Animates only while the bar is on screen. */
+var AURA_COMMON = `
+precision highp float;
+uniform vec2 uRes;uniform float uDpr,uT,uPh,uPos,uVel,uPress,uPulse;uniform vec3 uTrack;
+#define PI 3.14159265
+#define TAU 6.2831853
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*noise(p);p=p*2.03+vec2(17.3,9.1);a*=.5;}return s;}
+vec3 iri(float t){t=fract(t)*4.;vec3 a=vec3(.48,.87,.98),b=vec3(.71,.65,1.),c=vec3(1.,.67,.88),d=vec3(1.,.82,.64);float f=fract(t);f=f*f*(3.-2.*f);
+  if(t<1.)return mix(a,b,f);if(t<2.)return mix(b,c,f);if(t<3.)return mix(c,d,f);return mix(d,a,f);}
+void over(inout vec4 d,vec3 c,float a){a=clamp(a,0.,1.);d.rgb=c*a+d.rgb*(1.-a);d.a=a+d.a*(1.-a);}
+void lay(inout vec4 d,vec4 s){d.rgb=s.rgb+d.rgb*(1.-s.a);d.a=s.a+d.a*(1.-s.a);}
+float sdCap(vec2 p,float x0,float x1,float cy,float r){p.x-=clamp(p.x,x0,x1);p.y-=cy;return length(p)-r;}
+/* pearl: white nacre with lavender shade, thin-film colour at grazing angles, one sharp highlight */
+vec3 pearl(vec3 n,float hue){
+  vec3 L=normalize(vec3(-.42,-.62,.66));
+  float dif=clamp(dot(n,L),0.,1.);
+  float fr=pow(1.-clamp(n.z,0.,1.),1.5);
+  vec3 base=mix(vec3(.775,.765,.895),vec3(1.),smoothstep(.12,.92,dif));
+  vec3 ir=iri(hue+fr*.85+n.x*.22-n.y*.18);
+  vec3 c=mix(base,ir,clamp(fr*1.2,0.,.88));
+  float sp=pow(max(dot(n,normalize(L+vec3(0.,0.,1.))),0.),70.);
+  c+=sp*.95;
+  c+=pow(max(dot(n,normalize(vec3(.55,.62,.5))),0.),7.)*vec3(.12,.06,.03);
+  return min(c,1.);
+}
+void groove(inout vec4 o,vec2 p,float x0,float x1,float cy,float r){
+  float d=sdCap(p,x0,x1,cy,r);float t=(p.y-cy)/r;
+  over(o,mix(vec3(.84,.83,.915),vec3(.955,.95,.98),smoothstep(-1.,.7,t)),smoothstep(.7,-.7,d));
+  over(o,vec3(1.),smoothstep(1.7,.2,abs(d-.9))*smoothstep(-.1,1.,t)*.95);
+  over(o,vec3(.62,.60,.80),smoothstep(1.2,0.,abs(d+.2))*smoothstep(.2,-1.,t)*.42);
+}
+void ticks(inout vec4 o,vec2 p,float r){
+  float x0=uTrack.x,x1=uTrack.y,cy=uTrack.z,kx=mix(x0,x1,uPos);
+  for(int i=0;i<3;i++){float x=mix(x0,x1,float(i)*.5);float d=length(p-vec2(x,cy));
+    over(o,vec3(.66,.64,.82),smoothstep(r+.7,r-.7,d)*.8*smoothstep(10.,22.,abs(x-kx)));}
+}
+void ring(inout vec4 o,vec2 q,float R){ /* answer to a tap: one iridescent ring runs out from the pearl */
+  float r=length(q);float pa=exp(-uPulse*3.2)*smoothstep(1.2,.5,uPulse);float an=atan(q.y,q.x)/TAU;
+  for(int i=0;i<2;i++){float pr=R+uPulse*(105.-40.*float(i));
+    over(o,iri(an+uPulse*.9+.15+.3*float(i)),smoothstep(3.5,0.,abs(r-pr))*pa*(.7-.3*float(i)));
+    over(o,vec3(1.),smoothstep(1.2,0.,abs(r-pr))*pa*.8);}
+}
+void knob(inout vec4 o,vec2 p,vec2 c,float R){
+  R+=1.6*uPress;vec2 q=p-c;float r=length(q);
+  ring(o,q,R);
+  float sh=smoothstep(R+11.,R-6.,length(q-vec2(0.,5.)));
+  over(o,vec3(.38,.32,.62),sh*sh*.36);
+  if(r<R+1.){
+    vec3 n=vec3(q/R,0.);float rr=min(dot(n.xy,n.xy),1.);n.z=sqrt(1.-rr);
+    float sw=noise(q*.2+vec2(uPh*.3,-uPh*.17));
+    vec3 col=pearl(normalize(n+vec3((sw-.5)*.3,(sw-.5)*.24,0.)),.05+sw*.4+uPh*.03);
+    col=mix(col,vec3(1.),smoothstep(.8,1.,rr)*.2);
+    over(o,col,smoothstep(R+.8,R-.8,r));
+  }
+  over(o,vec3(.60,.56,.82),smoothstep(1.1,0.,abs(r-R))*.4);
+}
+/* small four-point glints that drift with the flow and twinkle */
+float glints(vec2 p,float cell,float speed){
+  vec2 g=p/cell;g.x-=uPh*speed;vec2 id=floor(g);float h=hash(id);
+  vec2 off=(vec2(hash(id+3.1),hash(id+7.7))-.5)*.5;vec2 d=(fract(g)-.5-off)*cell;
+  float tw=pow(.5+.5*sin(uT*2.6+h*40.),5.)*step(.5,h);
+  float star=exp(-abs(d.x)*.9)*exp(-abs(d.y)*5.)+exp(-abs(d.y)*.9)*exp(-abs(d.x)*5.);
+  return (star*.8+exp(-dot(d,d)*.9))*tw;}
+vec4 scene(vec2 p);
+void main(){vec2 p=vec2(gl_FragCoord.x,uRes.y*uDpr-gl_FragCoord.y)/uDpr;
+  float ef=smoothstep(0.,16.,p.y)*smoothstep(uRes.y,uRes.y-16.,p.y)*smoothstep(0.,12.,p.x)*smoothstep(uRes.x,uRes.x-12.,p.x);
+  /* a grain of dither keeps the faint haze from banding */
+  gl_FragColor=scene(p)*ef+(hash(gl_FragCoord.xy)-.5)/255.;}
+`;
+var AURA_TIDE = `
+vec4 scene(vec2 p){
+  vec4 o=vec4(0.);float x0=uTrack.x,x1=uTrack.y,cy=uTrack.z,kx=mix(x0,x1,uPos),pw=clamp(uPos,0.,1.)+.25*uPress;
+  float act=1.-smoothstep(kx-10.,kx+10.,p.x);
+  float e=smoothstep(x0-22.,x0+26.,p.x)*smoothstep(x1+6.,x1-26.,p.x)*mix(.5,1.,act)*mix(.55,1.,smoothstep(0.,30.,abs(p.x-kx)));
+  float dy=p.y-cy;float sd=dy<0.?0.:1.;float H=(13.+19.*pw);
+  over(o,iri(p.x/240.-uPh*.05+.2),exp(-dy*dy/(H*H*1.1))*e*.34);
+  for(int l=4;l>=0;l--){
+    float fl=float(l);float dir=mod(fl,2.)<.5?1.:-1.;
+    float k=TAU/(64.+23.*fl);
+    float ph=p.x*k+fl*1.9+sd*(2.1+fl*.7)-uPh*(1.5-.17*fl)*dir;
+    float A=H*e*(1.-.13*fl)*(.30+.70*(.5+.5*sin(ph))*(.75+.25*sin(p.x*k*.37+fl+uPh*.4)))+1.5*e;
+    float slope=H*.5*k;
+    float d=(abs(dy)-A)/sqrt(1.+slope*slope*cos(ph)*cos(ph));
+    float ins=smoothstep(1.,-1.,d)*step(.01,e);
+    vec3 c=iri(p.x/220.+fl*.19+sd*.08-uPh*.04*dir);
+    over(o,vec3(.40,.34,.64),smoothstep(7.,0.,d)*smoothstep(-1.,1.,d)*.14*e);
+    over(o,mix(vec3(1.),c,.4),ins*.20);
+    over(o,c,smoothstep(8.,0.,-d)*ins*.48);
+    over(o,vec3(1.),smoothstep(5.,1.5,-d)*smoothstep(0.,1.5,-d)*ins*.35*(1.-sd));
+    over(o,mix(c,vec3(1.),.75),smoothstep(1.5,.2,abs(d))*step(.01,e)*smoothstep(0.,.1,e));
+  }
+  over(o,vec3(1.),glints(p,14.,.7)*e*smoothstep(H,H*.2,abs(dy)));
+  groove(o,p,x0,x1,cy,3.4);
+  float df=sdCap(p,x0,kx,cy,2.);
+  over(o,mix(iri(p.x/200.-uPh*.08),vec3(1.),.55+.3*sin(p.x*.1-uPh*3.)),smoothstep(.7,-.7,df));
+  ticks(o,p,1.4);
+  knob(o,p,vec2(kx,cy),14.5);
+  return o;
+}`;
+(function(){
+  var root=document.getElementById("presetBar"),input=document.getElementById("presetSlider");
+  var canvas=document.createElement("canvas");canvas.className="aura-canvas";canvas.setAttribute("aria-hidden","true");root.prepend(canvas);
+  var REDUCED=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var gl=null;try{gl=canvas.getContext("webgl",{alpha:true,premultipliedAlpha:true,antialias:false,powerPreference:"low-power"});}catch(e){}
+  if(!gl){canvas.remove();return;}
+  var S={preset:Number(input.value)||0,pos:0,target:0,vel:0,velU:0,press:0,pressT:0,t:2.4,ph:2.4,pulseAt:-99,running:false,raf:0,last:0,dragging:false,pad:54,w:0,h:0,dpr:1,x0:0,x1:0,prog:null};
+  S.pos=S.target=S.preset/2;
+  function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error("Tide: "+gl.getShaderInfoLog(s));return s;}
+  try{
+    var p=gl.createProgram();
+    gl.attachShader(p,sh(gl.VERTEX_SHADER,"attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"));
+    gl.attachShader(p,sh(gl.FRAGMENT_SHADER,AURA_COMMON+AURA_TIDE));
+    gl.bindAttribLocation(p,0,"a");gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+    var u={};["uRes","uDpr","uT","uPh","uPos","uVel","uPress","uPulse","uTrack"].forEach(function(n){u[n]=gl.getUniformLocation(p,n);});
+    S.prog={p:p,u:u};
+    var buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  }catch(e){console.error(e);canvas.remove();return;}
+  root.classList.add("aura");
+  canvas.addEventListener("webglcontextlost",function(e){e.preventDefault();stop();root.classList.remove("aura");canvas.remove();gl=null;});
+  function render(){
+    if(!gl||!S.w)return;
+    var pr=S.prog,u=pr.u;
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.useProgram(pr.p);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+    gl.uniform2f(u.uRes,canvas.width/S.dpr,canvas.height/S.dpr);gl.uniform1f(u.uDpr,S.dpr);
+    gl.uniform1f(u.uT,S.t);gl.uniform1f(u.uPh,S.ph);gl.uniform1f(u.uPos,S.pos);
+    gl.uniform1f(u.uVel,S.velU);gl.uniform1f(u.uPress,S.press);
+    gl.uniform1f(u.uPulse,Math.max(0,S.t-S.pulseAt));gl.uniform3f(u.uTrack,S.x0,S.x1,S.h/2);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+  function resize(){
+    var r=canvas.getBoundingClientRect();if(!r.width)return;
+    S.dpr=Math.min(window.devicePixelRatio||1,2);S.w=r.width;S.h=r.height;
+    var W=Math.round(r.width*S.dpr),H=Math.round(r.height*S.dpr);
+    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}
+    S.x0=S.pad;S.x1=r.width-S.pad;
+    if(!S.running||REDUCED)render();
+  }
+  function step(now){
+    var dt=Math.min(.05,(now-S.last)/1000||.016);S.last=now;
+    /* a soft spring carries the pearl, with a little overshoot so it feels liquid */
+    var k=S.dragging?420:170,c=S.dragging?38:20;
+    S.vel+=(k*(S.target-S.pos)-c*S.vel)*dt;S.pos+=S.vel*dt;
+    S.velU+=(Math.max(-1,Math.min(1,S.vel*.6))-S.velU)*Math.min(1,dt*9);
+    S.press+=(S.pressT-S.press)*Math.min(1,dt*10);
+    S.t+=dt;S.ph+=dt*(.5+1.15*Math.max(0,Math.min(1,S.pos))+1.1*S.press+2*Math.min(1,Math.abs(S.vel)));
+    render();
+  }
+  function loop(){
+    if(S.raf)return;S.last=performance.now();
+    (function f(now){S.raf=0;if(!S.running||document.hidden)return;step(now);S.raf=requestAnimationFrame(f);})(S.last);
+  }
+  function kick(){ /* reduced motion or off screen: follow with still frames */
+    if(S.running&&!REDUCED)return loop();
+    S.pos=S.target;S.vel=S.velU=0;S.press=0;render();
+  }
+  function start(){S.running=true;resize();if(REDUCED)render();else loop();}
+  function stop(){S.running=false;if(S.raf)cancelAnimationFrame(S.raf);S.raf=0;}
+  function commit(i){S.preset=i;S.target=i/2;S.pulseAt=S.t;kick();}
+  /* the range input sits on top and owns the value; the canvas follows the finger while it drags */
+  function at(e){var r=canvas.getBoundingClientRect();return Math.max(-.04,Math.min(1.04,(e.clientX-r.left-S.x0)/(S.x1-S.x0)));}
+  root.addEventListener("pointerdown",function(e){if(input.disabled)return;S.dragging=true;S.pressT=1;S.target=at(e);kick();});
+  root.addEventListener("pointermove",function(e){if(!S.dragging)return;S.target=at(e);kick();});
+  function up(){if(!S.dragging)return;S.dragging=false;S.pressT=0;commit(Number(input.value));}
+  root.addEventListener("pointerup",up);root.addEventListener("pointercancel",up);root.addEventListener("lostpointercapture",up);
+  /* renderPreset calls this whenever the preset changes (keys, stop buttons, drag) */
+  window.presetAura=function(i){if(S.dragging){S.preset=i;return;}if(i!==S.preset||S.target!==i/2)commit(i);};
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas);else window.addEventListener("resize",resize);
+  if(window.IntersectionObserver)new IntersectionObserver(function(en){en[en.length-1].isIntersecting?start():stop();}).observe(root);else start();
+  document.addEventListener("visibilitychange",function(){if(!document.hidden&&S.running&&!REDUCED)loop();});
 })();
 </script>
 </body>
