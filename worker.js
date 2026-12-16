@@ -701,10 +701,11 @@ export default {
     // File routes share the existing authenticated project namespace and read
     // CSRF check. Require JSON on their writes too (including PUT) without
     // changing the behavior of any existing routes.
-    const fileMatch = path.match(/^\/api\/projects\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/files(\/move)?$/);
+    const fileMatch = path.match(/^\/api\/projects\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(?:files(\/move)?|(apply-edits|revert-edits|run-python))$/);
     if (fileMatch) {
       if (method !== "GET" && !request.headers.get("Content-Type")?.startsWith("application/json"))
         return json({ error: "Use a same-origin JSON request" }, 403);
+      fileMatch[2] = fileMatch[2] || (fileMatch[3] ? "/" + fileMatch[3] : undefined);
       const response = await projectFilesRoute(request, env, url, fileMatch);
       if (!await signedIn(request, await authRow(env), env))
         return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
