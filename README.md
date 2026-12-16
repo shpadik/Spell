@@ -426,3 +426,65 @@ surface above chat. Settings groups saved job defaults under Jobs, connection ac
 delivery defaults under Connections, and password/devices under Account with optional
 Diagnostics. Persistent Mode scrolls with Jobs rather than occupying every tab. The existing
 pearl kit, keyboard tabs and explicit save/discard safeguards are unchanged.
+
+## Backend virtual files (IDE Part 1)
+
+The authenticated File API stores virtual files in D1; it does not change the
+page, serve file contents as HTML/JavaScript, run code, or contact an AI.
+Paths and content are returned as JSON data only.
+
+| Method | Route | Request / result |
+| --- | --- | --- |
+| GET | `/api/projects/:projectId/files` | `{ files: [...] }`, ordered by path; each file has `id`, `path`, `content`, `language`, `size_bytes`, `updated_at` |
+| GET | `/api/projects/:projectId/files?seed=1` | Atomically creates `index.html`, `style.css`, `app.js` only when the job has zero files |
+| PUT | `/api/projects/:projectId/files` | `{ path, content }` → `{ ok: true, file }`; upserts without changing an existing file's ID |
+| PATCH | `/api/projects/:projectId/files/move` | `{ oldPath, newPath, overwrite?: true }` → `{ ok: true, file }`; collision is 409 unless explicitly overwritten |
+| DELETE | `/api/projects/:projectId/files` | `{ path }` → `{ ok: true, deleted: 0 or 1 }` |
+
+Use the existing HttpOnly `vr_session` cookie (`router_auth` /
+`router_sessions`). All file routes use the existing same-origin checks, including
+GET/seed; writes additionally require `Content-Type: application/json`.
+Unauthenticated requests return 401, cross-origin/non-JSON writes 403, invalid
+paths/body 400, oversized content/body 413, missing jobs/move sources 404, and
+file-cap/rename conflicts 409. Like the rest of this single-workspace app,
+all signed-in password holders can access all jobs.
+
+Backslashes become slashes, leading `/` and `./` prefixes are removed and repeated
+slashes collapsed. Empty paths, paths longer than 240 characters, `..` anywhere,
+control characters, internal `.` segments and directory-only trailing slashes are
+rejected. Content is limited to **204800 UTF-8 bytes** per file; a job can have
+**100 files**. Existing files remain editable at that cap. Extensions are
+case-insensitive: html/css/js/ts/json/py/md/sql/txt map to editor language IDs;
+unknown extensions, extensionless names and dotfiles use `plaintext`.
+
+`migrations/0001_project_files.sql` is an idempotent D1 migration. The Worker also
+creates exactly the same tables/indexes lazily on authenticated File API access,
+matching the app's existing schema convention and preserving zero-install,
+zero-build operation. No live migration is part of this change.
+Both new tables reference `router_projects(id)` with `ON DELETE CASCADE`, so
+deleting a job through the existing container route removes its files and history.
+
+Every successful seed/upsert/move/delete commits before/after snapshots in the
+same D1 batch as the files. Since these routes have no chat message parameter,
+`message_id` is a server-generated **`file:<UUID>` operation ID**, not a foreign
+key to Chat. Seed rows share one ID; moves record removal of the old path and
+creation/replacement at the new path under one ID, including overwritten content.
+Null previous/new content means creation/deletion; empty content stays an empty
+string. Missing deletes and same-path moves do not add history. These snapshots
+are storage for later revert work, not a new history/revert endpoint.
+The list response streams JSON one file at a time to avoid a second full-size
+serialized copy; the public contract remains a single `{ files: [...] }` response.
+
+Checks (Node 22, no app dependencies):
+
+```sh
+node --test test/project-files.test.mjs
+node --test test/*.test.mjs
+WORKERD_TEST_MODULES=/tmp/router-workerd/node_modules node test/workerd-files.cjs
+```
+
+The tests include real SQLite transaction rollback, migration/runtime schema
+parity, and actual local workerd/D1 concurrency for seeding and the 100-file cap.
+They use fabricated accounts/files, not live D1. Cloudflare production CPU
+measurements, especially listing 100 maximum-size files, are not established by
+these local tests.
