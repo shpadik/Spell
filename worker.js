@@ -1,6 +1,7 @@
 // Parked single-workspace chat; add-on webhooks are stored and counted only.
 // The one page: chat, credits, webhooks and settings (Settings is a sheet, not a route).
 import APP_PAGE from "./chat.html";
+import { projectFilesRoute } from "./project-files.mjs";
 import { webhookChat, chatCallback, jobChat } from "./webhook-chat.js";
 import { integrationsSchema, resetEndpointIntegrations } from "./workspace-integrations.mjs";
 import { webhookMetadata } from "./webhook-metadata.mjs";
@@ -697,6 +698,18 @@ export default {
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // Reads are private too. Do not loosen the parked webhook route switch.
     if ((workspaceChatRoute || jobsRoute || apiSettingsRoute) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    // File routes share the existing authenticated project namespace and read
+    // CSRF check. Require JSON on their writes too (including PUT) without
+    // changing the behavior of any existing routes.
+    const fileMatch = path.match(/^\/api\/projects\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/files(\/move)?$/);
+    if (fileMatch) {
+      if (method !== "GET" && !request.headers.get("Content-Type")?.startsWith("application/json"))
+        return json({ error: "Use a same-origin JSON request" }, 403);
+      const response = await projectFilesRoute(request, env, url, fileMatch);
+      if (!await signedIn(request, await authRow(env), env))
+        return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
+      return response;
+    }
     if (apiSettingsRoute) return settings(request, env, url, true);
     if (jobsRoute) {
       const response = await routerJobsRoute(request, env, url, ctx, jobDeps());
