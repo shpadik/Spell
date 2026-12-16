@@ -55,3 +55,6 @@ jobs:
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-activity.cjs
       - name: Browser account, Files and Usage
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-account.cjs
+
+      - name: Chat controls, measured completion time, uncapped text and older chat navigation
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-chat-controls.cjs
