@@ -698,3 +698,15 @@ test("edit-bases returns pre-apply snapshots for applied paths only, across subs
   assert.equal((await call(base + "/edit-bases?messageId=" + message.id, { method: "POST", body: {} })).status, 404);
   assert.equal((await call("/api/projects/" + crypto.randomUUID() + "/edit-bases?messageId=x")).status, 404);
 });
+
+test("chat list groups chats under the job their messages were sent from, read-only", async () => {
+  const plain = await (await send()).json();
+  const bound = await (await send({ project_id: project })).json();
+  const threads = (await (await call("/api/chat/threads")).json()).threads;
+  const byID = Object.fromEntries(threads.map(t => [t.id, t.project_id]));
+  assert.equal(byID[bound.thread.id], project);
+  assert.equal(byID[plain.thread.id], null);
+  // Listing never rewrites a chat: both remain separate, each with its own message.
+  for (const id of [plain.thread.id, bound.thread.id])
+    assert.equal((await (await call("/api/chat/threads/" + id)).json()).messages.filter(m => m.role === "user").length, 1);
+});
