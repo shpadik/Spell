@@ -1,6 +1,6 @@
 // Bounded, purpose-specific GitHub REST operations. Never a URL proxy or shell.
 import { githubAPI, githubRepositoryAccess, githubReadResource, githubConnection,
-  githubDestinations, githubSessionHash, githubSessionActive, validPath, validRef } from "./github-connection.mjs";
+  githubDestinations, githubDestinationAllowed, githubSessionHash, githubSessionActive, validPath, validRef } from "./github-connection.mjs";
 const q = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
 const bad = message => { throw Object.assign(new Error(message), { status: 400 }); };
 const SHA = /^[a-f0-9]{40}$/;
@@ -210,7 +210,7 @@ export async function githubOwnerActions(request, env, url, data) {
     const target = (await githubDestinations(env)).find(item => item.id === row.destination_id &&
       item.binding === row.destination_hash && item.eligible);
     if (row.expires_at <= Date.now() || !await githubSessionActive(env, approvingSession) || !current || current.generation !== row.generation || !await githubSessionActive(env, row.session_hash) ||
-        !target || !current.destinations.some(item => item.id === target.id && item.binding === target.binding))
+        !githubDestinationAllowed(current, target))
       bad("Approval authority changed. Ask in chat again.");
     return current;
   };
