@@ -82,10 +82,11 @@ export async function githubDeliveryAllowed(env, id, destination, payload) {
 function readRequest(answer) {
   if (typeof answer !== "string" || !answer.trim().startsWith("```router_github")) return null;
   if (answer.length > 8192) return { invalid: true };
-  const match = /^```router_github\s*\n([\s\S]*?)\n```\s*$/.exec(answer.trim());
-  if (!match) return { invalid: true };
+  const text = answer.trim(), newline = text.indexOf("\n");
+  if (newline < 0 || text.slice(0, newline).trimEnd() !== "```router_github" ||
+      !text.endsWith("\n```")) return { invalid: true };
   try {
-    const value = JSON.parse(match[1]);
+    const value = JSON.parse(text.slice(newline + 1, -4));
     if (!value || Object.keys(value).length !== 1 || !Array.isArray(value.requests) ||
         !value.requests.length || value.requests.length > 3) return { invalid: true };
     return value;

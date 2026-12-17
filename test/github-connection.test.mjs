@@ -371,7 +371,7 @@ test("current-scope replay is retained only for approved destinations and owner 
 });
 test("malformed/oversized tool blocks are rejected; concurrent callbacks read once", async () => {
   await connect(); await send(); const payload = latest();
-  for (const answer of ["```router_github\nno\n```", toolAnswer([]),
+  for (const answer of ["```router_github\nno\n```", "```router_github\n" + " ".repeat(8000) + "\n``", toolAnswer([]),
     toolAnswer(Array(4).fill(readRequest())), "```router_github\n" + "x".repeat(8200) + "\n```"])
     assert.equal((await finish(payload, answer)).status, 400);
   const count = receipts.length;
