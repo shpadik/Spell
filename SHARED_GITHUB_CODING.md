@@ -109,7 +109,53 @@ Router never executes a shell, installs repo dependencies, imports repo scripts
 or runs repository tests in its own credentialed runtime. A `run_tests` request
 is owner-gated and pinned to a 40-character immutable commit.
 
-### Immediately usable manual path (no remote resource required)
+### Included runnable local executor (no remote resource required)
+
+`integrations/github_test_runner.py` executes **real Node tests**, not a fabricated
+receipt. On a disposable credential-free **x86_64 Linux** host, prerequisites are
+Python 3, trusted Node 22.8+, util-linux `unshare`, `ldd` and libseccomp. User,
+mount, PID, IPC, UTS and network namespaces must be enabled; unavailable
+isolation fails closed. No install, HTTP listener, cloud resource or service
+binding is created by running the script.
+
+Save a source-only snapshot using the version-1 envelope below, then run:
+
+```sh
+python3 integrations/github_test_runner.py --run snapshot.json
+# Or supply that same JSON through stdin, never credentials:
+python3 integrations/github_test_runner.py --run - < snapshot.json
+python3 -m unittest discover -s tests -p test_github_test_runner.py -v
+```
+
+It accepts only `node --test`, optionally followed by exact supplied test-file
+paths. It does not run shell strings, npm install, arbitrary executable commands
+or downloaded binaries. Each run copies only the trusted Node executable/linked
+libraries and supplied source into a fresh chroot (no host mounts, `.git`,
+`/proc`, environment, credentials or directory descriptors). Source/runtime are
+read-only; scratch is a private 16 MiB tmpfs. It clears capabilities and uid-0
+special privilege, sets no-new-privileges, and applies inherited seccomp rules:
+no network sockets, namespace/mount/chroot changes, tracing, privilege changes,
+or subprocess creation; only runtime threads can clone. It uses a 64 MiB V8 heap,
+2 GiB address-space ceiling, 3 CPU seconds, 8-second wall deadline, bounded
+file descriptors/file size/output and one fresh namespace lifetime.
+
+The stdout JSON contains the actual exit code and bounded output. Setup failures,
+failing assertions, CPU limits and output limits cannot become passing receipts.
+This shares the host kernel (like a container), not a hardware VM. Use a
+disposable credential-free host, keep its kernel/runtime updated and use a VM
+for a stronger adversarial boundary. Only small offline Node tests are supported;
+no network/dependency downloads, child-process-based tests or arbitrary test stacks.
+This is a runnable **local path**, not a publicly reachable execution service.
+
+Offline verification executes five actual Node assertions, including absent host
+environment/filesystem, denied network sockets and denied child-process creation.
+It also executes a failing assertion and an infinite loop, both reported as
+failures. An ordinary Router callback fixture obtains a real isolated test
+receipt before opening a synthetic draft PR. These are real local test
+executions, **not live GitHub or live Viktor-model verification**.
+
+### Alternative disposable-machine/container path
+
 
 On a **disposable, credential-free machine** you control, download/export the
 reviewed commit separately. Do not carry a Git credential helper, `.git`,
@@ -141,11 +187,11 @@ lockfile in the trusted image, without credentials.
 Tell chat the exact commit, command, exit code and limitations. Manual reports
 are not Router-verified runner receipts. A pending run is never a passed test.
 
-### Optional automated runner adapter (not provisioned by this change)
+### Optional automated runner service (not provisioned by this change)
 
 Bind an independently secured service as **`ROUTER_GITHUB_TEST_RUNNER`**.
 This is a Cloudflare service binding, **not a URL or secret passed by the model**.
-An operator must supply a real credential-free sandbox/VM execution service;
+An operator must supply a private service/transport around a real credential-free sandbox/VM executor (the included local executor is an equivalent local path, not a remote service);
 an ordinary credentialed Worker is **not** an acceptable executor.
 
 The fixed internal `POST https://runner.invalid/run` request contains only:

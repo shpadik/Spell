@@ -1867,7 +1867,8 @@ if ("serviceWorker" in navigator) {
       candidate_generation: githubState.candidate.generation,
       repository_ids: selection.repositories.map(repo => repo.id),
       destinations: selection.destinations.map(destination => ({ id: destination.id, binding: destination.binding })),
-      share_with_models: true
+      share_with_models: true,
+      repository_mode: $("githubAllRepositories").checked ? "all" : "selected"
     });
   };
   async function loadGithubApprovals() {

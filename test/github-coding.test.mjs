@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 import { codingFixture, NEXT, TOKEN } from "./github-coding-fixture.mjs";
 import { DESTINATION, SHA, toolAnswer, consentBody, reviewGithub, readRequest } from "./github-fixture.mjs";
@@ -163,4 +164,30 @@ test("inventory limits and malformed PAT fail closed without secret disclosure",
   env.ROUTER_GITHUB_TOKEN=TOKEN;
   fixture.state.repos=Array.from({length:100},(_,i)=>({id:i+1,full_name:"fixture-org/repo"+i,default_branch:"main"}));
   assert.equal((await call("/api/github/prepare",{body:{}})).status,403);
+});
+
+test("ordinary callback can retrieve a real offline isolated test receipt before opening a fixture PR", async t => {
+  const probe = spawnSync("unshare", ["-Urnmipf", "true"]);
+  if (probe.status !== 0) { t.skip("Linux namespace execution is unavailable; no real tests ran"); return; }
+  fixture.state.content = "import test from 'node:test';import assert from 'node:assert/strict';test('actual isolated fixture',()=>assert.equal(2+2,4));console.log('REAL_ISOLATED_CHAT_TEST');";
+  env.ROUTER_GITHUB_TEST_RUNNER = {fetch: async (url, init) => {
+    const executed = spawnSync("python3", ["integrations/github_test_runner.py", "--run", "-"], {
+      input: init.body, encoding:"utf8", timeout:15000, maxBuffer:64000,
+      env:{PATH:process.env.PATH,LANG:"C.UTF-8"},
+    });
+    assert.equal(executed.status, 0, executed.stdout + executed.stderr);
+    return Response.json(JSON.parse(executed.stdout));
+  }};
+  await connect(); await send();
+  const pending = await request(action("run_tests", {ref:SHA,command:"node --test src/worker.js"}));
+  const approved = await call("/api/github/approvals/decide", {body:{id:pending.approval_id,decision:"approve"}});
+  assert.equal(approved.status,200,await approved.clone().text());
+  const receipt = await request(action("approval_status",{id:pending.approval_id}));
+  assert.equal(receipt.result.exit_code,0);
+  assert.match(receipt.result.output,/REAL_ISOLATED_CHAT_TEST/);
+  assert.match(receipt.result.output,/# pass 1/);
+  const pr = await request(action("create_pull_request",{branch:"router/real-offline-test",base:"main",
+    title:"Fixture PR after real isolated test",body:"Actual offline fixture test at " + SHA + "; exit code 0. GitHub/model remain synthetic."}));
+  assert.equal(pr.number,7);
+  assert.equal((await finish(latest(),"Actual isolated fixture test passed; synthetic draft PR opened")).status,200);
 });

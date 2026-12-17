@@ -67,6 +67,22 @@ async function newChat(){await page.locator("#openHistory").click();await page.l
   assert.ok(receipts.provider_mutations.some(m=>m.path.endsWith("/pulls")&&m.body.draft===true));
   assert.ok(!data.includes("github_pat_"));assert.ok(!receipts.provider_paths.some(p=>p.includes("/repos/excluded")));
   if(out)fs.writeFileSync(path.join(out,"ordinary-chat-receipts.json"),JSON.stringify(receipts,null,2));
+  // Exercise the real Confirm handler: an earlier independent review found
+  // it sent current IDs but omitted all-mode, which backend-only tests missed.
+  for (const mode of ["all", "selected"]) {
+    await settings();
+    await page.locator("#githubConnect").click();await page.locator("#githubPrepare").click();
+    await page.locator("#githubReview:not([hidden])").waitFor();
+    if (mode === "all") await page.locator("#githubAllRepositories").check();
+    else await page.locator("#githubRepositoryChoices input").first().check();
+    await page.locator("#githubDestinationChoices input:not(:disabled)").first().check();
+    await page.locator("#githubConsent").check();await page.locator("#githubConfirm").click();
+    await page.locator("#githubReview").waitFor({state:"hidden"});
+    const status=await(await page.request.get(BASE+"/api/github")).json();
+    assert.equal(status.repository_mode,mode,"actual UI Confirm must persist chosen repository mode");
+    await page.locator("#githubConnection").scrollIntoViewIfNeeded();await shot("saved-"+mode+"-policy");
+    await page.locator("#closeSettings").click();
+  }
   await settings();page.once("dialog",d=>d.accept());await page.locator("#githubDisconnect").click();
   await page.locator("#githubDisconnect").waitFor({state:"hidden"});await page.locator("#closeSettings").click();
   await ask("Read fixture-org/router again",/Start small/);await shot("disconnected-access-stopped");

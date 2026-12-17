@@ -22,6 +22,7 @@ jobs:
         run: |
           python3 -m py_compile integrations/viktor_counterpart.py tests/test_viktor_counterpart.py test/counterpart-fixture.py
           python3 -m unittest discover -s tests -p 'test_viktor_counterpart.py' -v
+          python3 -m unittest discover -s tests -p 'test_github_test_runner.py' -v
           python3 integrations/viktor_counterpart.py --config example --dry-run
       - name: Install isolated workerd test tooling
         run: npm install --prefix "$RUNNER_TEMP/router-workerd" miniflare@5.20261208.1 esbuild@0.28.2
