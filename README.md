@@ -133,9 +133,11 @@ The add-on and backup checker still do one manual-redirect **HEAD** with a 900 m
 | `GET /dashboard`, browser `GET /settings` | Old pages: `302` to `/#settings` (the Settings sheet). |
 | `GET /chat` | Old Chat address: `302` to `/`, query kept; the browser keeps the `#chat-id`. |
 | `GET /auth/status` | Configured/authenticated/legacy-upgrade state; no hashes or tokens. |
-| `POST /auth/setup` | First claim only; `{password,confirm_password}`. |
-| `POST /auth/login` | `{password}`; legacy owner only may use `{legacy_pin}` to upgrade. |
-| `POST /auth/migrate` | Current legacy session + same-origin JSON; password replacement and session rotation. |
+| `POST /auth/setup` | Private first claim only: `{setup_key,email,password,confirm_password,display_name?}`; requires the configured server-side setup digest. |
+| `POST /auth/claim-owner` | Private legacy claim: setup key, account fields and existing `current_password` / `legacy_pin` proof; preserves data and revokes shared sessions. |
+| `POST /auth/login` | Private owner: `{email,password}`. Legacy `{password}` / `{legacy_pin}` compatibility never confers the private-owner role. |
+| `POST /auth/migrate` | Legacy-session alias for private claim; also requires setup key and existing credential proof, plus its unexpired-session guard. |
+| `POST /auth/profile` | Private owner session + same-origin JSON; editable `{display_name}` only. |
 | `POST /auth/logout` | Invalidates only the current session, not a newer device. |
 | `/credits`, `/webhooks`, `/settings` (fetch) | Existing protected JSON APIs used by the Settings sheet; retired `change_pin` refuses with 410. |
 | `GET /api/chat/status`, `/models` | Protected connection status and configured exact catalog. |
