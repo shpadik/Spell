@@ -16,6 +16,12 @@ if (process.env.PREVIEW_LEGACY_PIN === "1") {
   env.DB.db.exec(`CREATE TABLE router_auth (id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT NOT NULL,pin_hash TEXT NOT NULL,session_hash TEXT,expires_at INTEGER NOT NULL DEFAULT 0,failed_attempts INTEGER NOT NULL DEFAULT 0,locked_until INTEGER NOT NULL DEFAULT 0)`);
   env.DB.db.prepare("INSERT INTO router_auth (id,salt,pin_hash) VALUES (1,?,?)").run("legacy-fixture",pbkdf2Sync("135790","legacy-fixture",10000,32,"sha256").toString("hex"));
 }
+// Opt-in shared-password migration fixture; invented credentials, local SQLite only.
+if (process.env.PREVIEW_SHARED_PASSWORD === "1") {
+  await worker.fetch(new Request("http://localhost/auth/status"), env, executionContext());
+  env.DB.db.prepare("INSERT INTO router_auth (id,salt,pin_hash,credential_version) VALUES (1,?,?,1)")
+    .run("shared-fixture",pbkdf2Sync("synthetic-shared-workspace-password","shared-fixture",10000,32,"sha256").toString("hex"));
+}
 // Explicit local-only fixture: no real webhook or agent is contacted.
 const workspaceFixture = process.env.PREVIEW_WORKSPACE === "1";
 if (workspaceFixture) {

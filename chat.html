@@ -688,9 +688,11 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     </div>
     <div id="claimPasswordField" hidden>
       <label class="field-label" for="claimPassword">Existing workspace password</label>
-      <input class="field-input" id="claimPassword" name="current_password" type="password" autocomplete="current-password" maxlength="4096" disabled>
+      <input class="field-input" id="claimPassword" name="current_password" type="password" autocomplete="current-password" maxlength="4096" aria-describedby="claimPasswordHelp claimCredentialErr" disabled>
+      <p class="help" id="claimPasswordHelp">Use the password previously used to unlock this workspace, not the private setup key or your new password.</p>
     </div>
-    <div id="legacyField" hidden><label class="field-label" for="legacyPin">Current access code · one-time upgrade</label><input class="field-input" id="legacyPin" name="legacy_pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
+    <div id="legacyField" hidden><label class="field-label" for="legacyPin">Current access code · one-time upgrade</label><input class="field-input" id="legacyPin" name="legacy_pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" aria-describedby="claimCredentialErr" disabled></div>
+    <p class="error" id="claimCredentialErr" role="alert"></p>
     <div id="passwordFields">
       <label class="field-label" for="password">Your password</label>
       <input class="field-input" id="password" name="password" type="password" minlength="8" maxlength="1024" autocomplete="new-password" placeholder="8+ characters" aria-describedby="passwordHint passwordCount" required>
@@ -2904,23 +2906,45 @@ if ("serviceWorker" in navigator) {
     const n = [...$("password").value.normalize("NFC").trim().replace(/\s+/gu," ")].length;
     $("passwordCount").textContent = n + " characters · 8 minimum";
   };
+  // Feedback describes a submitted attempt, not the value now being edited.
+  let gateRevision = 0;
+  function clearGateFeedback() {
+    $("gateErr").textContent = ""; $("claimCredentialErr").textContent = "";
+    for (const id of ["claimPassword","legacyPin"]) $(id).removeAttribute("aria-invalid");
+  }
+  $("gateForm").addEventListener("input", () => { gateRevision++; clearGateFeedback(); });
   $("gateForm").onsubmit = async e => {
     e.preventDefault(); if (ownerSet === null) return;
-    const mode = gateMode;
+    const mode = gateMode, revision = gateRevision;
     let payload = {email:$("ownerEmail").value,password:$("password").value,confirm_password:$("confirmPassword").value};
     if (mode !== "login") Object.assign(payload, { setup_key:$("ownerSetupKey").value, display_name:$("ownerDisplayName").value });
     if (mode === "claim") {
       if (legacyOwner) payload.legacy_pin = $("legacyPin").value;
       else payload.current_password = $("claimPassword").value;
     }
-    $("gateErr").textContent = ""; $("unlock").disabled = true;
+    clearGateFeedback(); $("unlock").disabled = true;
     try {
       await post(mode === "login" ? "/auth/login" : mode === "claim" ? "/auth/claim-owner" : "/auth/setup", payload);
       // Keep the submitted fields intact until this page load so password managers can
       // detect a successful sign-in/save. No credential is put in a URL or storage.
       location.replace("/?signed-in=1" + location.hash);
     } catch(err) {
-      $("gateErr").textContent = err.message; $("unlock").disabled = false;
+      $("unlock").disabled = false;
+      if (revision === gateRevision) {
+        const proofError = mode === "claim" && (
+          err.message === "Enter the existing password or legacy code to preserve ownership." ||
+          err.message === "The existing credential was not accepted."
+        );
+        // A populated value can be unusable after server normalization. Do not
+        // call it empty or reveal any more than the existing generic rejection.
+        $(proofError ? "claimCredentialErr" : "gateErr").textContent = proofError && err.message.startsWith("Enter the existing")
+          ? "The existing credential could not be used. Re-enter the password or access code previously used for this workspace."
+          : err.message;
+        if (proofError) {
+          const field = $(legacyOwner ? "legacyPin" : "claimPassword");
+          field.setAttribute("aria-invalid","true"); field.focus();
+        }
+      }
       // If setup was claimed elsewhere, make that state obvious.
       recheckGate();
     } finally { payload = null; }
