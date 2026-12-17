@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Browser contract checks against the real Worker with local webhook/callback fixtures.
 // Every chat runs as Viktor (skills and workspace files) with planning off; there is no Answer style switch.
 // No paid agent, workspace skills or provider is contacted.
@@ -9,7 +10,7 @@ const root=path.join(__dirname,".."),out=process.env.PROOF_DIR;
 const password=require("node:crypto").randomBytes(18).toString("base64url"); // Ephemeral local fixture; never a real credential.
 async function login(page){
   await page.goto("http://localhost:8799");
-  await page.locator("#password").fill(password);
+  await fillOwnerCredentials(page);await page.locator("#password").fill(password);
   if(await page.locator("#confirmPassword").isVisible())await page.locator("#confirmPassword").fill(password);
   await page.locator("#unlock").click(); // Sign-in is on the chat home page.
   await page.locator("#openModel").filter({hasText:"Claude Fable 5.2"}).waitFor();

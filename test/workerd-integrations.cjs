@@ -20,6 +20,7 @@ async function eventually(read,predicate){
  try{
   const auth=await call("/auth/setup",{cookie:"",body:{password:PASSWORD,confirm_password:PASSWORD}});
   state.cookie=auth.headers.get("Set-Cookie").split(";")[0];
+  await (await mf.getD1Database("DB")).prepare("UPDATE router_auth SET owner_email=NULL").run(); // Legacy shared-owner fixture.
   assert.equal((await call("/api/chat/connection",{body:{url:DESTINATION}})).status,200);
   assert.equal((await(await call("/api/integrations")).json()).owner_unlocked,false);
   assert.equal((await call("/api/integrations/primary/github/check",{body:{resource_id:"repo"}})).status,403);

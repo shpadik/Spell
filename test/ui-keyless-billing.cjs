@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // All browser/account data is invented. No production requests or credentials.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
@@ -22,7 +23,7 @@ async function openDashboard(page){
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(String(e)));
   await page.goto("http://localhost:8818");await page.locator("#unlock:not([disabled])").waitFor();
   const password=require("node:crypto").randomBytes(18).toString("base64url");
-  await page.locator("#password").fill(password);await page.locator("#confirmPassword").fill(password);await page.locator("#unlock").click();
+  await fillOwnerCredentials(page);await page.locator("#password").fill(password);await page.locator("#confirmPassword").fill(password);await page.locator("#unlock").click();
   await appReady(page);await openDashboard(page);
   async function shots(state){
    for(const width of [1440,768,390,320]){

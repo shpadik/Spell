@@ -724,7 +724,7 @@ export async function routerJobsRoute(request, env, url, ctx, deps) {
   if (path === "/api/orchestrator" || path.startsWith("/api/orchestrator/")) return orchestratorRoute(request, env, url, ctx, deps, cold);
   if (path === "/api/integrations" || path.startsWith("/api/integrations/")) {
     await deps.chat.schema(env);
-    return integrationsRoute(request, env, url, ctx, deps, await poolEndpoints(env, deps));
+    return integrationsRoute(request, env, url, ctx, { ...deps, integrationEndpoints: () => poolEndpoints(env, deps) }, await poolEndpoints(env, deps));
   }
   if (path === "/api/projects") {
     if (method === "GET") {

@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Local-only callback/recovery regression. No live webhook or model is contacted.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { spawn } = require("node:child_process");
@@ -31,7 +32,7 @@ fs.mkdirSync(out, { recursive: true });
       page.on("request", r => { if (r.method() === "POST" && r.url().endsWith("/api/chat/send")) sends++; });
       await page.goto("http://localhost:8796/");
       await page.locator("#unlock:not([disabled])").waitFor();
-      await page.locator("#password").fill("local-poll-recovery-fixture");
+      await fillOwnerCredentials(page);await page.locator("#password").fill("local-poll-recovery-fixture");
       if (await page.locator("#confirmPassword").isVisible())
         await page.locator("#confirmPassword").fill("local-poll-recovery-fixture");
       await page.locator("#unlock").click();

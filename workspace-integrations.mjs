@@ -1,3 +1,4 @@
+import { ownerAccount, ownerSession, ownerPolicy, ownerConfigured } from "./owner-account.mjs";
 // Deterministic read-only provider bridge. Ordinary Chat/model output is never proof.
 // Provider credentials stay at the source owner's Viktor connection.
 export const PROVIDERS = Object.freeze({ github: "GitHub", cloudflare: "Cloudflare MCP" });
@@ -124,15 +125,16 @@ async function registry(env) {
             new Set(policy.resources.map(r => r.id)).size !== policy.resources.length) throw Error();
       }
       endpoints.add(row.endpoint_id); ids.add(row.source_id);
-      sources.push({ ...row, policy_hash: await digest(JSON.stringify(row) + "|" + (env.ROUTER_INTEGRATIONS_OWNER_KEY_SHA256 || "")) });
+      sources.push({ ...row, policy_hash: await digest(JSON.stringify(row) + "|" + (await ownerPolicy(env))) });
     }
     return { sources, error: false };
   } catch { return { sources: [], error: true }; }
 }
-const keyConfigured = env => HEX.test(env.ROUTER_INTEGRATIONS_OWNER_KEY_SHA256 || "");
+const keyConfigured = ownerConfigured;
 async function ownerAccess(request, env) {
+  if (await ownerAccount(env)) return ownerSession(request, env);
   const key = request.headers.get("X-Router-Integration-Key");
-  return keyConfigured(env) && typeof key === "string" && key.length >= 32 && key.length <= 256 &&
+  return await keyConfigured(env) && typeof key === "string" && key.length >= 32 && key.length <= 256 &&
     equal(await digest(key), env.ROUTER_INTEGRATIONS_OWNER_KEY_SHA256);
 }
 function approvedSource(sources, endpoint) {
@@ -204,8 +206,17 @@ async function readJSON(request) {
   try { return { data: JSON.parse(new TextDecoder().decode(all)) }; }
   catch { return { response: reply({ error: "Invalid JSON." }, 400) }; }
 }
-async function dispatch(env, endpoint, payload) {
+async function dispatch(env, endpoint, payload, request, deps) {
   try {
+    // Recheck immediately before the side effect, not only after responding to the browser.
+    const current = (await deps.integrationEndpoints()).find(e => e.id === endpoint.id);
+    const { sources } = await registry(env), source = approvedSource(sources, current);
+    if (!await deps.stillSignedIn(request, env) || !await ownerAccess(request, env) ||
+        !source || current._url !== endpoint._url || !permittedActions(source.providers[payload.provider]).includes(payload.action) ||
+        !source.providers[payload.provider]?.resources.some(r => r.id === payload.resource_id && JSON.stringify(resourceBody(payload.provider,r)) === JSON.stringify(payload.resource))) {
+      await q(env, "UPDATE router_provider_checks SET status='error' WHERE request_id=? AND status='pending'", payload.request_id).run();
+      return;
+    }
     const response = await fetch(endpoint._url, { method: "POST", redirect: "manual",
       signal: AbortSignal.timeout(10000), headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     if (!response.ok) await q(env, `UPDATE router_provider_checks SET status='error'
@@ -213,10 +224,15 @@ async function dispatch(env, endpoint, payload) {
   } catch { /* Network uncertainty: keep pending to expiry, never automatically resend or log capabilities. */ }
 }
 export async function integrationsRoute(request, env, url, ctx, deps, endpoints) {
+  // Consume bounded bodies before authorizing: a stalled body must not preserve a revoked session.
+  const parsed = request.method === "POST" ? await readJSON(request) : null;
+  if (parsed?.response) return parsed.response;
+  if (!await deps.stillSignedIn(request, env)) return reply({ error:"Your session ended. Sign in again.", code:"session_ended" },401);
+  endpoints = await deps.integrationEndpoints();
   await integrationsSchema(env);
   const { sources, error } = await registry(env), unlocked = await ownerAccess(request, env);
   if (url.pathname === "/api/integrations" && request.method === "GET") {
-    if (request.headers.has("X-Router-Integration-Key") && !unlocked) return reply({ error: "Owner access key required." }, 403);
+    if (!await ownerAccount(env) && request.headers.has("X-Router-Integration-Key") && !unlocked) return reply({ error: "Owner access key required." }, 403);
     const publicEndpoints = [];
     for (const [index, endpoint] of endpoints.entries()) {
       const source = approvedSource(sources, endpoint), integrations = {};
@@ -230,7 +246,7 @@ export async function integrationsRoute(request, env, url, ctx, deps, endpoints)
       publicEndpoints.push({ id: endpoint.id, label: endpoint.id === "primary" ? "Primary workspace" : `Pool workspace ${index}`,
         eligible: endpoint.eligible, integrations });
     }
-    return reply({ owner_unlocked: !!unlocked, activation_required: !keyConfigured(env) || !sources.length,
+    return reply({ owner_unlocked: !!unlocked, activation_required: !await keyConfigured(env) || !sources.length,
       configuration_error: error, endpoints: publicEndpoints });
   }
   const match = url.pathname.match(/^\/api\/integrations\/(primary|[a-f0-9-]{36})\/(github|cloudflare)(?:\/(check|run))?$/);
@@ -245,7 +261,6 @@ export async function integrationsRoute(request, env, url, ctx, deps, endpoints)
   if (request.method !== "POST" || !["check", "run"].includes(action)) return reply({ error: "Integration route not found." }, 404);
   const source = approvedSource(sources, endpoint), policy = source?.providers[provider];
   if (!policy) return reply({ error: "Operator activation required: approve this exact source and resource scope first." }, 409);
-  const parsed = await readJSON(request); if (parsed.response) return parsed.response;
   const resource = policy.resources.find(r => r.id === parsed.data?.resource_id);
   const operation = action === "check" ? "check" : parsed.data?.action;
   if (!exact(parsed.data, action === "check" ? ["resource_id"] : ["resource_id", "action"]) ||
@@ -264,13 +279,15 @@ export async function integrationsRoute(request, env, url, ctx, deps, endpoints)
     WHERE router_provider_checks.status!='pending' OR router_provider_checks.expires_at<=excluded.requested_at
     OR router_provider_checks.binding!=excluded.binding OR router_provider_checks.policy_hash!=excluded.policy_hash`,
     endpointID, provider, id, binding, source.policy_hash, resource.id, await digest(token), now, now + TTL, operation).run();
-  const claimed = await q(env, "SELECT request_id FROM router_provider_checks WHERE endpoint_id=? AND provider=?", endpointID, provider).first();
+  const claimed = await q(env, "SELECT request_id,resource_id,action FROM router_provider_checks WHERE endpoint_id=? AND provider=?", endpointID, provider).first();
+  if (claimed?.request_id !== id && (claimed?.resource_id !== resource.id || claimed?.action !== operation))
+    return reply({ error:"A different read is already pending for this provider. Wait for it to finish, then choose your next read." },409);
   if (claimed?.request_id === id) {
     const payload = { kind: "router.integration.request.v1", request_id: id, source_id: source.source_id,
       endpoint_id: endpointID, provider, resource_id: resource.id, resource: resourceBody(provider, resource), action: operation,
       requested_at: now, expires_at: now + TTL,
       callback_url: `${url.origin}/api/integrations/callback/${id}?token=${token}` };
-    ctx.waitUntil(dispatch(env, endpoint, payload));
+    ctx.waitUntil(dispatch(env, endpoint, payload, request, deps));
   }
   return reply({ ok: true, status: "pending", coalesced: claimed?.request_id !== id }, 202);
 }
@@ -288,7 +305,7 @@ export async function integrationCallback(request, env, url) {
   const eligible = row.endpoint_id === "primary" || (destination?.enabled === 1 && destination?.status !== "unconfirmed");
   const source = sources.find(s => s.endpoint_id === row.endpoint_id && s.source_url === endpointSource(destination?.url));
   const resource = source?.providers[row.provider]?.resources.find(r => r.id === row.resource_id);
-  if (!keyConfigured(env) || !eligible || !resource || !permittedActions(source.providers[row.provider]).includes(row.action) || source.policy_hash !== row.policy_hash ||
+  if (!await keyConfigured(env) || !eligible || !resource || !permittedActions(source.providers[row.provider]).includes(row.action) || source.policy_hash !== row.policy_hash ||
       await digest(destination?.url || "") !== row.binding || row.expires_at <= Date.now())
     return reply({ error: "Provider callback expired or scope changed." }, 410);
   if (row.status !== "pending") return reply({ ok: true, duplicate: true });

@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 // Offline only. Every capability, balance and source credential is fabricated.
 import {test,beforeEach,afterEach} from "node:test";
 import assert from "node:assert/strict";
@@ -120,7 +121,7 @@ test("partial refresh replaces valid siblings and leaves unavailable fields null
 test("app save auto-connects only exact approved source and delete clears snapshot",async()=>{
  const app=await loadWorker();const call=(path,method,input,cookie="")=>
   app.fetch(new Request(BRIDGE_ORIGIN+path,{method,headers:{"Content-Type":"application/json",Cookie:cookie},
-   ...(input?{body:JSON.stringify(input)}:{})}),env,ctx);
+   ...(input?{body:JSON.stringify(fixtureAuthBody(env,path,input))}:{})}),env,ctx);
  const login=await call("/auth/setup","POST",{password:"fixture-only-password",confirm_password:"fixture-only-password"});
  const cookie=login.headers.get("Set-Cookie").split(";")[0];
  const save=await call("/api/chat/connection","POST",{url:BRIDGE_SOURCE+"?token=fixture-only"},cookie);
@@ -171,7 +172,7 @@ test("older observations cannot regress snapshot",async()=>{
 test("app requires session and same-origin for connection actions; callbacks use cap not session",async()=>{
  const app=await loadWorker();const call=(path,{cookie="",origin=BRIDGE_ORIGIN,method="POST",body:input={}}={})=>
   app.fetch(new Request(BRIDGE_ORIGIN+path,{method,headers:{"Content-Type":"application/json",Cookie:cookie,Origin:origin},
-   ...(method==="GET"?{}:{body:JSON.stringify(input)})}),env,ctx);
+   ...(method==="GET"?{}:{body:JSON.stringify(fixtureAuthBody(env,path,input))})}),env,ctx);
  for(const path of ["/api/billing/connect","/api/billing/refresh","/api/billing/disconnect"])
   assert.equal((await call(path)).status,401);
  const login=await call("/auth/setup",{body:{password:"fixture-only-password",confirm_password:"fixture-only-password"}});

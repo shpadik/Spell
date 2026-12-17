@@ -1,3 +1,4 @@
+const {fixtureAuthBody,SETUP_HASH}=require("./owner-fixture.cjs");
 // Actual workerd and local D1; invented sources, no real billing/network calls.
 const assert=require("node:assert/strict"),path=require("node:path");
 const {createRequire}=require("node:module");
@@ -13,7 +14,7 @@ const ORIGIN="https://viktor-router.claudeiscool67.workers.dev";
  const bundle=await build({entryPoints:[path.join(__dirname,"..","worker.js")],bundle:true,write:false,format:"esm",platform:"neutral",loader:{".html":"text"}});
  const receipts=[],unexpected=[];
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:bundle.outputFiles[0].text,
-  compatibilityDate:"2026-12-13",d1Databases:["DB"],bindings:{VIKTOR_USAGE_SOURCES:JSON.stringify(sources)},
+  compatibilityDate:"2026-12-13",d1Databases:["DB"],bindings:{ROUTER_OWNER_SETUP_KEY_SHA256:SETUP_HASH,VIKTOR_USAGE_SOURCES:JSON.stringify(sources)},
   outboundService:async request=>{
    if(!sources.some(s=>s.webhook_url===request.url)){unexpected.push(new URL(request.url).hostname);return new Response(null,{status:502});}
    receipts.push(await request.json());return new Response(null,{status:202});
@@ -21,7 +22,7 @@ const ORIGIN="https://viktor-router.claudeiscool67.workers.dev";
  let cookie="";
  const call=(route,body,auth=cookie)=>mf.dispatchFetch(route.startsWith("https:")?route:ORIGIN+route,{
   method:body===undefined?"GET":"POST",headers:{Cookie:auth,"Content-Type":"application/json"},
-  ...(body===undefined?{}:{body:JSON.stringify(body)})});
+  ...(body===undefined?{}:{body:JSON.stringify(fixtureAuthBody({},route,body))})});
  try{
   assert.equal((await call("/api/usage")).status,401);
   const login=await call("/auth/setup",{password:"synthetic-password",confirm_password:"synthetic-password"});

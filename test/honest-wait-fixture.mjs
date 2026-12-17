@@ -1,11 +1,12 @@
 // Synthetic, IPC-controlled webhook fixture. No external network is permitted.
 import http from "node:http";
+import { SETUP_HASH } from "./owner-fixture.cjs";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 const worker = await loadWorker();
 const jobs = process.env.PREVIEW_JOBS === "1", port = jobs ? 8798 : 8797;
 const destination = "https://hooks.example.com/" + (jobs ? "chat" : "synthetic") + "?token=local-fixture";
 let billing = 4200;
-const env = { DB: fakeDB(), CHAT_LOCAL_PREVIEW: "1" };
+const env = { ROUTER_OWNER_SETUP_KEY_SHA256:SETUP_HASH, DB: fakeDB(), CHAT_LOCAL_PREVIEW: "1" };
 await env.DB.prepare("CREATE TABLE router_chat_connection (id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
 await env.DB.prepare("INSERT INTO router_chat_connection VALUES (1, ?, ?)").bind(destination, Date.now()).run();
 let payload, accept;

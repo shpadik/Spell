@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Actual Worker + SQLite + Chromium. Synthetic jobs only, no agent or Python key.
 // Default CI blocks CDN traffic to prove the automatic native editor fallback.
 // CODE_CDN=1 separately exercises the real pinned editor and ZIP module graph.
@@ -46,7 +47,7 @@ let browser;
   const create = async name => { await click("codeFilesTab"); await at("codeNewPath").fill(name); await page.locator("#codeNew button").click(); await says("codeSave","Saved"); };
   await page.goto(base); await at("unlock").waitFor({state:"visible"});
   await page.waitForFunction(() => !document.getElementById("unlock").disabled);
-  await at("password").fill(password); await at("confirmPassword").fill(password); await click("unlock");
+  await fillOwnerCredentials(page);await at("password").fill(password); await at("confirmPassword").fill(password); await click("unlock");
   await at("makeJob").waitFor(); await page.waitForFunction(() => !document.getElementById("activeProject").disabled);
   assert.equal(await at("codeDrawer").isVisible(),false,"Chat stays primary");
   const a = (await body(await context.request.post(base+"/api/projects",{data:{name:"Orbit fixture"}}))).project;

@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Account footer (Settings/Usage), read-only Files button and the credits connection reason. Local fixture only.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const {spawn}=require("node:child_process"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
@@ -16,7 +17,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
    await page.route(/\/credits(\?|$)/,async route=>{const r=await route.fetch(),j=await r.json();j.bridge={...(j.bridge||{}),available:false,enabled:false,api_available:false};await route.fulfill({response:r,json:j});});
    page.on("pageerror",e=>errors.push(String(e)));
    page.on("request",r=>{const u=r.url();if((r.method()!=="GET"&&/\/api\/(jobs|projects|orchestrator)/.test(u)))writes.push(r.method()+" "+u);});
-   await page.goto("http://localhost:8811");await page.locator("#password").fill(password);
+   await page.goto("http://localhost:8811");await fillOwnerCredentials(page);await page.locator("#password").fill(password);
    if(await page.locator("#confirmPassword").isVisible())await page.locator("#confirmPassword").fill(password);
    await page.locator("#unlock").click();await page.locator("#openModel").waitFor();
    // Header: Files on the right, no Settings gear duplicated there.

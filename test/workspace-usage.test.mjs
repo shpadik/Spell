@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 // Every workspace, budget, capability and webhook credential is invented.
 import {test,beforeEach,afterEach} from "node:test";
 import assert from "node:assert/strict";
@@ -167,7 +168,7 @@ test("actual app requires private session and same origin for reporting read/ref
     ...(method==="POST"?{body:"{}"}:{})}),env,ctx);
   assert.equal((await call("/api/usage")).status,401);
   const setup=await app.fetch(new Request(BRIDGE_ORIGIN+"/auth/setup",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({password:"synthetic-password",confirm_password:"synthetic-password"})}),env,ctx);
+    body:JSON.stringify(fixtureAuthBody(env,"/auth/setup",{password:"synthetic-password",confirm_password:"synthetic-password"}))}),env,ctx);
   const cookie=setup.headers.get("Set-Cookie").split(";")[0];
   assert.equal((await call("/api/usage","GET",cookie,"https://evil.invalid")).status,403);
   assert.equal((await call("/api/usage/refresh","POST",cookie,"https://evil.invalid")).status,403);

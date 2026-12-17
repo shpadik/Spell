@@ -449,7 +449,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 .acct{display:flex;align-items:center;gap:10px;padding:0 6px;min-width:0}
 .avatar{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#bfe8f7,#d9cffd 55%,#fbd3ea);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7)}
 .avatar svg{width:17px;height:17px;stroke:#5b5287;fill:none;stroke-width:1.7;stroke-linecap:round}
-.acct-name{display:grid;min-width:0;line-height:1.2}.acct-name b{font-size:13.5px;font-weight:650}.acct-name small{font-size:12px;color:var(--faint)}
+.acct-name{display:grid;min-width:0;line-height:1.2}.acct-name b{font-size:13.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acct-name small{font-size:12px;color:var(--faint)}
 .acct-actions{display:flex;flex-wrap:wrap;gap:6px}
 .acct-actions button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.6);color:var(--text);font:500 13px var(--font);cursor:pointer;transition:background .15s,transform .15s}
 .acct-actions button:hover{background:#fff}.acct-actions button:active{transform:scale(.97)}
@@ -674,11 +674,22 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 <div class="mesh-wrap" aria-hidden="true"><div class="mesh"></div><div class="mesh-core"></div></div>
 <section id="locked" class="auth" hidden>
   <form id="gateForm" method="post" action="/auth/setup" autocomplete="on">
-    <!-- One fixed account: gives password managers a stable identity without asking for a username. -->
-    <input type="hidden" name="username" value="owner" autocomplete="username">
     <div class="welcome-mark" aria-hidden="true"></div>
     <h1 id="gateTitle">Viktor Router</h1>
-    <p id="gateHelp">Checking your lock…</p>
+    <p id="gateHelp">Checking sign-in…</p>
+    <div id="ownerEmailField"><label class="field-label" for="ownerEmail">Email</label>
+    <input class="field-input" id="ownerEmail" name="email" type="email" autocomplete="username" maxlength="254" required></div>
+    <div id="ownerSetupFields" hidden>
+      <label class="field-label" for="ownerDisplayName">Display name <span class="help">Optional</span></label>
+      <input class="field-input" id="ownerDisplayName" name="display_name" autocomplete="nickname" maxlength="160">
+      <label class="field-label" for="ownerSetupKey">Private setup key</label>
+      <input class="field-input" id="ownerSetupKey" name="setup_key" type="password" autocomplete="off" minlength="32" maxlength="256" disabled>
+      <p class="help">Only the owner with an operator-issued setup key can create this account. No public signup.</p>
+    </div>
+    <div id="claimPasswordField" hidden>
+      <label class="field-label" for="claimPassword">Existing workspace password</label>
+      <input class="field-input" id="claimPassword" name="current_password" type="password" autocomplete="current-password" maxlength="4096" disabled>
+    </div>
     <div id="legacyField" hidden><label class="field-label" for="legacyPin">Current access code · one-time upgrade</label><input class="field-input" id="legacyPin" name="legacy_pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="Your existing 6-digit code" disabled></div>
     <div id="passwordFields">
       <label class="field-label" for="password">Your password</label>
@@ -848,7 +859,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   </nav>
   <div id="history" class="history" aria-label="Past chats"></div>
   <div class="account-foot" role="group" aria-label="Account"><div class="acct"><span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></span><span class="acct-name"><b>Owner</b><small>Viktor workspace</small></span></div><div class="acct-actions"><button id="menuUsage" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Usage</button><button id="menuSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/></svg>Settings</button><button id="menuConnection" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Connection</button></div></div>
-  <div class="menu-foot"><span>Private to your workspace</span><button id="menuLock" class="linkbtn quiet" type="button">Lock</button></div>
+  <div class="menu-foot"><span>Private to your workspace</span><button id="menuLock" class="linkbtn quiet" type="button">Sign out</button></div>
 </dialog>
 
 <dialog class="sheet" id="jobDialog" aria-labelledby="jobTitle">
@@ -1126,14 +1137,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <h3 class="group-label">Connected tools</h3>
       <p class="help"><a href="https://app.viktor.com/integrations" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open Viktor integrations</a> to connect or reconnect GitHub or Cloudflare MCP in the source owner's workspace. Return here, then run an approved read action. This link does not activate any webhook or grant universal access.</p>
       <p class="help">List open pull requests and inspect the latest Worker deployment for approved resources. These explicit read actions bypass the model. Results stay in this owner-only tools view, not in conversation history.</p>
-      <form id="integrationOwnerForm" autocomplete="off">
-        <label class="field-label" for="integrationOwnerKey">Owner tools access key</label>
-        <input class="field-input" id="integrationOwnerKey" type="password" minlength="32" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="integrationOwnerHelp" required>
-        <p class="help" id="integrationOwnerHelp">Separate from your shared Router password. An operator must configure this key and approve the source and resources. Kept only in memory; cleared when this tools view closes, on reload or sign-out. Never paste a provider token here.</p>
-        <button class="rowlink" type="submit">Unlock owner tools</button>
-      </form>
-      <p class="help" id="integrationOwnerAccess" role="status">Locked · shared logins do not grant provider access</p>
-      <button id="lockOwnerTools" class="linkbtn" type="button" hidden>Lock owner tools</button>
+      <p class="help" id="integrationOwnerAccess" role="status">Sign in to the private owner account to use approved tools.</p>
       <p id="integrationsMessage" class="help" role="status"></p>
       <button id="refreshIntegrations" type="button" class="linkbtn">Refresh status</button>
       <div id="workspaceIntegrations"></div>
@@ -1143,6 +1147,15 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <p class="help">Password and device actions apply immediately. Job defaults are saved separately.</p>
     <h3 class="group-label" id="securityTitle">Account &amp; security</h3>
     <section class="panel" aria-labelledby="securityTitle">
+      <form id="ownerProfileForm" hidden>
+        <label class="field-label" for="profileEmail">Owner email</label>
+        <input class="set-input" id="profileEmail" type="email" readonly autocomplete="off">
+        <label class="field-label" for="profileDisplayName">Display name <span class="help">Optional</span></label>
+        <input class="set-input" id="profileDisplayName" name="display_name" autocomplete="nickname" maxlength="160" aria-describedby="profileHelp">
+        <p class="help" id="profileHelp">Shown inside this workspace. Your email is the sign-in identity, not an invitation or a provider grant.</p>
+        <button class="done" id="saveOwnerProfile" type="submit">Save display name</button>
+        <p class="set-message" id="profileMessage" role="status" aria-live="polite"></p>
+      </form>
       <p class="help">Your password is stored as a salted hash and there is no email reset, so keep it in a password manager. Up to five browsers stay signed in; a sixth signs out the oldest.</p>
       <details class="disclosure" id="passwordSettings">
         <summary>Change password <span>Keep this browser signed in</span></summary>
@@ -1167,7 +1180,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
           <dt>Active sessions</dt><dd id="sessionCount">—</dd>
           <dt>Failed sign-in attempts</dt><dd id="sessionAttempts">—</dd>
         </dl>
-        <button class="rowlink" id="lock" type="button">Lock this device <span class="go">›</span></button>
+        <button class="rowlink" id="lock" type="button">Sign out <span class="go">›</span></button>
         <button class="rowlink danger" id="revokeAll" type="button">Sign out everywhere</button>
         <p class="help">Signs out every device, including this one. Sign in again with your password.</p>
         <p class="set-message" id="sessionMessage" role="status" aria-live="polite"></p>
@@ -1230,8 +1243,6 @@ if ("serviceWorker" in navigator) {
   function api(path, opts) {
     opts = opts || {};
     opts.credentials = "same-origin";
-    if (path.startsWith("/api/integrations") && integrationOwnerKey)
-      opts.headers = {...(opts.headers || {}), "X-Router-Integration-Key":integrationOwnerKey};
     return fetch(path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (res.status === 401 && path.indexOf("/auth/") !== 0) {
@@ -1567,7 +1578,7 @@ if ("serviceWorker" in navigator) {
 
   // ---- Settings & Controls ---------------------------------------------
   // Owner tools are separate from the shared Router password. The key is memory-only.
-  let integrationTimer = 0, integrationRequest = 0, integrationSnapshot = "", integrationOwnerKey = "";
+  let integrationTimer = 0, integrationRequest = 0, integrationSnapshot = "";
   const integrationNames = { github:"GitHub", cloudflare:"Cloudflare MCP" };
   const integrationActions = {check:"Check access",list_pull_requests:"List open pull requests",latest_deployment:"Latest Worker deployment"};
   const toolsDialog = $("toolsDialog");
@@ -1583,11 +1594,9 @@ if ("serviceWorker" in navigator) {
     lockOwnerTools(); $("connectedToolsHome").append($("connectedTools")); $("openChatTools").focus();
   });
   function lockOwnerTools() {
-    integrationOwnerKey = ""; $("integrationOwnerKey").value = "";
     clearTimeout(integrationTimer); integrationRequest++; integrationSnapshot = "";
     $("workspaceIntegrations").replaceChildren();
-    $("integrationOwnerAccess").textContent = "Locked · shared logins do not grant provider access";
-    $("lockOwnerTools").hidden = true;
+    $("integrationOwnerAccess").textContent = "Private owner sign-in required · shared sessions do not grant provider access";
   }
   function integrationCard(endpoint, provider, state) {
     const card = document.createElement("section");
@@ -1603,7 +1612,7 @@ if ("serviceWorker" in navigator) {
     if (state.error === "approval_required") status.textContent = "Approval required in Viktor";
     titleWrap.append(title,status); heading.append(mark,titleWrap); card.append(heading);
     const help = document.createElement("p"); help.className = "help";
-    help.textContent = state.status === "locked" ? "Unlock owner tools to inspect approved resources. Your shared Router password is not enough." :
+    help.textContent = state.status === "locked" ? "Set up and sign in to the private owner account first. A shared workspace login is not owner proof." :
       state.status === "unconfigured" ? "An operator must approve this exact webhook source, provider identity and resource scope, then install the separate read-only handler." :
       state.status === "pending" ? "Waiting for the deterministic provider check. Refresh reads saved status only; it never resends." :
       state.error === "approval_required" ? "The provider read needs approval in the source owner\'s Viktor workspace. No read was verified. Review the requested read there, then try again; Router never approves tools for you." :
@@ -1708,9 +1717,8 @@ if ("serviceWorker" in navigator) {
         });
         $("workspaceIntegrations").replaceChildren(...groups); integrationSnapshot = snapshot;
       }
-      $("integrationOwnerAccess").textContent = data.owner_unlocked ? "Owner tools unlocked · this open tools view only" :
-        "Locked · shared logins do not grant provider access";
-      $("lockOwnerTools").hidden = !data.owner_unlocked;
+      $("integrationOwnerAccess").textContent = data.owner_unlocked ? "Signed in as owner · approved tools are ready" :
+        "Private owner account setup is required. Shared sessions do not grant provider access.";
       $("integrationsMessage").textContent = data.configuration_error ? "The operator's source registry is invalid. Access is disabled until corrected." :
         data.activation_required ? "Separate operator activation is required. Connecting Chat does not activate provider access." :
         "Read-only resource checks · credentials remain at Viktor · ordinary Chat has no provider tools";
@@ -1724,15 +1732,8 @@ if ("serviceWorker" in navigator) {
         $("integrationsMessage").textContent = err.message;
       }
       return false;
-    } finally { if (version === integrationRequest || !integrationOwnerKey) $("refreshIntegrations").disabled = false; }
+    } finally { if (version === integrationRequest) $("refreshIntegrations").disabled = false; }
   }
-  $("integrationOwnerForm").onsubmit = async event => {
-    event.preventDefault(); clearTimeout(integrationTimer);
-    integrationOwnerKey = $("integrationOwnerKey").value; $("integrationOwnerKey").value = "";
-    $("workspaceIntegrations").replaceChildren(); integrationSnapshot = "";
-    await loadIntegrations();
-  };
-  $("lockOwnerTools").onclick = () => { lockOwnerTools(); loadIntegrations(); };
   $("refreshIntegrations").onclick = loadIntegrations;
   $("settingsDialog").addEventListener("close",lockOwnerTools);
   window.addEventListener("visibilitychange", () => {
@@ -1757,7 +1758,24 @@ if ("serviceWorker" in navigator) {
   }
   const settingsPost = body => write("/api/settings", body);
   function when(ms) { return ms ? new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"; }
+  let profileDirty = false;
+  $("profileDisplayName").addEventListener("input", () => { profileDirty = true; });
+  $("ownerProfileForm").onsubmit = async event => {
+    event.preventDefault(); $("saveOwnerProfile").disabled = true;
+    try {
+      const result = await api("/auth/profile", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({display_name:$("profileDisplayName").value}) });
+      profileDirty = false; $("profileDisplayName").value = result.account.display_name;
+      document.querySelectorAll(".acct-name b").forEach(el => { el.textContent = result.account.display_name || "Owner"; });
+      setMessage("profileMessage", "Display name saved.");
+    } catch(error) { setMessage("profileMessage", error.message, true); }
+    finally { $("saveOwnerProfile").disabled = false; }
+  };
   function renderSession(info) {
+    $("ownerProfileForm").hidden = !info.owner_account;
+    if (info.account) {
+      $("profileEmail").value = info.account.email;
+      if (!profileDirty) $("profileDisplayName").value = info.account.display_name;
+    }
     $("sessionDevice").textContent = info.device_notice || "This device is remembered";
     $("sessionExpires").textContent = when(info.expires_at);
     $("sessionCount").textContent = info.active_sessions + (info.active_sessions === 1 ? " (this device)" : "");
@@ -1921,6 +1939,7 @@ if ("serviceWorker" in navigator) {
     baseline = null;
     if (settingsDialog.open) settingsDialog.close();
     $("changePasswordForm").reset(); setMessage("passwordMessage", "");
+    $("ownerProfileForm").reset(); profileDirty = false; setMessage("profileMessage", "");
     $("savedLinks").open = $("passwordSettings").open = $("poolDetails").open = $("diagnosticsDetails").open = false;
     $("webhookUrl").value = "";
     for (const field of fields) {
@@ -2851,26 +2870,35 @@ if ("serviceWorker" in navigator) {
     try { const note = sessionStorage.getItem("viktor_router_signin_note") || ""; sessionStorage.removeItem("viktor_router_signin_note"); return note; }
     catch { return ""; }
   }
-  function configureGate(isConfigured, legacy, signed) {
+  function configureGate(isConfigured, legacy, signed, state = {}) {
     ownerSet = isConfigured; legacyOwner = !!legacy;
-    gateMode = legacy ? (signed ? "migrate" : "legacy") : isConfigured ? "login" : "setup";
-    const create = gateMode === "setup" || gateMode === "migrate", old = gateMode === "legacy";
-    $("gateTitle").textContent = old ? "Secure your workspace" : create ? (gateMode === "migrate" ? "Upgrade your password" : "Make this space yours") : "Welcome back";
-    $("gateHelp").textContent = old ? "Prove you own the current lock once. Then replace it with your own password."
-      : gateMode === "migrate" ? "Choose a password to replace your old access code. Your saved data stays."
-      : create ? "Create your own password. The first person to complete setup owns this workspace. Set it before sharing the address."
-      : "Enter your password to remember this device. Up to five browsers can stay signed in.";
-    $("legacyField").hidden = !old; $("legacyPin").disabled = !old; $("legacyPin").required = old;
-    $("passwordFields").hidden = old; $("password").disabled = old; $("password").required = !old;
+    const claim = isConfigured && !state.owner_account, create = !isConfigured || claim;
+    gateMode = claim ? "claim" : create ? "setup" : "login";
+    $("gateTitle").textContent = claim ? "Make your account private" : create ? "Set up your owner account" : "Welcome back";
+    $("gateHelp").textContent = claim ? "Keep your workspace and saved data. Prove the existing credential and use your private setup key to choose the sole owner's email and password."
+      : create ? "One private owner account. An operator must provide a setup key before anyone can create it." : "Sign in with your email and password.";
+    $("ownerEmailField").hidden = false; $("unlock").hidden = false; $("passwordHint").hidden = false;
+    $("ownerSetupFields").hidden = !create;
+    $("ownerSetupKey").disabled = !create; $("ownerSetupKey").required = create;
+    $("ownerDisplayName").disabled = !create;
+    $("claimPasswordField").hidden = !claim || legacy;
+    $("claimPassword").disabled = !claim || legacy; $("claimPassword").required = claim && !legacy;
+    $("legacyField").hidden = !claim || !legacy; $("legacyPin").disabled = !claim || !legacy; $("legacyPin").required = claim && legacy;
+    $("passwordFields").hidden = false; $("password").disabled = false; $("password").required = true;
     $("confirmPassword").hidden = !create; $("confirmPassword").disabled = !create; $("confirmPassword").required = create;
     $("confirmLabel").hidden = !create; $("passwordCount").hidden = !create;
-    $("gateForm").action = old || !create ? "/auth/login" : gateMode === "migrate" ? "/auth/migrate" : "/auth/setup";
-    $("passwordHint").textContent = old ? "Your existing code is used only for this upgrade, then retired."
-      : create ? "Use 8 or more characters. Save it in your password manager. There is no email reset."
-      : "This device stays signed in for up to 400 days unless you sign out, clear cookies, change password, or exceed five browsers.";
+    $("gateForm").action = claim ? "/auth/claim-owner" : create ? "/auth/setup" : "/auth/login";
+    $("passwordHint").textContent = create ? "Use a unique password of 8 or more characters. Migration signs out old shared sessions. No public reset or email recovery."
+      : "Your browser stays signed in until you sign out, the session expires or it is revoked.";
     $("password").autocomplete = create ? "new-password" : "current-password";
-    $("unlock").textContent = old ? "Continue to upgrade" : create ? "Save password & continue" : "Sign in";
-    $("unlock").disabled = false;
+    $("unlock").textContent = claim ? "Save private owner account" : create ? "Create owner account" : "Sign in";
+    $("unlock").disabled = create && !state.private_setup_available;
+    if (create && !state.private_setup_available) {
+      $("gateTitle").textContent = "Private setup required";
+      $("gateHelp").textContent = "This workspace has no public signup. An operator must enable private owner setup before you can sign in.";
+      for (const id of ["ownerEmailField","ownerSetupFields","claimPasswordField","legacyField","passwordFields","passwordHint","unlock"]) $(id).hidden = true;
+      $("gateErr").textContent = "Private setup is not enabled. Ask the operator for a private setup key; public signup is disabled.";
+    }
   }
   $("password").oninput = () => {
     const n = [...$("password").value.normalize("NFC").trim().replace(/\s+/gu," ")].length;
@@ -2879,11 +2907,15 @@ if ("serviceWorker" in navigator) {
   $("gateForm").onsubmit = async e => {
     e.preventDefault(); if (ownerSet === null) return;
     const mode = gateMode;
-    let payload = mode === "legacy" ? {legacy_pin:$("legacyPin").value} : {password:$("password").value,confirm_password:$("confirmPassword").value};
+    let payload = {email:$("ownerEmail").value,password:$("password").value,confirm_password:$("confirmPassword").value};
+    if (mode !== "login") Object.assign(payload, { setup_key:$("ownerSetupKey").value, display_name:$("ownerDisplayName").value });
+    if (mode === "claim") {
+      if (legacyOwner) payload.legacy_pin = $("legacyPin").value;
+      else payload.current_password = $("claimPassword").value;
+    }
     $("gateErr").textContent = ""; $("unlock").disabled = true;
     try {
-      await post(mode === "legacy" || mode === "login" ? "/auth/login" : mode === "migrate" ? "/auth/migrate" : "/auth/setup", payload);
-      if (mode === "legacy") { $("legacyPin").value = ""; configureGate(true,true,true); return; }
+      await post(mode === "login" ? "/auth/login" : mode === "claim" ? "/auth/claim-owner" : "/auth/setup", payload);
       // Keep the submitted fields intact until this page load so password managers can
       // detect a successful sign-in/save. No credential is put in a URL or storage.
       location.replace("/?signed-in=1" + location.hash);
@@ -2899,9 +2931,9 @@ if ("serviceWorker" in navigator) {
     if (authenticated || checking || document.hidden) return; checking = true;
     try {
       const state = await api("/auth/status");
-      if (state.authenticated && !state.legacy_pin) { location.reload(); return; } // Signed in from another tab.
-      if (ownerSet !== state.configured || legacyOwner !== !!state.legacy_pin || (gateMode === "migrate") !== !!(state.legacy_pin && state.authenticated))
-        configureGate(state.configured, state.legacy_pin, state.authenticated);
+      if (state.authenticated && state.owner_account) { location.reload(); return; } // Signed in from another tab.
+      if (ownerSet !== state.configured || legacyOwner !== !!state.legacy_pin || (gateMode === "claim") !== !!(state.configured && !state.owner_account))
+        configureGate(state.configured, state.legacy_pin, state.authenticated, state);
     } catch(e) { $("gateErr").textContent = e.message; }
     finally { checking = false; }
   }
@@ -3180,7 +3212,7 @@ if ("serviceWorker" in navigator) {
     $("modelSelect").replaceChildren(); $("attachments").replaceChildren();
     document.querySelectorAll("dialog[open]").forEach(d => d.close());
     $("gateErr").textContent = message;
-    setTimeout(() => { if (!authenticated) $(gateMode === "legacy" ? "legacyPin" : "password").focus(); }, 30);
+    if (!authenticated && !$("ownerEmailField").hidden) $("ownerEmail").focus({preventScroll:true});
   }
 
   async function refreshConnection() {
@@ -3953,9 +3985,10 @@ if ("serviceWorker" in navigator) {
   async function init() {
     try {
       const state=await api("/auth/status"), note=handoverNote();
-      configureGate(state.configured,state.legacy_pin,state.authenticated);
+      configureGate(state.configured,state.legacy_pin,state.authenticated,state);
       // Signed out, or an old access code that still needs its one-time upgrade.
-      if(!state.authenticated || state.legacy_pin) { endSession(note || endedNote(state)); return; }
+      if(!state.authenticated || !state.owner_account) { endSession(note || endedNote(state) || (!state.owner_account && !state.private_setup_available ? "Private setup is not enabled. Ask the operator for a private setup key; public signup is disabled." : "")); return; }
+      document.querySelectorAll(".acct-name b").forEach(el => { el.textContent = state.account?.display_name || "Owner"; });
       authenticated=true; $("locked").hidden=true; $("app").hidden=false;
       settingsSheet().signedIn?.();
       const version=generation, status=await api("/api/chat/status");

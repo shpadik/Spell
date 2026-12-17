@@ -9,6 +9,7 @@ const dependencies = process.env.WORKERD_TEST_MODULES
   : require;
 const { Miniflare, convertV4MiniflareOptions } = dependencies("miniflare");
 const { build } = dependencies("esbuild");
+const { fixtureAuthBody, SETUP_HASH } = require("./owner-fixture.cjs");
 const ORIGIN = "https://viktor-router.fixture.workers.dev";
 const DESTINATION = "https://api.viktor.com/api/triggers/in/webhook/synthetic?token=synthetic-only";
 const PASSWORD = "synthetic-workerd-password";
@@ -24,7 +25,7 @@ async function createFixture({ preview = false, python = false, bindings = {}, o
     modules: true, script: bundled.outputFiles[0].text,
     // Match wrangler.jsonc; no fetch_redirect_error flag is added.
     compatibilityDate: "2026-12-13", d1Databases: ["DB"],
-    bindings: { ...bindings, ...(preview ? { CHAT_LOCAL_PREVIEW: "1" } : {}), ...(python ? { VIKTOR_API_KEY: "synthetic-execution-key" } : {}) },
+    bindings: { ROUTER_OWNER_SETUP_KEY_SHA256: SETUP_HASH, ...bindings, ...(preview ? { CHAT_LOCAL_PREVIEW: "1" } : {}), ...(python ? { VIKTOR_API_KEY: "synthetic-execution-key" } : {}) },
     outboundService: async request => {
       const pythonEndpoint = "https://api.viktor.com/api/public/v1/scripts/runs";
       if (python && ((request.url === pythonEndpoint && request.method === "POST") ||
@@ -58,7 +59,7 @@ async function createFixture({ preview = false, python = false, bindings = {}, o
   const call = (route, { body, cookie = state.cookie, method = body === undefined ? "GET" : "POST", headers = {} } = {}) =>
     mf.dispatchFetch(route.startsWith("http") ? route : origin + route, {
       method, headers: { "Content-Type": "application/json", Cookie: cookie, ...headers },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: JSON.stringify(fixtureAuthBody({},route,body)) }),
     });
   return { mf, state, call };
 }

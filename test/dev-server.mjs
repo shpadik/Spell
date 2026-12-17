@@ -1,6 +1,7 @@
 // Local preview: `node test/dev-server.mjs`; choose a made-up 16-word password in the page.
 // Uses the in-memory D1 stand-in and a fake Viktor that answers after 3 seconds.
 import http from "node:http";
+import { SETUP_HASH } from "./owner-fixture.cjs";
 import { createHash, pbkdf2Sync } from "node:crypto";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
 
@@ -8,7 +9,8 @@ const chatEnabled = process.env.PREVIEW_CHAT === "1";
 const worker = await loadWorker({ chatEnabled });
 const port = Number(process.env.PORT || 8787);
 const seed = Array.from({ length: Number(process.env.DONE || 0) }, (_, i) => ({ job_id: "seed" + i, status: "done" }));
-const env = { DB: fakeDB(seed), ...(chatEnabled ? { VIKTOR_WEBHOOK_URL: "http://fake-viktor/", CALLBACK_SECRET: "dev-secret" } : {}) };
+const env = { ROUTER_OWNER_SETUP_KEY_SHA256: SETUP_HASH, DB: fakeDB(seed), ...(chatEnabled ? { VIKTOR_WEBHOOK_URL: "http://fake-viktor/", CALLBACK_SECRET: "dev-secret" } : {}) };
+if (process.env.PREVIEW_OWNER_SETUP_DISABLED === "1") delete env.ROUTER_OWNER_SETUP_KEY_SHA256;
 // Opt-in legacy ownership fixture for the real browser migration flow.
 if (process.env.PREVIEW_LEGACY_PIN === "1") {
   env.DB.db.exec(`CREATE TABLE router_auth (id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT NOT NULL,pin_hash TEXT NOT NULL,session_hash TEXT,expires_at INTEGER NOT NULL DEFAULT 0,failed_attempts INTEGER NOT NULL DEFAULT 0,locked_until INTEGER NOT NULL DEFAULT 0)`);

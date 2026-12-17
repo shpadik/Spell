@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -32,7 +33,7 @@ function call(path, { method = "GET", body, raw, headers = {}, session = cookie,
   const ctx = executionContext(); contexts.push(ctx);
   return worker.fetch(new Request(origin + path, { method,
     headers: { Cookie: session || "", "Content-Type": "application/json", ...headers },
-    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(fixtureAuthBody(env,path,body))),
   }), env, ctx);
 }
 async function drain() { while(contexts.length) await Promise.all(contexts.splice(0).map(c=>c.drain())); }

@@ -1,6 +1,7 @@
 // Parked single-workspace chat; add-on webhooks are stored and counted only.
 // The one page: chat, credits, webhooks and settings (Settings is a sheet, not a route).
 import APP_PAGE from "./chat.html";
+import { normalizeEmail, normalizeDisplayName } from "./owner-account.mjs";
 import { pwaResponse } from "./pwa.mjs";
 import { projectFilesRoute } from "./project-files.mjs";
 import { webhookChat, chatCallback, jobChat } from "./webhook-chat.js";
@@ -72,6 +73,13 @@ async function authSchema(env) {
       if (!await hasVersion()) throw error;
     }
   }
+  for (const name of ["owner_email", "display_name"]) {
+    const hasColumn = async () => (await env.DB.prepare("PRAGMA table_info(router_auth)").all()).results.some(c => c.name === name);
+    if (!await hasColumn()) {
+      try { await env.DB.prepare(`ALTER TABLE router_auth ADD COLUMN ${name} TEXT`).run(); }
+      catch (error) { if (!await hasColumn()) throw error; }
+    }
+  }
 }
 const authRow = (env) => env.DB.prepare("SELECT * FROM router_auth WHERE id = 1").first();
 const legacyCredential = row => !!row && row.credential_version == null;
@@ -112,10 +120,13 @@ function sameOrigin(request, url) {
 async function auth(request, env, url) {
   await authSchema(env);
   const row = await authRow(env), path = url.pathname;
+  const privateOwner = !!row?.owner_email;
   if (request.method === "GET" && path === "/auth/status") {
     const device = await deviceSession(request, row, env), authenticated = !!device;
     const response = json({ configured: !!row, authenticated, legacy_pin: legacyCredential(row), chat_enabled: CHAT_ENABLED,
-      ...rememberedDevice, reason: !authenticated && sessionToken(request) ? "session_ended" : null });
+      ...rememberedDevice, owner_account: privateOwner, private_setup_available: /^[a-f0-9]{64}$/.test(env.ROUTER_OWNER_SETUP_KEY_SHA256 || ""),
+      ...(authenticated && privateOwner ? { account: { email: row.owner_email, display_name: row.display_name || "" } } : {}),
+      reason: !authenticated && sessionToken(request) ? "session_ended" : null });
     if (authenticated) {
       // Upgrade pre-existing Strict cookies without asking the owner to sign in again.
       // Never slide server expiry: a status poll cannot extend a stolen session.
@@ -124,7 +135,7 @@ async function auth(request, env, url) {
     }
     return response;
   }
-  if (request.method !== "POST" || !["/auth/setup", "/auth/login", "/auth/migrate", "/auth/logout", "/auth/change-password"].includes(path))
+  if (request.method !== "POST" || !["/auth/setup", "/auth/claim-owner", "/auth/profile", "/auth/login", "/auth/migrate", "/auth/logout", "/auth/change-password"].includes(path))
     return json({ error: "Not found" }, 404);
   if (!sameOrigin(request, url) || !request.headers.get("Content-Type")?.startsWith("application/json"))
     return json({ error: "Use a same-origin JSON request" }, 403);
@@ -137,6 +148,44 @@ async function auth(request, env, url) {
     const response = json({ ok: true });
     response.headers.set("Set-Cookie", cookieHeader(url, "", 0));
     return response;
+  }
+  // Bound credential requests and never include their content in errors or logs.
+  const raw = await request.text();
+  if (raw.length > 16384) return json({ error: "That request is too large." }, 413);
+  let data;
+  try { data = JSON.parse(raw); } catch { return json({ error: "Body must be JSON" }, 400); }
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    return json({ error: "Body must be a JSON object" }, 400);
+  if (path === "/auth/profile") {
+    const device = await deviceSession(request, row, env), name = normalizeDisplayName(data.display_name);
+    if (!device || !privateOwner) return json({ error: "Sign in to the private owner account first." }, 401);
+    if (Object.keys(data).length !== 1 || name === null) return json({ error: "Use a display name of up to 80 characters, without control characters." }, 400);
+    const changed = await stmt(env, `UPDATE router_auth SET display_name=? WHERE ${credentialMatches} AND ${sessionMatches} AND owner_email=?`,
+      name, row.salt, row.pin_hash, row.credential_version, device.hash, Date.now(), device.hash, Date.now(), row.owner_email).run();
+    if (!changed.meta?.changes) return json({ error: "Your session ended. Sign in again." }, 401);
+    return json({ ok: true, account: { email: row.owner_email, display_name: name } });
+  }
+  if (path === "/auth/migrate" && !await signedIn(request, row, env))
+    return json({ error: "Sign in with the existing owner credential first." }, 401);
+  const provisioning = path === "/auth/setup" || path === "/auth/claim-owner" || path === "/auth/migrate";
+  let ownerEmail, displayName;
+  if (provisioning) {
+    if (privateOwner) return json({ error: "The private owner account is already configured. Sign in with email and password.", configured: true }, 409);
+    if (!/^[a-f0-9]{64}$/.test(env.ROUTER_OWNER_SETUP_KEY_SHA256 || ""))
+      return json({ error: "Private owner setup needs an operator-issued setup key. Public signup is disabled." }, 503);
+    if (typeof data.setup_key !== "string" || data.setup_key.length < 32 || data.setup_key.length > 256 ||
+        !await safeEqual(await digest(data.setup_key), env.ROUTER_OWNER_SETUP_KEY_SHA256))
+      return json({ error: "A valid private owner setup key is required." }, 403);
+    ownerEmail = normalizeEmail(data.email); displayName = normalizeDisplayName(data.display_name);
+    if (!ownerEmail || displayName === null) return json({ error: "Enter a valid email and an optional display name of up to 80 characters." }, 400);
+    if (path === "/auth/claim-owner" || path === "/auth/migrate") {
+      if (!row) return json({ error: "No legacy account exists. Use private owner setup." }, 409);
+      const proof = legacyCredential(row) ? data.legacy_pin : normalizePassword(data.current_password);
+      if (!proof || typeof proof !== "string") return json({ error: "Enter the existing password or legacy code to preserve ownership." }, 400);
+      const check = await checkCredential(env, row, proof);
+      if (check instanceof Response) return check;
+      if (check !== "ok") return json({ error: "The existing credential was not accepted." }, 401);
+    }
   }
   if (path === "/auth/setup" && row)
     return json({ error: "An owner credential is already set. Sign in first.", configured: true }, 409);
@@ -152,13 +201,6 @@ async function auth(request, env, url) {
     if (!await signedIn(request, row, env)) return json({ error: "Sign in with the existing owner credential first." }, 401);
     if (!legacyCredential(row)) return json({ error: "This owner already uses a password." }, 409);
   }
-  // Bound credential requests and never include their content in errors or logs.
-  const raw = await request.text();
-  if (raw.length > 16384) return json({ error: "That request is too large." }, 413);
-  let data;
-  try { data = JSON.parse(raw); } catch { return json({ error: "Body must be JSON" }, 400); }
-  if (!data || typeof data !== "object" || Array.isArray(data))
-    return json({ error: "Body must be a JSON object" }, 400);
   if (Object.hasOwn(data, "pin") || Object.hasOwn(data, "confirm_pin"))
     return json({ error: "PIN setup and sign-in are retired. Existing owners may use legacy_pin to migrate." }, 400);
   const legacyLogin = path === "/auth/login" && legacyCredential(row);
@@ -167,7 +209,7 @@ async function auth(request, env, url) {
     if (typeof data.legacy_pin !== "string" || !/^\d{6}$/.test(data.legacy_pin))
       return json({ error: "Sign in with legacy_pin, then set your password at /auth/migrate.", legacy_pin: true }, 400);
   } else {
-    if (Object.hasOwn(data, "legacy_pin")) return json({ error: "Legacy PIN sign-in is not available." }, 400);
+    if (!["/auth/claim-owner", "/auth/migrate"].includes(path) && Object.hasOwn(data, "legacy_pin")) return json({ error: "Legacy PIN sign-in is not available." }, 400);
     if (path === "/auth/login" && row.credential_version !== PASSWORD_VERSION)
       return json({ error: "Unsupported owner credential version." }, 409);
     password = normalizePassword(data.password);
@@ -188,14 +230,25 @@ async function auth(request, env, url) {
     // pin_hash is a historical column name, not a PIN: credential_version selects its algorithm.
     const results = await env.DB.batch([
       stmt(env, `INSERT OR IGNORE INTO router_auth
-        (id, salt, pin_hash, session_hash, expires_at, credential_version) VALUES (1, ?, ?, ?, ?, ?)`,
-        salt, hashed, sessionHash, expires, PASSWORD_VERSION),
+        (id, salt, pin_hash, session_hash, expires_at, credential_version, owner_email, display_name) VALUES (1, ?, ?, ?, ?, ?, ?, ?)`,
+        salt, hashed, sessionHash, expires, PASSWORD_VERSION, ownerEmail, displayName),
       // A new owner must never inherit orphaned cookies after an operator recovery.
       // A losing concurrent setup cannot clear the winning owner's devices.
       clearOtherDevices(env, sessionHash),
     ]);
     if (!results[0].meta?.changes) return json({ error: "An owner credential was just set. Sign in first.", configured: true }, 409);
-  } else if (path === "/auth/migrate" || changing) {
+  } else if (path === "/auth/claim-owner" || path === "/auth/migrate") {
+    const salt = randomToken(), hashed = await credentialHash(password, salt, PASSWORD_ITERATIONS);
+    const results = await env.DB.batch([
+      stmt(env, `UPDATE router_auth SET salt = ?, pin_hash=?, credential_version=?, owner_email=?, display_name=?,
+        session_hash=?, expires_at=?, failed_attempts=0, locked_until=0 WHERE ${credentialMatches} AND owner_email IS NULL
+        AND (?=0 OR ${sessionMatches})`,
+        salt, hashed, PASSWORD_VERSION, ownerEmail, displayName, sessionHash, expires, row.salt, row.pin_hash, row.credential_version,
+        path === "/auth/migrate" ? 1 : 0, device?.hash || "", Date.now(), device?.hash || "", Date.now()),
+      clearOtherDevices(env, sessionHash),
+    ]);
+    if (!results[0].meta?.changes) return json({ error: "The owner credential or session changed. Start private migration again." }, path === "/auth/migrate" ? 401 : 409);
+  } else if (changing) {
     const salt = randomToken(), hashed = await credentialHash(password, salt, PASSWORD_ITERATIONS), now = Date.now();
     // Recheck both proof and credential after hashing; an in-flight revoked request cannot reset the owner.
     const results = await env.DB.batch([
@@ -210,7 +263,8 @@ async function auth(request, env, url) {
   } else {
     const check = await checkCredential(env, row, legacyLogin ? data.legacy_pin : password);
     if (check instanceof Response) return check;
-    if (check !== "ok") return json({ error: "That credential was not accepted." }, 401);
+    if (check !== "ok" || (privateOwner && normalizeEmail(data.email) !== row.owner_email))
+      return json({ error: "Email or password was not accepted." }, 401);
     // Atomic archive/replace/cap: concurrent logins keep at most five valid devices.
     const results = await env.DB.batch([
       stmt(env, `INSERT OR IGNORE INTO router_sessions (session_hash, expires_at)
@@ -427,7 +481,8 @@ async function settings(request, env, url, extended = false) {
       defaults: extended ? { ...SETTINGS_DEFAULTS, ...JOB_SETTING_DEFAULTS } : SETTINGS_DEFAULTS, pinned_caps: PINNED_CAPS,
       ...(extended ? { limits: { credit_max: CREDIT_MAX, scope_locks: SCOPE_LOCKS, job_timeouts_s: [15, 30, 60] } } : {}),
       threshold: THRESHOLD, backups: await backupList(env), backup_limit: BACKUP_SLOTS, chat_enabled: CHAT_ENABLED,
-      session: { this_device: true, ...rememberedDevice, legacy_pin: legacyCredential(row), active_sessions: others.n + (row?.session_hash && row.expires_at > Date.now() ? 1 : 0), max_devices: MAX_DEVICES,
+      session: { this_device: true, ...rememberedDevice, owner_account: !!row?.owner_email,
+        account: row?.owner_email ? { email: row.owner_email, display_name: row.display_name || "" } : null, legacy_pin: legacyCredential(row), active_sessions: others.n + (row?.session_hash && row.expires_at > Date.now() ? 1 : 0), max_devices: MAX_DEVICES,
         expires_at: device?.expires_at,
         failed_attempts: row.failed_attempts, locked_until: row.locked_until > Date.now() ? row.locked_until : 0 },
     });

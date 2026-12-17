@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 // Offline HTTP integration: real SQLite queries/transactions and real session middleware.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +12,7 @@ let worker, env, cookie, endpoint, project;
 async function call(path = endpoint, { method = "GET", body, raw, session = cookie, headers = {} } = {}) {
   return worker.fetch(new Request(origin + path, { method,
     headers: { Cookie: session || "", "Content-Type": "application/json", ...headers },
-    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(fixtureAuthBody(env,path,body))),
   }), env, executionContext());
 }
 const put = (path, content = "hello") => call(endpoint, { method: "PUT", body: { path, content } });

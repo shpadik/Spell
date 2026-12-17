@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 // Projects, Jobs, pool failover, credit guardrails, Persistent Mode and the context bus.
 // Offline only: every link, token, balance and answer below is fabricated.
 import { test, beforeEach, afterEach } from "node:test";
@@ -41,7 +42,7 @@ function call(path, { method = "GET", body, raw, headers = {}, session = cookie 
   const ctx = executionContext(); contexts.push(ctx);
   return worker.fetch(new Request(ORIGIN + path, { method,
     headers: { Cookie: session || "", "Content-Type": "application/json", ...headers },
-    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), env, ctx);
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(fixtureAuthBody(env,path,body))) }), env, ctx);
 }
 async function drain() { while (contexts.length) await Promise.all(contexts.splice(0).map(c => c.drain())); }
 const getJSON = async path => { const r = await call(path); await drain(); return r.json(); };
