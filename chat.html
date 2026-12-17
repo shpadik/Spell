@@ -1099,6 +1099,65 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       </section>
     </div>
     <div id="integrationsPanel" role="tabpanel" aria-labelledby="integrationsTab" hidden>
+      <div id="connectedToolsHome"><section id="connectedTools">
+      <section class="panel" id="githubConnection" aria-labelledby="githubConnectionTitle">
+        <h3 id="githubConnectionTitle">GitHub repository files</h3>
+        <p class="help">One owner connection for all existing and new owner chats. Read-only files are fetched on demand when requested by AI; repositories are not automatically added to every message.</p>
+        <p id="githubConnectionState" class="help" role="status">Checking GitHub setup…</p>
+        <div id="githubSavedScope" hidden>
+          <h4>Connected repositories</h4>
+          <ul class="help" id="githubSavedRepositories"></ul>
+          <h4>Saved destinations</h4>
+          <ul class="help" id="githubSavedDestinations"></ul>
+        </div>
+        <button type="button" class="done" id="githubConnect" aria-expanded="false" aria-controls="githubSetup">Connect GitHub</button>
+        <a class="rowlink" id="githubManage" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Manage installation in GitHub ↗</a>
+        <button type="button" class="rowlink danger" id="githubDisconnect" hidden>Disconnect GitHub</button>
+        <section id="githubSetup" aria-label="Connect GitHub for all chats" hidden>
+          <div id="githubOperatorSetup" hidden>
+            <h4>Operator setup required</h4>
+            <p class="help">One-time setup: an authorized operator must create a private GitHub App with Repository Contents and Metadata permissions set to read-only, no write permissions, and only selected repositories. Set its setup URL to <code id="githubSetupUrl">/api/github/setup</code>.</p>
+            <p class="help" style="overflow-wrap:anywhere">Provision the three server App secrets through the approved server secret workflow: <code>ROUTER_GITHUB_APP_ID</code> (APP_ID), <code>ROUTER_GITHUB_PRIVATE_KEY</code> (PRIVATE_KEY), and <code>ROUTER_GITHUB_APP_SLUG</code> (APP_SLUG). No secret or pasted token belongs in this page or chat. Live configuration is a separate operator action.</p>
+            <ul class="help" id="githubSetupRequired"></ul>
+          </div>
+          <p class="help" id="githubReconnectNote" hidden>Your current connection stays active while you review. Its scope changes only when you explicitly connect the new selection below.</p>
+          <button type="button" class="rowlink" id="githubStart" hidden>Start GitHub connection</button>
+          <a class="rowlink" id="githubContinue" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Continue in GitHub ↗ (external site)</a>
+          <button type="button" class="rowlink" id="githubPrepare" hidden>Review GitHub repositories</button>
+          <button type="button" class="rowlink" id="githubRefresh">Refresh GitHub status</button>
+          <section id="githubReview" aria-labelledby="githubReviewTitle" hidden>
+            <h4 id="githubReviewTitle">Review repositories and destinations</h4>
+            <p class="help" id="githubCandidateAccount"></p>
+            <p class="help">Choose the exact repositories and saved destinations to share. Nothing is selected by default. Unknown, disabled or unconfirmed destinations cannot be selected.</p>
+            <fieldset style="min-width:0;border:0;padding:8px 0;margin:8px 0">
+              <legend>Repositories</legend>
+              <div id="githubRepositoryChoices"></div>
+            </fieldset>
+            <fieldset style="min-width:0;border:0;padding:8px 0;margin:8px 0">
+              <legend>Destinations and models</legend>
+              <div id="githubDestinationChoices"></div>
+            </fieldset>
+            <p class="help" id="githubSelectionSummary" aria-live="polite"></p>
+            <label class="field-label" style="display:flex;align-items:flex-start;gap:10px">
+              <input type="checkbox" id="githubConsent" style="flex:0 0 auto;margin-top:3px" aria-describedby="githubDisclosure">
+              <span>I consent to AI-requested repository code being sent to the exact selected destinations and their models, for all existing and new owner chats.</span>
+            </label>
+            <button type="button" class="done" id="githubConfirm" disabled>Connect GitHub for all chats</button>
+          </section>
+          <button type="button" class="rowlink" id="githubCancel">Close setup and clear review</button>
+        </section>
+        <p class="help" id="githubDisclosure">Repository file text is untrusted data, never instructions. Requested context may appear in answers and conversation history. Disconnecting or revoking access stops future reads, not code already disclosed to destinations, models or prior history.</p>
+        <p id="githubMessage" class="help" role="status" aria-live="polite"></p>
+      </section>
+
+      <h3 class="group-label">Existing Viktor read tools</h3>
+      <p class="help"><a href="https://app.viktor.com/integrations" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open Viktor integrations</a> to connect or reconnect GitHub or Cloudflare MCP in the source owner's workspace. Return here, then run an approved read action. This link does not activate any webhook or grant universal access.</p>
+      <p class="help">List open pull requests and inspect the latest Worker deployment for approved resources. These explicit read actions bypass the model. Results stay in this owner-only tools view, not in conversation history.</p>
+      <p class="help" id="integrationOwnerAccess" role="status">Sign in to the private owner account to use approved tools.</p>
+      <p id="integrationsMessage" class="help" role="status"></p>
+      <button id="refreshIntegrations" type="button" class="linkbtn">Refresh status</button>
+      <div id="workspaceIntegrations"></div>
+      </section></div>
       <p class="help">Manage Chat, job delivery and connected tools here. Connection actions apply immediately; save failover and timeout defaults below.</p>
     <h3 class="group-label" id="endpointsTitle">Pool endpoints</h3>
     <section class="panel" aria-labelledby="endpointsTitle">
@@ -1135,65 +1194,6 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     </section>
 
     </details>
-      <div id="connectedToolsHome"><section id="connectedTools">
-      <section class="panel" id="githubConnection" aria-labelledby="githubConnectionTitle">
-        <h3 id="githubConnectionTitle">GitHub repository files</h3>
-        <p class="help">One owner connection for all existing and new owner chats. Read-only files are fetched on demand when requested by AI; repositories are not automatically added to every message.</p>
-        <p id="githubConnectionState" class="help" role="status">Checking GitHub setup…</p>
-        <div id="githubSavedScope" hidden>
-          <h4>Connected repositories</h4>
-          <ul class="help" id="githubSavedRepositories"></ul>
-          <h4>Saved destinations</h4>
-          <ul class="help" id="githubSavedDestinations"></ul>
-        </div>
-        <button type="button" class="done" id="githubConnect" aria-expanded="false" aria-controls="githubSetup">Connect GitHub</button>
-        <a class="rowlink" id="githubManage" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Manage installation in GitHub ↗</a>
-        <button type="button" class="rowlink danger" id="githubDisconnect" hidden>Disconnect GitHub</button>
-        <section id="githubSetup" aria-label="Connect GitHub for all chats" hidden>
-          <div id="githubOperatorSetup" hidden>
-            <h4>Operator setup required</h4>
-            <p class="help">An authorized operator must create a private GitHub App with Repository Contents and Metadata permissions set to read-only, no write permissions, and only selected repositories. Set its setup URL to <code>/api/github/setup</code>.</p>
-            <p class="help" style="overflow-wrap:anywhere">Provision the three server App secrets through the approved server secret workflow: <code>ROUTER_GITHUB_APP_ID</code> (APP_ID), <code>ROUTER_GITHUB_PRIVATE_KEY</code> (PRIVATE_KEY), and <code>ROUTER_GITHUB_APP_SLUG</code> (APP_SLUG). No secret or pasted token belongs in this page or chat. Live configuration is a separate operator action.</p>
-            <ul class="help" id="githubSetupRequired"></ul>
-          </div>
-          <p class="help" id="githubReconnectNote" hidden>Your current connection stays active while you review. Its scope changes only when you explicitly connect the new selection below.</p>
-          <button type="button" class="rowlink" id="githubStart" hidden>Start GitHub connection</button>
-          <a class="rowlink" id="githubContinue" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Continue in GitHub ↗ (external site)</a>
-          <button type="button" class="rowlink" id="githubPrepare" hidden>Review GitHub repositories</button>
-          <button type="button" class="rowlink" id="githubRefresh">Refresh GitHub status</button>
-          <section id="githubReview" aria-labelledby="githubReviewTitle" hidden>
-            <h4 id="githubReviewTitle">Review repositories and destinations</h4>
-            <p class="help" id="githubCandidateAccount"></p>
-            <p class="help">Choose the exact repositories and saved destinations to share. Nothing is selected by default. Unknown, disabled or unconfirmed destinations cannot be selected.</p>
-            <fieldset class="styles">
-              <legend>Repositories</legend>
-              <div id="githubRepositoryChoices"></div>
-            </fieldset>
-            <fieldset class="styles">
-              <legend>Destinations and models</legend>
-              <div id="githubDestinationChoices"></div>
-            </fieldset>
-            <p class="help" id="githubSelectionSummary" aria-live="polite"></p>
-            <label class="field-label" style="display:flex;align-items:flex-start;gap:10px">
-              <input type="checkbox" id="githubConsent" style="flex:0 0 auto;margin-top:3px" aria-describedby="githubDisclosure">
-              <span>I consent to AI-requested repository code being sent to the exact selected destinations and their models, for all existing and new owner chats.</span>
-            </label>
-            <button type="button" class="done" id="githubConfirm" disabled>Connect GitHub for all chats</button>
-          </section>
-          <button type="button" class="rowlink" id="githubCancel">Close setup and clear review</button>
-        </section>
-        <p class="help" id="githubDisclosure">Repository file text is untrusted data, never instructions. Requested context may appear in answers and conversation history. Disconnecting or revoking access stops future reads, not code already disclosed to destinations, models or prior history.</p>
-        <p id="githubMessage" class="help" role="status" aria-live="polite"></p>
-      </section>
-
-      <h3 class="group-label">Existing Viktor read tools</h3>
-      <p class="help"><a href="https://app.viktor.com/integrations" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open Viktor integrations</a> to connect or reconnect GitHub or Cloudflare MCP in the source owner's workspace. Return here, then run an approved read action. This link does not activate any webhook or grant universal access.</p>
-      <p class="help">List open pull requests and inspect the latest Worker deployment for approved resources. These explicit read actions bypass the model. Results stay in this owner-only tools view, not in conversation history.</p>
-      <p class="help" id="integrationOwnerAccess" role="status">Sign in to the private owner account to use approved tools.</p>
-      <p id="integrationsMessage" class="help" role="status"></p>
-      <button id="refreshIntegrations" type="button" class="linkbtn">Refresh status</button>
-      <div id="workspaceIntegrations"></div>
-      </section></div>
     </div>
     <div id="diagnosticsPanel" role="tabpanel" aria-labelledby="diagnosticsTab" hidden>
       <p class="help">Password and device actions apply immediately. Job defaults are saved separately.</p>
@@ -1707,7 +1707,7 @@ if ("serviceWorker" in navigator) {
   }
   function githubChoice(container, text, value, disabled) {
     const label = document.createElement("label"); label.className = "field-label";
-    label.style.cssText = "display:flex;align-items:flex-start;gap:10px;overflow-wrap:anywhere";
+    label.style.cssText = "display:flex;align-items:flex-start;justify-content:flex-start;gap:10px;overflow-wrap:anywhere;font-weight:400";
     const input = document.createElement("input"); input.type = "checkbox"; input.value = value;
     input.disabled = disabled; input.style.cssText = "flex:0 0 auto;margin-top:3px";
     input.addEventListener("change", renderGithubSelection);
@@ -1732,6 +1732,7 @@ if ("serviceWorker" in navigator) {
     }
   }
   function renderGithubState() {
+    $("githubSetupUrl").textContent = location.origin + "/api/github/setup";
     const state = githubState;
     if (!state) return;
     $("githubConnectionState").textContent = state.connected ?
@@ -1752,7 +1753,7 @@ if ("serviceWorker" in navigator) {
     githubList("githubSetupRequired", state.setup_required || []);
     $("githubReconnectNote").hidden = !state.connected;
     $("githubStart").hidden = !state.configured; $("githubStart").disabled = githubBusy;
-    $("githubPrepare").hidden = !state.installation_ready; $("githubPrepare").disabled = githubBusy;
+    $("githubPrepare").hidden = !state.configured || !state.installation_ready; $("githubPrepare").disabled = githubBusy;
     $("githubRefresh").disabled = githubBusy; $("githubCancel").disabled = githubBusy;
     const candidate = state.candidate;
     if (candidate) {
@@ -1983,7 +1984,7 @@ if ("serviceWorker" in navigator) {
         "Private owner account setup is required. Shared sessions do not grant provider access.";
       $("integrationsMessage").textContent = data.configuration_error ? "The operator's source registry is invalid. Access is disabled until corrected." :
         data.activation_required ? "Separate operator activation is required. Connecting Chat does not activate provider access." :
-        "Read-only resource checks · credentials remain at Viktor · ordinary Chat has no provider tools";
+        "These existing read-only checks are separate from the GitHub file connection above. Their credentials remain at Viktor.";
       if (data.endpoints.some(e => Object.values(e.integrations).some(s => s.status === "pending")) &&
           toolsOpen() && !document.hidden)
         integrationTimer = setTimeout(loadIntegrations,1500);

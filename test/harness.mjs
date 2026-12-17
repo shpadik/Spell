@@ -16,6 +16,7 @@ export async function loadWorker({ chatEnabled } = {}) {
     .replace('import CATALOG from "./chat-models.json";', `const CATALOG = ${catalog};`)
     .replace('"./router-jobs.mjs"', JSON.stringify(pathToFileURL(join(root, "router-jobs.mjs")).href))
     .replace('"./ide-storage.mjs"', JSON.stringify(pathToFileURL(join(root, "ide-storage.mjs")).href))
+    .replace('"./github-chat.mjs"', JSON.stringify(pathToFileURL(join(root, "github-chat.mjs")).href))
     .replace('"./workspace-integrations.mjs"', JSON.stringify(pathToFileURL(join(root, "workspace-integrations.mjs")).href)));
   src = src.replace('"./webhook-chat.js"', JSON.stringify(pathToFileURL(adapter).href));
   src = src.replace('"./webhook-metadata.mjs"', JSON.stringify(pathToFileURL(join(root, "webhook-metadata.mjs")).href));

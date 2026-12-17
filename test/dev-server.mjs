@@ -48,6 +48,7 @@ if (integrationsFixture) {
 
 // Direct App fixtures are opt-in and never contact GitHub. No real credentials.
 const githubFixtureData = process.env.PREVIEW_GITHUB === "1" ? githubFixture() : null;
+const githubReceipts = [];
 if (githubFixtureData) {
   Object.assign(env, githubFixtureData.env);
   env.VIKTOR_WEBHOOK_URL = "https://api.viktor.com/api/triggers/in/webhook/wh_github_fixture?token=synthetic-only";
@@ -117,6 +118,21 @@ globalThis.fetch = async (url, init) => {
     held.push(payload);
     return Response.json({accepted:true},{status:202});
   }
+  if (githubFixtureData && payload.kind === "chat.message" &&
+      payload.messages.some(message => message.content.startsWith("Router GitHub access is enabled"))) {
+    // Synthetic answering AI: its ONLY input is the ordinary chat payload.
+    // This receipt intentionally excludes callback capabilities and transport secrets.
+    githubReceipts.push({ job_id: payload.job_id, kind: payload.kind, messages: payload.messages });
+    const context = payload.messages.find(message => message.content.startsWith("Router-fetched GitHub context"));
+    const answer = context ?
+      "The selected repository file src/worker.js contains “fixture code”. Router fetched this bounded context on demand; no separate integration was installed. Synthetic answering-AI fixture." :
+      '```router_github\n{"requests":[{"action":"read_file","repository":"fixture-org/router","path":"src/worker.js","ref":""}]}\n```';
+    setTimeout(() => dispatch(new Request(payload.callback_url, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: payload.job_id, status: "done", answer }),
+    })).catch(console.error), 100);
+    return Response.json({ accepted: true }, { status: 202 });
+  }
   if (workspaceFixture && payload.kind === "chat.message") {
     setTimeout(() => {
       dispatch(new Request(payload.callback_url, { method:"POST", headers:{"Content-Type":"application/json"},
@@ -141,6 +157,15 @@ globalThis.fetch = async (url, init) => {
 };
 
 http.createServer(async (req, res) => {
+  if (githubFixtureData && req.url === "/__fixture/github-unconfigured" && req.method === "POST") {
+    delete env.ROUTER_GITHUB_APP_ID; delete env.ROUTER_GITHUB_PRIVATE_KEY; delete env.ROUTER_GITHUB_APP_SLUG;
+    res.writeHead(200, { "Content-Type": "application/json" }); return res.end("{}");
+  }
+  if (githubFixtureData && req.url === "/__fixture/github") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ model_messages: githubReceipts,
+      provider_paths: githubFixtureData.state.calls.map(call => call.path) }));
+  }
   if (integrationsFixture && req.url === "/__fixture/integrations") {
     res.writeHead(200,{"Content-Type":"application/json"}); return res.end(JSON.stringify(integrationReceipts));
   }

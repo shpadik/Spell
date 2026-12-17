@@ -729,7 +729,7 @@ export default {
     // Agent replies authenticate with a random, expiring capability for this
     // message only, not a browser cookie or the parked CALLBACK_SECRET.
     if (method === "POST" && path.startsWith("/api/chat/callback/")) {
-      const response = await chatCallback(request, env, url);
+      const response = await chatCallback(request, env, url, ctx);
       // A Job's message settles its job (status, context bus, credits) after the reply is saved.
       if (response.status === 200) ctx.waitUntil(settleJobCallback(env, url, ctx, jobDeps(),
         path.slice("/api/chat/callback/".length)).catch(() => {}));
@@ -763,7 +763,7 @@ export default {
     if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // Reads are private too. Do not loosen the parked webhook route switch.
-    if ((githubRoute || usageRoute || workspaceChatRoute || jobsRoute || apiSettingsRoute) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if (((githubRoute && !(method === "GET" && path === "/api/github/setup")) || usageRoute || workspaceChatRoute || jobsRoute || apiSettingsRoute) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // File routes share the existing authenticated project namespace and read
     // CSRF check. Require JSON on their writes too (including PUT) without
     // changing the behavior of any existing routes.

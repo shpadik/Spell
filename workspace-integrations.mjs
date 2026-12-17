@@ -326,16 +326,3 @@ export async function integrationCallback(request, env, url) {
     data.status, data.observed_at, data.result ? JSON.stringify(data.result) : null, data.error, id, row.callback_hash, now).run();
   return reply({ ok: true });
 }
-
-// File reads use the existing source registry without widening any bridge action.
-// Standard Router chats only use the primary source; pool endpoints gain no access.
-export async function githubFileScope(env) {
-  const { sources, error } = await registry(env);
-  if (error) return null;
-  const exists = await q(env, "SELECT name FROM sqlite_master WHERE type='table' AND name='router_chat_connection'").first();
-  const endpoint = exists ? await q(env, "SELECT url FROM router_chat_connection WHERE id=1").first() : null;
-  const source = sources.find(s => s.endpoint_id === "primary" && s.source_url === endpointSource(endpoint?.url));
-  if (!source?.providers.github) return null;
-  return { binding: await digest(endpoint.url), policy_hash: source.policy_hash,
-    repositories: source.providers.github.resources.map(r => r.repository) };
-}

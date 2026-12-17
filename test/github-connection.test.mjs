@@ -177,6 +177,53 @@ test("ordinary callback tool loop works for actual pre-existing and future chats
   assert.deepEqual(mint.body, { permissions: { contents: "read", metadata: "read" }, repository_ids: [17] });
   assert.ok(fixture.state.calls.some(call => call.path.endsWith("?ref=" + SHA)));
 });
+for (const change of ["disconnect", "reconnect"])
+  test("one scope snapshot prevents untracked private history during " + change, async () => {
+    await connect(); await send(); await finish(latest(), "DERIVED-RACE-SENTINEL");
+    receipts.length = 0;
+    const originalPrepare = env.DB.prepare;
+    let fired = false;
+    env.DB.prepare = sql => {
+      const wrap = statement => ({
+        ...statement, bind: (...args) => wrap(statement.bind(...args)),
+        first: async () => {
+          const row = await statement.first();
+          if (!fired && sql === "SELECT * FROM router_github_app_connection WHERE id=1") {
+            fired = true;
+            env.DB.db.prepare("UPDATE router_github_app_connection SET generation=?,config_hash=?")
+              .run(randomUUID(), change === "disconnect" ? "" : row.config_hash);
+          }
+          return row;
+        },
+      });
+      return wrap(originalPrepare(sql));
+    };
+    const id = await send();
+    assert.equal(fired, true);
+    assert.equal(receipts.length, 0, "old history is never sent under missing/replacement consent");
+    assert.equal(env.DB.db.prepare("SELECT status FROM workspace_chat_jobs WHERE id=?").get(id).status, "error");
+  });
+test("connect cannot commit global sharing after owner logout at the atomic batch", async () => {
+  const review = await reviewGithub(call), originalPrepare = env.DB.prepare;
+  let fired = false;
+  env.DB.prepare = sql => {
+    const wrap = statement => ({
+      ...statement, bind: (...args) => wrap(statement.bind(...args)),
+      run: () => {
+        if (!fired && sql.includes("UPDATE router_github_app_connection SET config_hash=")) {
+          fired = true;
+          env.DB.db.prepare("UPDATE router_auth SET session_hash='',expires_at=0").run();
+          env.DB.db.prepare("DELETE FROM router_sessions").run();
+        }
+        return statement.run();
+      },
+    });
+    return wrap(originalPrepare(sql));
+  };
+  assert.ok([401, 409].includes((await call("/api/github/connect", { body: consentBody(review) })).status));
+  assert.equal(fired, true);
+  assert.equal(env.DB.db.prepare("SELECT config_hash FROM router_github_app_connection WHERE id=1").get().config_hash, "");
+});
 test("ordinary non-code answers need no provider read", async () => {
   await connect(); const count = fixture.state.calls.length;
   await send(NEW, "Say hello");

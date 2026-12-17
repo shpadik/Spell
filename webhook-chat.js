@@ -1,3 +1,4 @@
+import { prepareGithubChat, githubCallback, githubDeliveryAllowed } from "./github-chat.mjs";
 import { jobsSchema } from "./router-jobs.mjs";
 import { ideSchema, validateEdits, validateContext, editsStatements, encoder } from "./ide-storage.mjs";
 // One workspace webhook, asynchronous replies, message-scoped callback capabilities.
@@ -199,7 +200,7 @@ async function publicReplySanitizer(env, token) {
   const haveAddons = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'addon_webhooks'").first();
   if (haveAddons) urls.push(...(await env.DB.prepare("SELECT url FROM addon_webhooks").all()).results.map(r => r.url));
   const secrets = [token, ...urls, ...Object.entries(env).filter(([key, value]) =>
-    /SECRET|TOKEN|API_KEY|WEBHOOK_URL/.test(key) && typeof value === "string").map(([,value]) => value)].filter(Boolean);
+    /SECRET|TOKEN|API_KEY|PRIVATE_KEY|WEBHOOK_URL/.test(key) && typeof value === "string").map(([,value]) => value)].filter(Boolean);
   for (const value of urls.filter(Boolean)) {
     try { secrets.push(...[...new URL(value).searchParams].map(([,v]) => v).filter(Boolean)); } catch { /* stored private metadata */ }
   }
@@ -231,6 +232,7 @@ async function deliver(env, destination, payload) {
   try {
     // workerd rejects redirect:"error" without an opt-in compatibility flag.
     // Manual never follows Location; every 3xx is refused below via res.ok.
+    if (!await githubDeliveryAllowed(env, payload.job_id, destination, payload)) return;
     const res = await fetch(destination, { method: "POST", redirect: "manual",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15000) });
@@ -275,7 +277,7 @@ async function deliver(env, destination, payload) {
     }
   }
 }
-export async function chatCallback(request, env, url) {
+export async function chatCallback(request, env, url, ctx) {
   const id = url.pathname.slice("/api/chat/callback/".length), token = url.searchParams.get("token");
   if (!idOK(id) || typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
     return reply({ error: "Invalid callback capability." }, 401);
@@ -288,6 +290,10 @@ export async function chatCallback(request, env, url) {
   const parsed = await readJSON(request, 24 * 1024 * 1024);
   if (parsed.response) return parsed.response;
   const data = parsed.data;
+  if (data?.job_id !== id) return reply({ error: "Invalid callback job." }, 400);
+  const github = await githubCallback(env, job, url, data, ctx, { thread, deliver });
+  if (github.response) return github.response;
+  const publishGuard = github.persistence || { sql: "1", args: [] };
   const requestMessage = await q(env, "SELECT metadata FROM workspace_chat_messages WHERE chat_id = ? AND role = 'user' ORDER BY seq DESC LIMIT 1", job.chat_id).first();
   const options = JSON.parse(requestMessage?.metadata || "{}");
   const setup = options.integration_setup;
@@ -304,10 +310,12 @@ export async function chatCallback(request, env, url) {
     const result = await q(env, `INSERT INTO workspace_chat_progress (job_id, seq, answer, updated_at)
       SELECT ?, ?, ?, ? WHERE EXISTS (
         SELECT 1 FROM workspace_chat_jobs j JOIN workspace_chats c ON c.id = j.chat_id
-        WHERE j.id = ? AND j.status IN ('sending','waiting') AND j.expires_at > ? AND c.active_job = j.id)
+        WHERE j.id = ? AND j.status IN ('sending','waiting') AND j.expires_at > ? AND c.active_job = j.id
+          AND j.callback_hash = ? AND ${publishGuard.sql})
       ON CONFLICT(job_id) DO UPDATE SET seq = excluded.seq, answer = excluded.answer, updated_at = excluded.updated_at
       WHERE excluded.seq > workspace_chat_progress.seq`,
-      id, data.seq, setup ? "Waiting for Viktor to return an authorization link." : sanitize(data.answer), Date.now(), id, Date.now()).run();
+      id, data.seq, setup ? "Waiting for Viktor to return an authorization link." : sanitize(data.answer), Date.now(), id, Date.now(),
+      job.callback_hash, ...publishGuard.args).run();
     return reply(result.meta?.changes ? { ok: true } : { ok: true, duplicate: true });
   }
   if (data?.job_id !== id || !["done", "error"].includes(data.status) || typeof data.answer !== "string" ||
@@ -336,13 +344,15 @@ export async function chatCallback(request, env, url) {
   const now = Date.now();
   const duration = now - job.created_at;
   const assistant = { ...(Number.isFinite(duration) && duration >= 0 ? { worked_ms: duration } : {}),
-    reasoning: data.reasoning || "", mode: options.mode === "viktor" ? "viktor" : "basic",
+    ...(github.metadata || {}), reasoning: data.reasoning || "", mode: options.mode === "viktor" ? "viktor" : "basic",
     planning: options.planning === true, model: job.model, effort: job.effort,
     ...(setup ? { integration:setup } : {}) };
   await env.DB.batch([
     q(env, `UPDATE workspace_chat_jobs SET status = ?, error = ?
-      WHERE id = ? AND status IN ('sending', 'waiting') AND expires_at > ?`,
-    data.status, data.status === "error" ? "Viktor could not complete this message. See its reply below." : "", id, now),
+      WHERE id = ? AND status IN ('sending', 'waiting') AND expires_at > ?
+        AND callback_hash = ? AND ${publishGuard.sql}`,
+    data.status, data.status === "error" ? "Viktor could not complete this message. See its reply below." : "", id, now,
+    job.callback_hash, ...publishGuard.args),
     q(env, `INSERT INTO workspace_chat_messages (id, chat_id, role, metadata)
       SELECT ?, ?, 'assistant', ? WHERE EXISTS (SELECT 1 FROM workspace_chats WHERE id = ? AND active_job = ?)
       AND EXISTS (SELECT 1 FROM workspace_chat_jobs WHERE id = ? AND status = ?)`,
@@ -507,10 +517,11 @@ export async function webhookChat(request, env, url, ctx) {
   ]);
   if (!claim[0].meta?.changes) return reply({ error: "This chat already has a message in progress. Reopen it to keep waiting." }, 409);
   const saved = await thread(env, data.id);
-  const payload = { ...(ide ? { ide_context: ide } : {}), kind: "chat.message", job_id: id, model: model.id, effort: data.effort, mode, planning,
+  let payload = { ...(ide ? { ide_context: ide } : {}), kind: "chat.message", job_id: id, model: model.id, effort: data.effort, mode, planning,
     messages: saved.messages.map(({ role, content }) => ({ role, content })),
     ...(attachments.length ? { attachments } : {}),
     callback_url: `${origin}/api/chat/callback/${id}?token=${token}` };
+  payload = await prepareGithubChat(env, request, destination, payload, saved.messages);
   // Recheck the exact post-claim payload too: a callback could have appended
   // history between the preflight read and our atomic chat claim.
   if (ide && encoder.encode(JSON.stringify(payload)).byteLength >= 240 * 1024) {

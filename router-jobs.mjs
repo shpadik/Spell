@@ -1,3 +1,4 @@
+import { githubFilterMessages } from "./github-chat.mjs";
 // Projects, Jobs, pool failover, live credit guardrails, Persistent Mode and the
 // zero-credit context bus. One workspace only: every pool endpoint is a webhook
 // into the same Viktor workspace, so all of them draw on one credit balance.
@@ -400,7 +401,7 @@ async function messagePayload(env, deps, job, message, augmented, settings, orig
   // Tracked roles always get a fresh chat; their full context is the augmented
   // task + bus. Avoid replay queries for a guaranteed single user message.
   const thread = tracked ? null : await deps.chat.thread(env, job.chat_id);
-  const messages = tracked ? [{role:"user", content:augmented}] : (thread?.messages || []).map(({ role, content }) => ({ role, content }));
+  const messages = tracked ? [{role:"user", content:augmented}] : await githubFilterMessages(env, "", thread?.messages || [], false);
   for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") { messages[i] = { role: "user", content: augmented }; break; }
   // Same shape as a Chat message, so the existing workspace handler accepts it. job_id
   // is the idempotency key: a Persistent Mode retry resends this exact payload.

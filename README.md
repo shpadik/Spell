@@ -123,6 +123,7 @@ Use Node 22 and the commands in `.github/workflows/ci.yml`; do not infer a fixed
 test count. Current CI includes these GitHub checks:
 
 ```sh
+node --check github-chat.mjs
 node --check github-connection.mjs
 node --check test/github-fixture.mjs
 node --check test/workerd-github.cjs
@@ -135,10 +136,8 @@ npm install --prefix "$RUNNER_TEMP/router-browser" playwright@1.58.2
 PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-github-connection.cjs
 ```
 
-CI runs the unit test alongside the wider Worker/chat suite. These are offline
-fixture commands, not a claim that they were run for this documentation-only
-change or that they prove a live installation, private repository read or deployed
-owner walkthrough. `PREVIEW_GITHUB=1 PREVIEW_WORKSPACE=1` is dev-server-only,
+CI runs the unit test alongside the wider Worker/chat suite. These offline fixture commands do not prove a live installation,
+private repository read or deployed owner walkthrough. `PREVIEW_GITHUB=1 PREVIEW_WORKSPACE=1` is dev-server-only,
 invented App/repository data, never a production bypass.
 
 ## One private owner: email and password
