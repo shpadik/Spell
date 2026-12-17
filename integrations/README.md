@@ -29,8 +29,13 @@ install -m 600 integrations/viktor_counterpart.py \
 install -m 600 integrations/viktor-counterpart.example.json \
   /work/integrations/router-counterpart/owner-config.json
 python /work/integrations/router-counterpart/viktor_counterpart.py \
-  --config /work/integrations/router-counterpart/owner-config.json --dry-run
+  --config owner --dry-run
 ```
+
+The `--config` argument is a fixed selector, not a file path: `owner` reads
+`owner-config.json` beside the installed script; `example` reads the shipped
+`viktor-counterpart.example.json` there. Arbitrary paths and symlinks are rejected,
+and reads are bounded before JSON parsing.
 
 The shipped config is **disabled and deliberately unusable**: synthetic `.invalid`
 origin, placeholder identity pins, invalid account ID, no actual source/connection.
@@ -65,7 +70,7 @@ cat > /work/integrations/router-counterpart/handler.sh <<'SH'
 #!/bin/sh
 exec uv run --directory /work python \
   /work/integrations/router-counterpart/viktor_counterpart.py \
-  --config /work/integrations/router-counterpart/owner-config.json
+  --config owner
 SH
 chmod 700 /work/integrations/router-counterpart/handler.sh
 ```
@@ -75,7 +80,7 @@ Direct live invocation (requires a genuine trigger runtime envelope):
 ```sh
 uv run --directory /work python \
   /work/integrations/router-counterpart/viktor_counterpart.py \
-  --config /work/integrations/router-counterpart/owner-config.json
+  --config owner
 ```
 
 `get_event()` supplies the runtime envelope. The handler checks its source path,
@@ -223,7 +228,7 @@ From the repository root:
 python -m unittest discover -s tests -p 'test_viktor_counterpart.py' -v
 python -m py_compile integrations/viktor_counterpart.py tests/test_viktor_counterpart.py
 python integrations/viktor_counterpart.py \
-  --config integrations/viktor-counterpart.example.json --dry-run
+  --config example --dry-run
 ```
 
 Tests use synthetic envelopes, in-memory SDK module stubs and an injected

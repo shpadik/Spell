@@ -24,6 +24,11 @@ ACTIONS = {
     "github": {"check", "list_pull_requests"},
     "cloudflare": {"check", "latest_deployment"},
 }
+CONFIG_DIR = Path(__file__).resolve().parent
+CONFIG_FILES = {
+    "owner": "owner-config.json",
+    "example": "viktor-counterpart.example.json",
+}
 REQUEST_KEYS = {
     "kind",
     "request_id",
@@ -464,11 +469,16 @@ async def handle(event, config, providers=None, sender=send_callback, clock=None
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", required=True)
+    parser.add_argument("--config", choices=tuple(CONFIG_FILES), default="owner")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     try:
-        raw = Path(args.config).read_bytes()
+        # A selector is not a file path: only fixed files beside the installed
+        # script can be read. Reject links; do not let a model choose local files.
+        path = CONFIG_DIR / CONFIG_FILES[args.config]
+        require(not path.is_symlink())
+        with path.open("rb") as stream:
+            raw = stream.read(65537)
         require(len(raw) <= 65536)
         config = json.loads(raw)
         if (

@@ -397,18 +397,40 @@ class HandlerTests(unittest.TestCase):
             c = config()
             c["enabled"] = enabled
             with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "config.json"
+                path = Path(tmp) / "owner-config.json"
                 path.write_text(json.dumps(c))
                 with (
                     patch("builtins.__import__", guard),
                     patch.object(m, "send_callback", side_effect=AssertionError),
+                    patch.object(m, "CONFIG_DIR", Path(tmp)),
                 ):
                     self.assertEqual(
-                        m.main(
-                            ["--config", str(path)] + (["--dry-run"] if dry else [])
-                        ),
+                        m.main(["--config", "owner"] + (["--dry-run"] if dry else [])),
                         0,
                     )
+
+
+class ConfigPathTests(unittest.TestCase):
+    def test_cli_selector_rejects_paths_and_config_links(self):
+        with (
+            patch("pathlib.Path.open", side_effect=AssertionError("must not read")),
+            self.assertRaises(SystemExit),
+        ):
+            m.main(["--config", "../../secrets.json"])
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            target = base / "other.json"
+            target.write_text("{}")
+            (base / "owner-config.json").symlink_to(target)
+            with patch.object(m, "CONFIG_DIR", base):
+                self.assertEqual(m.main(["--config", "owner", "--dry-run"]), 1)
+
+    def test_config_read_is_bounded_before_json_parsing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "owner-config.json").write_text(" " * 65537)
+            with patch.object(m, "CONFIG_DIR", base):
+                self.assertEqual(m.main(["--config", "owner", "--dry-run"]), 1)
 
 
 class SDKContractTests(unittest.TestCase):

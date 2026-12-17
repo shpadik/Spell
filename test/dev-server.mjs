@@ -26,7 +26,7 @@ if (workspaceFixture) {
 // Synthetic owner-only provider bridge. Never uses real provider accounts.
 const integrationsFixture = workspaceFixture && process.env.PREVIEW_INTEGRATIONS === "1";
 const integrationReceipts = [];
-let integrationFailure = false;
+let integrationFailure = null;
 if (integrationsFixture) {
   env.VIKTOR_WEBHOOK_URL = "https://api.viktor.com/api/triggers/in/webhook/wh_integrations_fixture?token=synthetic-only";
   await env.DB.prepare("UPDATE router_chat_connection SET url=? WHERE id=1").bind(env.VIKTOR_WEBHOOK_URL).run();
@@ -81,7 +81,7 @@ globalThis.fetch = async (url, init) => {
           {repository:"fixture-org/router",pull_requests:[{number:17,title:"Improve webhook routing",state:"open",draft:false,url:"https://github.com/fixture-org/router/pull/17"}]}:payload.provider==="github"?
           {repository:"fixture-org/router",default_branch:"main",open_issues:7,archived:false,private:true}:
           {worker:"fixture-router",deployment_id:"11111111-2222-4333-8444-555555555555",created_on:"2026-12-15T10:00:00.000Z",versions:1},
-        error:integrationFailure=== "approval_required"?"approval_required":integrationFailure?"provider_unavailable":null})
+        error:integrationFailure})
     })).catch(console.error),150);
     return Response.json({accepted:true},{status:202});
   }
@@ -127,9 +127,9 @@ http.createServer(async (req, res) => {
     res.writeHead(200,{"Content-Type":"application/json"}); return res.end(JSON.stringify(integrationReceipts));
   }
   if (integrationsFixture && req.url === "/__fixture/integration-approval" && req.method === "POST") { integrationFailure = "approval_required"; res.writeHead(200); return res.end("{}"); }
-  if (integrationsFixture && req.url === "/__fixture/integration-success" && req.method === "POST") { integrationFailure = false; res.writeHead(200,{"Content-Type":"application/json"}); res.end("{}"); return; }
+  if (integrationsFixture && req.url === "/__fixture/integration-success" && req.method === "POST") { integrationFailure = null; res.writeHead(200,{"Content-Type":"application/json"}); res.end("{}"); return; }
   if (integrationsFixture && req.url === "/__fixture/integration-failure" && req.method === "POST") {
-    integrationFailure = true; res.writeHead(200); return res.end("{}");
+    integrationFailure = "provider_unavailable"; res.writeHead(200); return res.end("{}");
   }
   if (holdChat && req.url === "/__fixture/webhooks") {
     res.writeHead(200, { "Content-Type": "application/json" });
