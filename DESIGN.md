@@ -203,3 +203,17 @@ new password. Generic existing-credential rejections focus and mark only that pr
 field; an unusable populated value is not described as empty. Feedback clears while
 editing, and responses to an older input revision do not invalidate the edited form.
 No password-manager heuristics, autocomplete changes or authentication changes.
+
+
+## GitHub repository files
+
+This is an owner-operated app workflow, not a new theme. Reuse the pearl panel,
+native labelled selects/fields, `.done`, `.rowlink` and the wrapping monospace
+handoff preview. Order: honest operator-preparation/connection state → selected
+repositories → saved-chat approval → exact path/ref → private file preview.
+Keep the existing Viktor metadata/PR/deployment bridge below, unchanged.
+No logos, new assets, palette, dependencies, token inputs or provider credentials
+in the browser. Source-ineligible repositories explain operator approval instead
+of offering a misleading universal grant. Each preview is plain untrusted text,
+cleared on close, lock, tab hiding, selection changes and navigation; it never
+enters Chat, Code context, model replay, downloads or browser storage.

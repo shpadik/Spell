@@ -14,7 +14,7 @@ const ORIGIN = "https://viktor-router.fixture.workers.dev";
 const DESTINATION = "https://api.viktor.com/api/triggers/in/webhook/synthetic?token=synthetic-only";
 const PASSWORD = "synthetic-workerd-password";
 
-async function createFixture({ preview = false, python = false, bindings = {}, origin = ORIGIN, destination = DESTINATION } = {}) {
+async function createFixture({ preview = false, python = false, bindings = {}, origin = ORIGIN, destination = DESTINATION, outbound } = {}) {
   const bundled = await build({
     entryPoints: [path.join(__dirname, "..", "worker.js")],
     bundle: true, write: false, format: "esm", platform: "neutral",
@@ -27,6 +27,7 @@ async function createFixture({ preview = false, python = false, bindings = {}, o
     compatibilityDate: "2026-12-13", d1Databases: ["DB"],
     bindings: { ROUTER_OWNER_SETUP_KEY_SHA256: SETUP_HASH, ...bindings, ...(preview ? { CHAT_LOCAL_PREVIEW: "1" } : {}), ...(python ? { VIKTOR_API_KEY: "synthetic-execution-key" } : {}) },
     outboundService: async request => {
+      if (outbound && new URL(request.url).origin === "https://api.github.com") return outbound(request);
       const pythonEndpoint = "https://api.viktor.com/api/public/v1/scripts/runs";
       if (python && ((request.url === pythonEndpoint && request.method === "POST") ||
           (request.url === pythonEndpoint + "/run_synthetic" && request.method === "GET"))) {

@@ -1,6 +1,7 @@
 // Local preview: `node test/dev-server.mjs`; choose a made-up 16-word password in the page.
 // Uses the in-memory D1 stand-in and a fake Viktor that answers after 3 seconds.
 import http from "node:http";
+import { githubFixture } from "./github-fixture.mjs";
 import { SETUP_HASH } from "./owner-fixture.cjs";
 import { createHash, pbkdf2Sync } from "node:crypto";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
@@ -45,6 +46,13 @@ if (integrationsFixture) {
       cloudflare:{actions:["check","latest_deployment"],resources:[{id:"worker",account_id:"a".repeat(32),script_name:"fixture-router"}]}}}]);
 }
 
+// Direct App fixtures are opt-in and never contact GitHub. No real credentials.
+const githubFixtureData = process.env.PREVIEW_GITHUB === "1" ? githubFixture() : null;
+if (githubFixtureData) {
+  Object.assign(env, githubFixtureData.env);
+  env.VIKTOR_WEBHOOK_URL = "https://api.viktor.com/api/triggers/in/webhook/wh_github_fixture?token=synthetic-only";
+  await env.DB.prepare("UPDATE router_chat_connection SET url=? WHERE id=1").bind(env.VIKTOR_WEBHOOK_URL).run();
+}
 // Opt-in browser fixture (B1): hold chat webhooks so a test can read the exact
 // outgoing payload and answer with its own synthetic callback (plans, edits).
 const usageFixture = workspaceFixture && process.env.PREVIEW_USAGE === "1";
@@ -64,6 +72,8 @@ async function dispatch(request) {
 }
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
+  if (githubFixtureData && String(url).startsWith("https://api.github.com/"))
+    return githubFixtureData.fetcher(url, init);
   // Opt-in deterministic fixtures: never contact these hosts during screenshot checks.
   if (process.env.PREVIEW_WEBHOOKS === "1" && init?.method === "HEAD") {
     const host = new URL(url).hostname;

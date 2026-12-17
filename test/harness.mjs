@@ -25,6 +25,7 @@ export async function loadWorker({ chatEnabled } = {}) {
   src = src.replace('"./workspace-integrations.mjs"', JSON.stringify(pathToFileURL(join(root, "workspace-integrations.mjs")).href));
   src = src.replace('"./router-jobs.mjs"', JSON.stringify(pathToFileURL(join(root, "router-jobs.mjs")).href));
   src = src.replace('"./project-files.mjs"', JSON.stringify(pathToFileURL(join(root, "project-files.mjs")).href));
+  src = src.replace('"./github-connection.mjs"', JSON.stringify(pathToFileURL(join(root, "github-connection.mjs")).href));
   src = src.replace('"./owner-account.mjs"', JSON.stringify(pathToFileURL(join(root, "owner-account.mjs")).href));
   src = src.replace('"./pwa.mjs"', JSON.stringify(pathToFileURL(join(root, "pwa.mjs")).href));
   // Exercise the parked orchestrator without enabling it in the deployed build.

@@ -1,6 +1,7 @@
 // Parked single-workspace chat; add-on webhooks are stored and counted only.
 // The one page: chat, credits, webhooks and settings (Settings is a sheet, not a route).
 import APP_PAGE from "./chat.html";
+import { githubConnectionRoute } from "./github-connection.mjs";
 import { normalizeEmail, normalizeDisplayName } from "./owner-account.mjs";
 import { pwaResponse } from "./pwa.mjs";
 import { projectFilesRoute } from "./project-files.mjs";
@@ -754,14 +755,15 @@ export default {
     const jobsRoute = ["/api/projects", "/api/jobs"].includes(path) || path.startsWith("/api/projects/") ||
       path === "/api/orchestrator" || path.startsWith("/api/orchestrator/") || path.startsWith("/api/jobs/") || path.startsWith("/api/pool/") || path === "/api/integrations" || path.startsWith("/api/integrations/");
     const apiSettingsRoute = path === "/api/settings" && ["GET", "POST"].includes(method);
-    const api = usageRoute || workspaceChatRoute || bridgeRoute || jobsRoute || apiSettingsRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
+    const githubRoute = path === "/api/github" || path.startsWith("/api/github/");
+    const api = githubRoute || usageRoute || workspaceChatRoute || bridgeRoute || jobsRoute || apiSettingsRoute || webhookRoute || settingsRoute || (method === "GET" && (path === "/credits" || path.startsWith("/job/"))) ||
       (method === "POST" && ["/run", "/memory/clear"].includes(path));
     if (!api) return json({ error: "Not found" }, 404);
     await authSchema(env);
     if (!await signedIn(request, await authRow(env), env)) return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
     if (["POST", "DELETE", "PATCH"].includes(method) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // Reads are private too. Do not loosen the parked webhook route switch.
-    if ((usageRoute || workspaceChatRoute || jobsRoute || apiSettingsRoute) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
+    if ((githubRoute || usageRoute || workspaceChatRoute || jobsRoute || apiSettingsRoute) && !sameOrigin(request, url)) return json({ error: "Use a same-origin request" }, 403);
     // File routes share the existing authenticated project namespace and read
     // CSRF check. Require JSON on their writes too (including PUT) without
     // changing the behavior of any existing routes.
@@ -771,6 +773,12 @@ export default {
         return json({ error: "Use a same-origin JSON request" }, 403);
       fileMatch[2] = fileMatch[2] || (fileMatch[3] ? "/" + fileMatch[3] : undefined);
       const response = await projectFilesRoute(request, env, url, fileMatch);
+      if (!await signedIn(request, await authRow(env), env))
+        return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
+      return response;
+    }
+    if (githubRoute) {
+      const response = await githubConnectionRoute(request, env, url);
       if (!await signedIn(request, await authRow(env), env))
         return json({ error: "Your session ended. Sign in again.", code: "session_ended" }, 401);
       return response;

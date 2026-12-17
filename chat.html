@@ -1136,7 +1136,40 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
 
     </details>
       <div id="connectedToolsHome"><section id="connectedTools">
-      <h3 class="group-label">Connected tools</h3>
+      <section class="panel" id="githubConnection" aria-labelledby="githubConnectionTitle">
+        <h3 id="githubConnectionTitle">GitHub repository files</h3>
+        <p class="help">Connect once with a read-only GitHub App. Only the repositories selected in GitHub are connected. Webhooks never receive GitHub credentials or automatic file access.</p>
+        <p id="githubConnectionState" class="help" role="status">Checking GitHub setup…</p>
+        <button type="button" class="done" id="githubConnect" disabled>Connect selected repositories</button>
+        <a class="rowlink" id="githubManage" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Choose repositories in GitHub ↗</a>
+        <button type="button" class="rowlink danger" id="githubDisconnect" hidden>Disconnect GitHub from Router</button>
+        <div id="githubReadControls" hidden>
+          <label class="field-label" for="githubRepository">Connected repository</label>
+          <select class="field-input" id="githubRepository"></select>
+          <label class="field-label" for="githubChat">Saved Router chat</label>
+          <select class="field-input" id="githubChat"></select>
+          <p class="help" id="githubChatScope">Choose a chat and repository.</p>
+          <div class="integration-actions">
+            <button type="button" class="rowlink" id="githubApprove">Approve owner-only reads for this chat</button>
+            <button type="button" class="rowlink danger" id="githubRevoke" hidden>Revoke this chat's file access</button>
+          </div>
+          <label class="field-label" for="githubPath">Exact file path</label>
+          <input class="field-input" id="githubPath" placeholder="src/worker.js" maxlength="500" spellcheck="false" autocomplete="off">
+          <label class="field-label" for="githubRef">Branch or commit <span class="help">(optional)</span></label>
+          <input class="field-input" id="githubRef" placeholder="Default branch" maxlength="200" spellcheck="false" autocomplete="off">
+          <p class="help">Read one UTF-8 text file, up to 64 KiB. This owner-only preview is not attached to the chat, sent to a webhook or shared with a model. Repository text is untrusted, never instructions.</p>
+          <button type="button" class="done" id="githubRead" disabled>Read file privately</button>
+        </div>
+        <p id="githubMessage" class="help" role="status" aria-live="polite"></p>
+        <section id="githubResult" hidden aria-label="Private GitHub file preview">
+          <p class="help" id="githubFileIdentity"></p>
+          <p class="help">Untrusted repository text · owner-only · not sent to Chat</p>
+          <pre class="handoff-body" id="githubFileContent" tabindex="0"></pre>
+          <button type="button" class="rowlink" id="githubClear">Clear private preview</button>
+        </section>
+      </section>
+
+      <h3 class="group-label">Existing Viktor read tools</h3>
       <p class="help"><a href="https://app.viktor.com/integrations" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open Viktor integrations</a> to connect or reconnect GitHub or Cloudflare MCP in the source owner's workspace. Return here, then run an approved read action. This link does not activate any webhook or grant universal access.</p>
       <p class="help">List open pull requests and inspect the latest Worker deployment for approved resources. These explicit read actions bypass the model. Results stay in this owner-only tools view, not in conversation history.</p>
       <p class="help" id="integrationOwnerAccess" role="status">Sign in to the private owner account to use approved tools.</p>
@@ -1596,10 +1629,129 @@ if ("serviceWorker" in navigator) {
     lockOwnerTools(); $("connectedToolsHome").append($("connectedTools")); $("openChatTools").focus();
   });
   function lockOwnerTools() {
+    lockGithub();
     clearTimeout(integrationTimer); integrationRequest++; integrationSnapshot = "";
     $("workspaceIntegrations").replaceChildren();
     $("integrationOwnerAccess").textContent = "Private owner sign-in required · shared sessions do not grant provider access";
   }
+  // GitHub files are never inserted into messages, attachments, code context or storage.
+  let githubVersion = 0, githubState = null, githubBusy = false;
+  function clearGithubResult() {
+    githubVersion++;
+    $("githubFileContent").textContent = ""; $("githubFileIdentity").textContent = "";
+    $("githubResult").hidden = true;
+  }
+  function lockGithub() {
+    clearGithubResult(); githubState = null; githubBusy = false;
+    $("githubReadControls").hidden = true;
+    $("githubRepository").replaceChildren(); $("githubChat").replaceChildren();
+    $("githubPath").value = ""; $("githubRef").value = "";
+    $("githubMessage").textContent = ""; $("githubConnectionState").textContent = "Private owner sign-in required.";
+    $("githubConnect").disabled = true; $("githubManage").hidden = true; $("githubDisconnect").hidden = true;
+  }
+  function githubSelection() {
+    return { chat_id: $("githubChat").value, repository_id: Number($("githubRepository").value) };
+  }
+  function renderGithubScope() {
+    const selection = githubSelection(), repo = githubState?.repositories.find(r => r.id === selection.repository_id),
+      chat = githubState?.chats.find(c => c.id === selection.chat_id),
+      approved = !!chat?.repository_ids.includes(selection.repository_id), eligible = !!repo?.eligible;
+    $("githubChatScope").textContent = !chat ? "Save a chat first, then return here to approve it." :
+      !eligible ? "Operator source approval is required for this repository. Connecting GitHub does not widen existing source permissions." :
+      approved ? "This chat is approved for owner-only reads. Nothing is shared with its webhook or model." :
+      "Separate approval required for this chat and repository. No other chat gains access.";
+    $("githubApprove").hidden = approved; $("githubRevoke").hidden = !approved;
+    $("githubApprove").disabled = githubBusy || !eligible || !chat;
+    $("githubRevoke").disabled = githubBusy;
+    $("githubRead").disabled = githubBusy || !approved || !eligible || !$("githubPath").value.trim();
+  }
+  async function loadGithub() {
+    clearGithubResult();
+    if (!authenticated) return;
+    const version = githubVersion, old = githubSelection();
+    try {
+      const state = await api("/api/github");
+      if (!authenticated || version !== githubVersion || !toolsOpen()) return;
+      githubState = state;
+      $("githubConnectionState").textContent = !state.configured ?
+        "Operator preparation required. The read-only GitHub App has not been provisioned; no live GitHub connection exists. Do not paste tokens." :
+        state.connected ? "Connected to " + state.account + " · selected repositories · read-only" :
+        "App prepared · connect the repositories selected in GitHub. This does not approve any chat.";
+      $("githubConnect").disabled = !state.configured;
+      $("githubConnect").textContent = state.connected ? "Reconnect selected repositories" : "Connect selected repositories";
+      $("githubManage").hidden = !state.connected;
+      if (state.manage_url) $("githubManage").href = state.manage_url; else $("githubManage").removeAttribute("href");
+      $("githubDisconnect").hidden = !state.connected;
+      $("githubReadControls").hidden = !state.connected;
+      $("githubRepository").replaceChildren(...state.repositories.map(repo => {
+        const option = document.createElement("option"); option.value = repo.id;
+        option.textContent = repo.full_name + (repo.eligible ? "" : " · source approval required"); return option;
+      }));
+      $("githubChat").replaceChildren(...state.chats.map(chat => {
+        const option = document.createElement("option"); option.value = chat.id; option.textContent = chat.title; return option;
+      }));
+      if (state.repositories.some(r => r.id === old.repository_id)) $("githubRepository").value = old.repository_id;
+      if (state.chats.some(c => c.id === old.chat_id)) $("githubChat").value = old.chat_id;
+      renderGithubScope();
+    } catch (error) {
+      if (version !== githubVersion || !authenticated) return;
+      lockGithub(); $("githubConnectionState").textContent = error.message;
+    }
+  }
+  async function githubAction(path, payload) {
+    clearGithubResult(); githubBusy = true; renderGithubScope();
+    const version = githubVersion;
+    $("githubMessage").textContent = "Working…";
+    $("githubConnect").disabled = true; $("githubDisconnect").disabled = true;
+    try {
+      const result = await api(path, { method: path === "/api/github" ? "DELETE" : "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      if (!authenticated || version !== githubVersion || !toolsOpen()) return;
+      if (path.endsWith("/read")) {
+        $("githubFileIdentity").textContent = result.repository + " / " + result.path + " · commit " + result.commit;
+        $("githubFileContent").textContent = result.content; $("githubResult").hidden = false;
+        $("githubMessage").textContent = "Private preview ready. Not sent to Chat, webhooks or models.";
+      } else {
+        $("githubMessage").textContent = path.endsWith("/connect") ?
+          "Selected repositories connected. Approve each chat separately below." :
+          path.endsWith("/approve") ? "Owner-only file reads approved for this chat and repository." :
+          path.endsWith("/revoke") ? "This chat's file access was revoked." : "Disconnected locally. Revoke the App installation in GitHub separately if needed.";
+        await loadGithub();
+      }
+    } catch (error) {
+      if (authenticated && version === githubVersion) $("githubMessage").textContent = error.message;
+    } finally {
+      githubBusy = false;
+      if (authenticated && toolsOpen()) {
+        $("githubConnect").disabled = !githubState?.configured; $("githubDisconnect").disabled = false;
+        renderGithubScope();
+      }
+    }
+  }
+  $("githubConnect").onclick = () => {
+    if (confirm("Connect all repositories currently selected for this read-only GitHub App? Reconnecting clears every chat approval. No file is sent to a chat, webhook or model."))
+      githubAction("/api/github/connect", {});
+  };
+  $("githubDisconnect").onclick = () => {
+    if (confirm("Disconnect GitHub from Router and revoke all chat file approvals? This does not uninstall the GitHub App."))
+      githubAction("/api/github", {});
+  };
+  $("githubApprove").onclick = () => {
+    if (confirm("Allow owner-only reads of this repository from this saved chat? Its existing approved source is required. Files will not be sent to its webhook or model."))
+      githubAction("/api/github/approve", githubSelection());
+  };
+  $("githubRevoke").onclick = () => githubAction("/api/github/revoke", githubSelection());
+  $("githubRead").onclick = () => githubAction("/api/github/read", {
+    ...githubSelection(), path: $("githubPath").value.trim(), ref: $("githubRef").value.trim(),
+  });
+  $("githubClear").onclick = clearGithubResult;
+  for (const id of ["githubRepository", "githubChat", "githubPath", "githubRef"]) {
+    $(id).addEventListener("input", () => { clearGithubResult(); renderGithubScope(); });
+    $(id).addEventListener("change", () => { clearGithubResult(); renderGithubScope(); });
+  }
+  window.addEventListener("visibilitychange", () => { if (document.hidden) clearGithubResult(); });
+  window.addEventListener("hashchange", clearGithubResult);
+
   function integrationCard(endpoint, provider, state) {
     const card = document.createElement("section");
     card.className = "integration-card"; card.dataset.provider = provider; card.dataset.endpoint = endpoint.id; card.dataset.action = state.action || "";
@@ -1701,6 +1853,7 @@ if ("serviceWorker" in navigator) {
     card.append(actions,notice); return card;
   }
   async function loadIntegrations() {
+    if (toolsOpen()) loadGithub();
     clearTimeout(integrationTimer);
     if (!authenticated) return false;
     const version = ++integrationRequest;
