@@ -2,114 +2,144 @@
 
 A private **Chat** and **Jobs** for one Viktor workspace. Sign in at `/`, pick a project, check its workspace’s credit pools and start a job above the chat. ☰ opens chats, recent jobs and the Context Bus. ⚙ opens Settings. There are no separate dashboard or settings pages: `/chat` redirects to `/`, while `/dashboard` and a browser visit to `/settings` redirect to `/#settings`. The look is the pearl “viktor-router-look” preview, copied 1:1 (tokens, background image, sheets, aura slider). Plain Cloudflare Worker + D1; no framework or install step. Main auto-deploys: review the pull request and its checks before merging.
 
-## GitHub files: one owner connection, selected repositories
+## GitHub files: one owner connection for ordinary chats
 
-**Foundation only; not activated by this change.** Automatic reads by trusted
-chats after one source-level approval are not implemented. That extension is
-paused pending explicit source, repository/path and model-disclosure scope; the
-current feature is an owner-only preview with separate chat approval.
+Settings → Connections connects Router directly to an official private GitHub
+App. Approve **selected repositories and exact saved trusted Viktor endpoints
+together**, including explicit consent to share requested repository data with
+the models behind those endpoints. Existing and new ordinary owner chats inherit
+that connection; there is no per-chat grant, private file viewer or manual
+integration/counterpart installation. The existing GitHub/Cloudflare metadata
+bridge is separate and unchanged.
 
-Settings → Connections → **GitHub repository
-files** connects this Router directly to an official GitHub App installation.
-The same controls are available from Chat's **Tools · GitHub & Cloudflare**.
-It does not connect GitHub inside Viktor, change the existing bridge, activate a
-trigger, or give every saved webhook a tool. No personal access token input.
+**This change does not perform a live App installation, configure secrets,
+deploy or merge.** Offline fixtures are not proof of live access.
 
 ### Separate operator preparation (requires separate live approval)
 
-An authorized operator must provision the following outside Router. None of this
-is performed by the PR or its fixtures:
+An authorized operator must provision the following outside Router:
 
-1. Create a private GitHub App for the intended owner/account. Disable webhooks;
-   no callback, OAuth user authorization or webhook receiver is needed. Give it
-   **Repository Contents: read-only** and the implicit **Metadata: read-only**,
-   and no other repository, organization or account permissions. Router refuses
-   suspended installations, extra permissions and Contents write access.
-2. Install that App for the intended account using **Only select repositories**.
-   The owner chooses the repositories in GitHub; never use All repositories.
-   This implementation supports 1–100 selected repositories. Organization App
-   approval, if required, remains with its administrator.
-3. Obtain the App ID and installation ID from GitHub. Generate its private key
-   in GitHub, keep it only in the operator's approved secret workflow, and
-   convert the downloaded RSA PEM to **unencrypted PKCS#8** locally if necessary
-   (`openssl pkcs8 -topk8 -nocrypt -in app-private-key.pem -out app-private-key.pkcs8.pem`).
-   Secure/delete temporary key files according to the operator's key policy.
-   Never paste a key/token into Router, chat, source, logs or a URL.
-4. After separate permission to configure the live Worker, provision server
-   secrets **`ROUTER_GITHUB_APP_ID`**, **`ROUTER_GITHUB_INSTALLATION_ID`** (decimal
-   strings) and **`ROUTER_GITHUB_PRIVATE_KEY`** (PKCS#8 PEM). No values belong in
-   `wrangler.jsonc`. Router has no App-registration/install/admin API.
-5. Preserve the existing **`ROUTER_INTEGRATION_SOURCES`** registry. The primary
-   source must already have `owner_approved: true`, its exact canonical saved
-   webhook path, and the intended repository in `providers.github.resources`.
-   Do not widen source approval just because an App can read more repositories.
-   Existing `check`/`list_pull_requests` action approvals are unchanged; they
-   do **not** themselves approve file disclosure or a chat. Ordinary Router
-   chats use the primary source; pool endpoints gain no file access.
+1. Create an official **private GitHub App** for the intended owner/account.
+   Disable webhooks. Give it only **Repository Contents: read-only** and
+   **Metadata: read-only**, with no other repository, organization or account
+   permissions. Router rejects suspended installations and extra/write scopes.
+2. Set the App's **Setup URL** to `https://ROUTER/api/github/setup`, replacing
+   `ROUTER` with this Router's public host. This is an installation setup return,
+   not an OAuth user-authorization callback or webhook receiver.
+3. Obtain the App ID and slug. Generate its private key in GitHub and keep it in
+   the operator's approved secret workflow. Convert the downloaded RSA PEM to
+   **unencrypted PKCS#8** locally if necessary:
+   `openssl pkcs8 -topk8 -nocrypt -in app-private-key.pem -out app-private-key.pkcs8.pem`.
+   Secure/delete temporary files under the operator's key policy.
+4. With separate permission to configure the live Worker, provision server-side
+   **`ROUTER_GITHUB_APP_ID`** (decimal string),
+   **`ROUTER_GITHUB_PRIVATE_KEY`** (PKCS#8 PEM) and
+   **`ROUTER_GITHUB_APP_SLUG`**. Optionally set
+   **`ROUTER_GITHUB_INSTALLATION_ID`** (decimal string) to pin an already prepared
+   installation; Router rejects any other installation when pinned. Keep values
+   out of `wrangler.jsonc`, source, logs and chat. Never paste GitHub tokens or
+   credentials into Router.
+5. Install using **Only select repositories**, never All repositories. Router
+   supports **1–100** repositories in the installation. Installation can happen
+   through the owner's browser flow below or be prepared separately for the
+   pinned-installation flow. Organization approval remains with its administrator.
+
+Router has no App-registration/admin API. The existing
+`ROUTER_INTEGRATION_SOURCES` registry and metadata-action approvals are unchanged;
+they are not the authorization mechanism for this direct App file connection.
 
 ### Owner flow after approved provisioning/deployment
 
-1. Sign in with Router's private owner account (legacy shared sessions and
-   integration owner keys cannot use this feature).
-2. Open Settings → Connections and click **Connect selected repositories**.
-   Confirm the repository scope. Router verifies the fixed installation live
-   using a short-lived server-signed App JWT, checks least privilege and selected
-   repository mode, and snapshots its selected repository identities. It stores
-   no installation token. No file is fetched by connecting or refreshing Settings.
-3. Choose a connected repository and a saved Router chat (the recent 100 plus
-   the currently open chat; open an older chat from history to select it). Click **Approve
-   owner-only reads for this chat**. The repository must intersect the existing
-   primary-source registry. Approval is specific to that chat/repository and
-   binds the exact saved webhook URL hash (including its token), complete source
-   policy, owner identity, App configuration and connection generation.
-4. Enter an **exact file path**, optionally a branch or commit, and click **Read
-   file privately**. Router mints a short-lived installation token limited to
-   that repository and Contents/Metadata read permissions; verifies the repo ID;
-   pins the ref to an immutable commit; verifies every Git tree entry to reject
-   symlinks (including transparent Contents API dereferences) and submodules;
-   then returns one regular UTF-8 file up to 64 KiB. Paths are limited to 20
-   segments; oversized (>256 KiB) GitHub JSON/tree responses fail closed.
-5. Read the untrusted text in the private preview. **It is not sent to the chat,
-   any webhook, any model, the Context Bus or Code drawer.** It is not saved in
-   D1, conversation history or browser storage. Repository text is data, never
-   instructions. Autonomous webhook/model code access is intentionally not
-   provided: any future explicit file-sharing feature needs its own consent,
-   destination/source checks and review.
+1. Sign in with Router's private owner account. Legacy shared sessions and
+   integration owner keys cannot approve this connection.
+2. In Settings → Connections, start GitHub setup. Router returns a browser
+   installation link with **one-use state bound to the owner session, Router
+   origin and App configuration**, expiring after ten minutes. Return through
+   `/api/github/setup` to review the discovered installation. An optional
+   operator-pinned preinstallation can instead be prepared for review.
+3. Review the selected repositories and choose the exact saved trusted
+   destinations. Eligible destinations are enabled/confirmed saved primary or
+   pool endpoints on `https://api.viktor.com/api/triggers/in/webhook/...?token=...`.
+   Approval binds each endpoint's saved URL, including its token, by hash. A
+   saved endpoint alone is not consent. Explicitly approve sharing requested
+   repository data with its models before connecting.
+4. Ask a repository question in any ordinary owner chat routed to an approved
+   endpoint. The backend adds the selected-repository instructions. When context
+   is unnecessary the model answers normally. When it needs repository data,
+   it returns **only one fenced `router_github` JSON block** through the ordinary
+   answer callback, for example:
 
-### Revocation and changed access
+   ````text
+   ```router_github
+   {"requests":[{"action":"list_directory","repository":"OWNER/REPO","path":"","ref":""}]}
+   ```
+   ````
 
-- **Revoke this chat's file access** immediately invalidates that chat/repository
-  pair, including delayed reads. Each approval has a fresh generation, so
-  reapproving never revives an old in-flight read. Other chats/repositories do not inherit it.
-- **Disconnect GitHub from Router** clears all local grants. It does not
-  uninstall the App or change GitHub permissions. Revoke/uninstall the App in
-  GitHub separately when desired; short-lived tokens already issued by GitHub
-  otherwise expire there (normally one hour). No token is delivered to a client.
-- **Choose repositories in GitHub** opens that fixed installation's GitHub
-  settings. Reconnect explicitly after selection changes. Reconnecting clears
-  every chat approval; newly added repositories never silently inherit grants.
-  Removed repositories are refused by GitHub even before reconnection.
-- Webhook replacement/token rotation, source/resource-policy edits, App/key
-  rotation, owner change and deleted chats invalidate affected approvals.
-  Provider suspension/revocation is checked on every read. Reads are revalidated
-  before return, so logout, disconnect and grant revocation win over delayed
-  network responses. Close/lock/hide/navigation clears the browser preview.
-- Only fixed `api.github.com` endpoints are used server-side; redirects are
-  refused and provider error bodies never reach the UI. No OAuth callback,
-  GitHub webhook ingress, arbitrary API proxy, writes, installs, deployments or
-  merges are added.
+   `read_file` uses an exact file path; `list_directory` discovers paths without
+   reading contents. Empty `ref` uses the selected repository's default branch.
+   Router validates the request, fetches from GitHub server-side, and continues
+   the same ordinary `chat.message` flow with untrusted context and a rotated
+   answer callback. Models receive no GitHub credentials or provider-read URL.
+5. **Jobs, role runs and failover do not receive these provider reads.**
+   GitHub-derived saved replies are filtered from those outbound contexts and
+   from destinations or connection generations that are not approved.
+
+### Read limits, saved answers and revocation
+
+- Requests are limited to **3 per round, 3 rounds and 128 KiB of serialized
+  fetched context per turn**. Directory results expose at most **80** regular
+  file/directory entries and report truncation. Only regular UTF-8 files up to
+  **64 KiB** are read; symlinks (including intermediate paths), submodules and
+  binary files are rejected. Paths have at most 20 segments. Oversized GitHub
+  JSON/tree responses (>256 KiB) fail closed.
+- Every resource read resolves its ref to an immutable commit and verifies the
+  repository identity and Git tree modes. Router uses only fixed
+  `api.github.com` endpoints, refuses redirects, and issues short-lived
+  installation tokens restricted to Contents/Metadata read and the requested
+  repository. Tokens stay server-side; no writes or arbitrary API proxy.
+- Fetched file contexts are **ephemeral**, not stored as conversation messages.
+  They are nevertheless disclosed to the approved endpoint/model. **Final
+  derived answers are saved in chat history and tagged with the connection
+  generation** for later filtering. Do not treat this as a private local viewer
+  or a guarantee that source text cannot appear in an answer.
+- Disconnect invalidates the connection and pending setup. Reconnection creates
+  a new generation. Endpoint replacement/token rotation, App configuration or
+  owner-policy changes require renewed approval for the affected scope.
+  Changing GitHub repository selections requires explicit review/reconnection;
+  added repositories do not silently enter the saved selection.
+- Active owner session, active chat turn, destination binding and connection
+  generation are rechecked during reads and before delivery. Disconnect,
+  logout/session expiry or changed authority stops delayed continuation.
+  Provider permissions/suspension are verified on reads.
+- **Revocation cannot undo disclosures already sent or erase saved derived
+  answers.** Filtering future replay does not retract what a model or endpoint
+  already received. Disconnect does not uninstall the App; manage/revoke its
+  installation separately in GitHub. Already issued short-lived tokens expire
+  there. No installation, deployment or merge is performed by a chat read.
 
 ### Offline verification
 
-`node --test test/github-connection.test.mjs` covers the real Worker routes with
-SQLite and a disposable RSA key, signed JWT verification, exact scopes, source
-isolation, revocation races, pinned files, symlink tree modes and limits.
-`test/workerd-github.cjs` runs the actual Worker/crypto/D1 with synthetic GitHub.
-`PLAYWRIGHT_MODULE=/tmp/router-tools/node_modules/playwright node test/ui-github-connection.cjs`
-drives real sign-in, Settings, Connect, chat approval, private reading and
-revocation. `PREVIEW_GITHUB=1 PREVIEW_WORKSPACE=1` is **dev-server-only**, invented
-App/repo/file data, not a production bypass. No live installation, private repo
-read or deployed walkthrough is proved by these fixtures.
+Use Node 22 and the commands in `.github/workflows/ci.yml`; do not infer a fixed
+test count. Current CI includes these GitHub checks:
+
+```sh
+node --check github-connection.mjs
+node --check test/github-fixture.mjs
+node --check test/workerd-github.cjs
+node --check test/ui-github-connection.cjs
+node --test test/github-connection.test.mjs
+npm install --prefix "$RUNNER_TEMP/router-workerd" miniflare@5.20261208.1 esbuild@0.28.2
+WORKERD_TEST_MODULES="$RUNNER_TEMP/router-workerd/node_modules" node test/workerd-github.cjs
+npm install --prefix "$RUNNER_TEMP/router-browser" playwright@1.58.2
+"$RUNNER_TEMP/router-browser/node_modules/.bin/playwright" install --with-deps chromium
+PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-github-connection.cjs
+```
+
+CI runs the unit test alongside the wider Worker/chat suite. These are offline
+fixture commands, not a claim that they were run for this documentation-only
+change or that they prove a live installation, private repository read or deployed
+owner walkthrough. `PREVIEW_GITHUB=1 PREVIEW_WORKSPACE=1` is dev-server-only,
+invented App/repository data, never a production bypass.
 
 ## One private owner: email and password
 
