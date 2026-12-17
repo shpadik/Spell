@@ -2,3 +2,5 @@
 node_modules/
 .dev.vars
 deploy/
+__pycache__/
+*.py[cod]

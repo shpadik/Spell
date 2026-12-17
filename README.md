@@ -354,8 +354,19 @@ A reload or mobile reopen reads `/api/jobs?active=1` without another dispatch PO
 
 ## Workspace integrations: GitHub and Cloudflare MCP
 
-**Settings → Connections → Connected tools** now makes deterministic, owner-authorized,
-read-only resource checks. The previous Chat-generated authorization/status claims and
+**Chat → Tools · GitHub & Cloudflare** and **Settings → Connections → Connected tools**
+now offer deterministic, owner-authorized, read-only actions: list up to 20 open pull
+requests in a selected approved repository, or inspect an approved Worker's latest
+deployment. These are explicit tool controls in Chat, **not** free-text model tool use.
+The last result stays in the owner-only tools view; it is not added to model history.
+
+**Open Viktor integrations** opens the documented, generic
+`https://app.viktor.com/integrations` catalog. Connect/reconnect the provider in the
+source owner's intended workspace, then return and run an approved action. This does
+not create a webhook, automatically resume a callback, grant access to every webhook,
+or prove provider access. No team-qualified connect/setup link is embedded.
+
+Resource checks remain available alongside these read actions. The previous Chat-generated authorization/status claims and
 “I've Authorized / Verify” attestation do not prove access and are retired. Existing
 legacy records/history are preserved for rollback but are never treated as connected.
 Ordinary Chat remains text-only; neither Chat nor Jobs gains provider tools or a
@@ -372,9 +383,10 @@ permissions, subscriptions, provider data or deployments.
 1. In the source owner's Viktor workspace, connect GitHub and/or Cloudflare MCP with
    only the permissions needed for the resources below. Verify the expected provider
    identity independently. Router never receives provider tokens or Viktor credentials.
-2. Install and review the separate deterministic counterpart
-   `integrations_counterpart.py` with its owner-controlled disabled config. It is not
-   part of this repository or an automatic Worker deploy. A matching text-only
+2. Install and review the included deterministic counterpart
+   `integrations/viktor_counterpart.py` with its owner-controlled disabled example
+   config (see `integrations/README.md`). It runs in the source owner's Viktor runtime,
+   separately from the Worker; it is not automatically installed by a Worker deploy. A matching text-only
    `router/reply.py` cannot handle this protocol. Configure its trusted platform source
    ID/path/kind, logical source ID, endpoint, expected provider identity and exact resource
    allowlist. Enable it only after explicit authorization. Its subscription must filter
@@ -392,14 +404,16 @@ permissions, subscriptions, provider data or deployments.
      "source_url": "https://api.viktor.com/api/triggers/in/webhook/wh_SYNTHETIC_ONLY",
      "owner_approved": true,
      "providers": {
-       "github": {"resources": [{"id": "repo", "repository": "synthetic-owner/synthetic-repo"}]},
-       "cloudflare": {"resources": [{"id": "worker", "account_id": "00000000000000000000000000000000", "script_name": "synthetic-worker"}]}
+       "github": {"actions": ["check", "list_pull_requests"], "resources": [{"id": "repo", "repository": "synthetic-owner/synthetic-repo"}]},
+       "cloudflare": {"actions": ["check", "latest_deployment"], "resources": [{"id": "worker", "account_id": "00000000000000000000000000000000", "script_name": "synthetic-worker"}]}
      }
    }]
    ```
 
    These are deliberately unusable example identifiers, not approved live resources.
-   Omit unapproved providers/resources. Each source is pinned to one endpoint; at most
+   Omit unapproved providers/resources/actions. Omitting `actions` permits only the
+   legacy `check`, never the new reads. Both registries must approve each exact action.
+   Each source is pinned to one endpoint; at most
    50 sources/resources per provider are accepted. Invalid registries fail closed.
 4. Separately provision a random, high-entropy owner tools access key (at least 32 random
    bytes). Store **only its lowercase SHA-256 hex digest** as the server secret
@@ -414,36 +428,49 @@ permissions, subscriptions, provider data or deployments.
    compatibility or OAuth flow is proved by the synthetic tests in this PR.
 
 The browser keeps the owner key only in memory, in a header on integration routes.
-It clears the input on submit and locks on Settings close, reload, sign-out or explicit
+It clears the input on submit and locks on either tools view's close, reload, sign-out or explicit
 **Lock owner tools**. It is not a second provider credential and does not grant shared
 Router logins automatic access. Use a trusted device/browser; this does not protect
 against a compromised browser or somebody taking over an already-unlocked sheet.
 
 ### Useful scoped reads, not an arbitrary tool proxy
 
-- **GitHub:** fixed `GET /user` identity check, then `GET /repos/{approved owner/repo}`.
-  Returns only repository name, default branch, open issue/PR count, visibility and
-  archived state. No source files, issue bodies, arbitrary commands, PR writes or merges.
-- **Cloudflare MCP:** fixed `whoami` identity check, then a fixed GET of the approved
+- **GitHub:** fixed `GET /user` identity check, then either repository metadata
+  (`GET /repos/{approved owner/repo}`) or `GET /repos/{approved owner/repo}/pulls?state=open&per_page=20`.
+  The latter projects only PR number/title/open state/draft flag and a canonical GitHub
+  link; it does not fetch PR bodies or files. Titles are untrusted data, rendered only
+  as text, never instructions. No arbitrary commands, PR writes or merges.
+- **Cloudflare MCP:** fixed `whoami` identity check (`data.id`, pinned independently
+  from the approved account ID), then a fixed GET of the approved
   Worker's deployments through MCP. Returns only Worker name and the newest deployment's
   ID, creation time and version count. No logs, binding values, secrets, D1 reads, DNS
   changes, deployments or arbitrary JavaScript accepted from Router. Empty/unexpected
   deployment responses fail closed as unavailable.
 
 **Check access / Read again** explicitly performs the read. **Refresh status** reads
-saved state only. Success expires visually after five minutes and is labelled out of
+saved state only. A provider tool approval draft shows **Approval required in Viktor**,
+never success; Router does not submit approvals. Success expires visually after five minutes and is labelled out of
 date, not perpetual access. **Clear saved check** invalidates its pending callback but
 does not revoke upstream OAuth access. Revoke that at Viktor/the provider.
 
 ### Protocol and safeguards
 
+**Upgrade note:** the matched Router/counterpart protocol now requires `action`
+on every request and callback, including `check`. Update both sides together;
+older in-flight action-less callbacks fail closed and time out. Existing source
+policies without an `actions` list still permit only metadata `check`. No live
+registry or handler is changed by this source-code update.
+
 - Authenticated same-origin `GET /api/integrations` lists locked cards without the owner
   key; approved resource names/results require it. POST
   `/api/integrations/:endpointId/:provider/check` accepts exactly `{ "resource_id": "…" }`;
-  DELETE `/api/integrations/:endpointId/:provider` clears only that saved check. Session
+  POST `…/run` accepts exactly `{ "resource_id": "…", "action": "list_pull_requests" }`
+  (or the other explicitly approved provider action). DELETE `/api/integrations/:endpointId/:provider` clears only that saved check. Session
   and origin checks remain mandatory alongside the separate owner header.
 - Requests are typed `router.integration.request.v1`, never `chat.message`: request ID,
-  logical source ID, endpoint/provider/resource, timestamps and one-use callback URL.
+  logical source ID, endpoint/provider/resource/action, timestamps and one-use callback URL.
+  The callback must echo the exact action; projected PR data is bounded to 20 records
+  and 200 Unicode characters per title, within a 32 KiB callback body.
   Callbacks use `/api/integrations/callback/:requestId?token=…`, with hashed capabilities,
   strict result schemas and a five-minute security expiry. Only the approved production
   Router callback origin (or explicit localhost test mode) can start checks.
@@ -460,8 +487,12 @@ Synthetic checks:
 `node --test test/integrations.test.mjs`,
 `WORKERD_TEST_MODULES=/tmp/router-tools/node_modules node test/workerd-integrations.cjs`,
 `PLAYWRIGHT_MODULE=/tmp/router-tools/node_modules/playwright node test/ui-integrations.cjs`.
-`PROOF_DIR` optionally captures mobile/desktop. The separate adapter has offline Python
-tests and a no-read/no-send dry run. No production access or real data is used.
+`PROOF_DIR` optionally captures mobile/desktop plus a real-speed local flow recording.
+The included adapter has offline Python tests and a no-read/no-send dry run; see its
+README. No production access or real data is used. A read-only Cloudflare `whoami`
+shape inspection confirmed `{id,email}` in this workspace; actual selected-connection
+identity, GitHub response compatibility, deployment reads, provider approval and the
+installed source-to-Router round trip still require separately authorized activation.
 
 
 ## Bounded coding runs

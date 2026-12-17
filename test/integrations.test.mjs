@@ -41,7 +41,7 @@ async function check(provider="github",resource_id=provider==="github"?"repo":"w
 }
 function result(payload,overrides={}){
   return {request_id:payload.request_id,source_id:payload.source_id,endpoint_id:payload.endpoint_id,
-    provider:payload.provider,resource_id:payload.resource_id,status:"connected",observed_at:Date.now(),
+    provider:payload.provider,resource_id:payload.resource_id,action:payload.action,status:"connected",observed_at:Date.now(),
     result:payload.provider==="github"?{repository:"fixture-org/router",default_branch:"main",open_issues:7,archived:false,private:true}:
       {worker:"fixture-router",deployment_id:"11111111-2222-4333-8444-555555555555",created_on:"2026-12-15T10:00:00.000Z",versions:1},
     error:null,...overrides};
@@ -94,7 +94,7 @@ test("source pin and current endpoint eligibility are checked, not inferred from
 test("typed request has no model prompts, credentials or arbitrary operation fields",async()=>{
   await check();const {payload,url,redirect}=sent[0];
   assert.equal(url,PRIMARY);assert.equal(redirect,"manual");
-  assert.deepEqual(Object.keys(payload).sort(),["kind","request_id","source_id","endpoint_id","provider","resource_id","resource","requested_at","expires_at","callback_url"].sort());
+  assert.deepEqual(Object.keys(payload).sort(),["action","kind","request_id","source_id","endpoint_id","provider","resource_id","resource","requested_at","expires_at","callback_url"].sort());
   assert.equal(payload.kind,"router.integration.request.v1");
   assert.deepEqual(payload.resource,{repository:"fixture-org/router"});
   assert.ok(payload.expires_at-payload.requested_at<=300000);
@@ -130,7 +130,7 @@ test("model prose, connected claims, unknown fields and resource substitution ca
 test("callbacks require their exact bounded expiring capability",async()=>{
   await check();const p=sent[0].payload,u=new URL(p.callback_url);
   assert.equal((await call(u.pathname+"?token="+"f".repeat(64),{method:"POST",cookie:"",body:result(p)})).status,401);
-  assert.equal((await call(u.pathname+u.search,{method:"POST",cookie:"",body:{...result(p),extra:"x".repeat(17000)}})).status,413);
+  assert.equal((await call(u.pathname+u.search,{method:"POST",cookie:"",body:{...result(p),extra:"x".repeat(33000)}})).status,413);
   assert.equal((await finish(p,{observed_at:p.requested_at-20000})).status,400);
   env.DB.db.prepare("UPDATE router_provider_checks SET expires_at=?").run(Date.now()-1);
   assert.equal((await finish(p)).status,410);
@@ -217,4 +217,80 @@ test("addon scope stays isolated and disabling/removing it invalidates callbacks
   assert.equal((await call(path+"/check",{method:"POST",body:{resource_id:"repo"}})).status,409);
   await call(`/api/pool/endpoints/${endpoint}`,{method:"DELETE",body:{}});
   assert.equal((await finish(pending)).status,401);
+});
+
+test("explicitly approved GitHub action returns bounded open pull requests without a model",async()=>{
+  env.ROUTER_INTEGRATION_SOURCES=JSON.stringify([{...source,providers:{
+    github:{...source.providers.github,actions:["check","list_pull_requests"]}}}]);
+  const route="/api/integrations/primary/github/run";
+  assert.equal((await call(route,{method:"POST",body:{resource_id:"repo",action:"list_pull_requests"}})).status,202);
+  await drain();const p=sent[0].payload;
+  assert.equal(p.action,"list_pull_requests");assert.equal(p.messages,undefined);assert.equal(p.kind,"router.integration.request.v1");
+  const prs={repository:"fixture-org/router",pull_requests:[{number:17,title:"Improve webhook routing",state:"open",draft:false,url:"https://github.com/fixture-org/router/pull/17"}]};
+  assert.equal((await finish(p,{result:prs})).status,200);
+  assert.deepEqual((await state()).result,prs);assert.equal((await state()).action,"list_pull_requests");
+  assert.equal((await state("github",{owner:false})).result,undefined);
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM workspace_chat_messages").get().n,0,"private result never becomes model history");
+});
+test("read actions require explicit policy and reject writes or arbitrary arguments",async()=>{
+  for(const [action,extra] of [["list_pull_requests",{}],["merge",{}],["check",{command:"anything"}]])
+    assert.equal((await call("/api/integrations/primary/github/run",{method:"POST",body:{resource_id:"repo",action,...extra}})).status,400);
+  assert.equal(sent.length,0);
+});
+test("pull request result is action-bound and rejects unsafe or excessive remote data",async()=>{
+  env.ROUTER_INTEGRATION_SOURCES=JSON.stringify([{...source,providers:{
+    github:{...source.providers.github,actions:["list_pull_requests"]}}}]);
+  await call("/api/integrations/primary/github/run",{method:"POST",body:{resource_id:"repo",action:"list_pull_requests"}});await drain();
+  const p=sent[0].payload,pr={number:17,title:"Safe title",state:"open",draft:false,url:"https://github.com/fixture-org/router/pull/17"};
+  for(const invalid of [{...pr,url:"javascript:alert(1)"},{...pr,title:"bad\u202etitle"},{...pr,state:"closed"},{...pr,body:"private"},{...pr,number:1.5},{...pr,title:"x".repeat(201)}])
+    assert.equal((await finish(p,{result:{repository:"fixture-org/router",pull_requests:[invalid]}})).status,400);
+  assert.equal((await finish(p,{action:"check",result:{repository:"fixture-org/router",pull_requests:[pr]}})).status,400);
+  assert.equal((await finish(p,{result:{repository:"fixture-org/router",pull_requests:Array.from({length:21},(_,i)=>({...pr,number:i+1,url:`https://github.com/fixture-org/router/pull/${i+1}`}))}})).status,400);
+  assert.equal((await finish(p,{result:{repository:"fixture-org/router",pull_requests:[]}})).status,200);
+});
+test("Cloudflare latest-deployment action and policy revocation are scoped independently",async()=>{
+  env.ROUTER_INTEGRATION_SOURCES=JSON.stringify([{...source,providers:{
+    cloudflare:{...source.providers.cloudflare,actions:["latest_deployment"]}}}]);
+  assert.equal((await call("/api/integrations/primary/cloudflare/run",{method:"POST",body:{resource_id:"worker",action:"latest_deployment"}})).status,202);
+  await drain();const p=sent[0].payload;assert.equal(p.action,"latest_deployment");
+  assert.equal((await finish(p)).status,200);assert.equal((await state("cloudflare")).action,"latest_deployment");
+  env.ROUTER_INTEGRATION_SOURCES=JSON.stringify([source]);assert.equal((await state("cloudflare")).status,"disconnected");
+  assert.equal((await finish(p)).status,410);
+});
+
+test("approval drafts are attention states, not verified access",async()=>{
+  await check();const p=sent[0].payload;
+  assert.equal((await finish(p,{status:"error",result:null,error:"approval_required"})).status,200);
+  const s=await state();assert.equal(s.status,"error");assert.equal(s.error,"approval_required");assert.equal(s.result,null);
+});
+test("different in-flight read actions coalesce without pretending to run the new selection",async()=>{
+  env.ROUTER_INTEGRATION_SOURCES=JSON.stringify([{...source,providers:{
+    github:{...source.providers.github,actions:["check","list_pull_requests"]}}}]);
+  await check();
+  const r=await call("/api/integrations/primary/github/run",{method:"POST",body:{resource_id:"repo",action:"list_pull_requests"}});
+  assert.equal(r.status,202);assert.equal((await r.json()).coalesced,true);await drain();
+  assert.equal(sent.length,1);assert.equal((await state()).action,"check");
+});
+
+test("real Router requests round-trip through included Python counterpart with fake providers",async()=>{
+  const {spawnSync}=await import("node:child_process");
+  env.ROUTER_INTEGRATION_SOURCES=JSON.stringify([{...source,providers:{
+    github:{...source.providers.github,actions:["list_pull_requests"]},
+    cloudflare:{...source.providers.cloudflare,actions:["latest_deployment"]}}}]);
+  for(const [provider,action,resource_id] of [["github","list_pull_requests","repo"],["cloudflare","latest_deployment","worker"]]){
+    const ctx=executionContext();contexts.push(ctx);
+    const r=await worker.fetch(new Request("https://viktor-router.claudeiscool67.workers.dev/api/integrations/primary/"+provider+"/run",{
+      method:"POST",headers:{Cookie:cookie,"X-Router-Integration-Key":KEY,"Content-Type":"application/json"},
+      body:JSON.stringify({resource_id,action})}),env,ctx);
+    assert.equal(r.status,202);await drain();const p=sent.at(-1).payload;
+    const child=spawnSync("python3",["test/counterpart-fixture.py"],{
+      input:JSON.stringify(p),encoding:"utf8",timeout:10000,env:{...process.env,TRIGGER_TEST_FIRE:"0"}});
+    assert.equal(child.status,0,child.stderr);
+    const wire=JSON.parse(child.stdout);assert.equal(wire.url,p.callback_url);
+    assert.equal(wire.body.action,action);assert.equal(wire.body.status,"connected");
+    assert.ok(!JSON.stringify(wire.body).includes("MUST NOT LEAK"));
+    const u=new URL(wire.url);
+    assert.equal((await call(u.pathname+u.search,{method:"POST",cookie:"",owner:false,body:wire.body})).status,200);
+    assert.equal((await state(provider)).status,"connected");assert.equal((await state(provider)).action,action);
+  }
 });

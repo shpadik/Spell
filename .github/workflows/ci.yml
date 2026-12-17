@@ -18,6 +18,11 @@ jobs:
         run: node --check test/ui-code.cjs && node --check test/ui-code-review.cjs && node --check worker.js && node --check workspace-usage.mjs && node --check test/ui-workspace-usage.cjs && node --check test/workerd-usage.cjs && node --check test/workerd-ide.cjs && node --check ide-storage.mjs && node --check ide-patches.mjs && node --check ide-python.mjs && node --check project-files.mjs && node --check test/workerd-files.cjs && node --check webhook-chat.js && node --check webhook-metadata.mjs && node --check viktor-billing.mjs && node --check keyless-billing.mjs && node --check router-jobs.mjs && node --check workspace-integrations.mjs && node --check test/ui-integrations.cjs && node --check test/workerd-integrations.cjs && node --check test/workerd-jobs.cjs && node --check test/workerd-billing.cjs && node --check test/ui-keyless-billing.cjs && node --check test/ui-credit-pools.cjs && node --check test/ui-chat.cjs && node --check test/ui-home.cjs && node --check test/ui-jobs.cjs && node --check test/ui-settings.cjs && node --check test/ui-orchestrator.cjs && node --check test/ui-account.cjs
       - name: Worker and chat tests
         run: node --test test/pwa.test.mjs test/worker.test.mjs test/chat.test.mjs test/password.test.mjs test/keyless-billing.test.mjs test/router-jobs.test.mjs test/integrations.test.mjs test/project-files.test.mjs test/ide.test.mjs test/workspace-usage.test.mjs
+      - name: Deterministic integration counterpart (offline only)
+        run: |
+          python3 -m py_compile integrations/viktor_counterpart.py tests/test_viktor_counterpart.py test/counterpart-fixture.py
+          python3 -m unittest discover -s tests -p 'test_viktor_counterpart.py' -v
+          python3 integrations/viktor_counterpart.py --config integrations/viktor-counterpart.example.json --dry-run
       - name: Install isolated workerd test tooling
         run: npm install --prefix "$RUNNER_TEMP/router-workerd" miniflare@5.20261208.1 esbuild@0.28.2
       - name: Actual workerd dispatch, callback and redirect regression
@@ -38,7 +43,7 @@ jobs:
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-credit-pools.cjs
       - name: Mobile jobs, reattachment, settings, pool and context bus (local fixtures)
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-jobs.cjs
-      - name: Workspace integration setup cards (local callbacks, no live OAuth)
+      - name: Chat read actions and scoped integration controls (local callbacks, no live OAuth)
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-integrations.cjs
       - name: Password changes, remembered devices and tabbed Settings
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/router-browser/node_modules/playwright" node test/ui-settings.cjs "$PWD" "$RUNNER_TEMP/router-sessions"

@@ -1,0 +1,41 @@
+{
+  "enabled": false,
+  "owner_approved": false,
+  "router_origin": "https://router.example.invalid",
+  "source_path": "/automations/REPLACE_WITH_OWNER_SOURCE",
+  "trigger_source_id": "REPLACE_WITH_TRIGGER_SOURCE_ID",
+  "source_kind": "webhook",
+  "source_id": "REPLACE_WITH_ROUTER_SOURCE_ID",
+  "endpoint_id": "primary",
+  "providers": {
+    "github": {
+      "identity": {
+        "login": "REPLACE_WITH_EXACT_LOGIN"
+      },
+      "actions": [
+        "check"
+      ],
+      "resources": {
+        "REPLACE_RESOURCE_ID": {
+          "repository": "synthetic-owner/synthetic-repository"
+        }
+      }
+    },
+    "cloudflare": {
+      "identity": {
+        "connection_id": "REPLACE_WITH_CONNECTION_ID",
+        "account_id": "REPLACE_WITH_32_LOWERCASE_HEX",
+        "expected_user_id": "REPLACE_WITH_32_HEX_USER_ID"
+      },
+      "actions": [
+        "check"
+      ],
+      "resources": {
+        "REPLACE_RESOURCE_ID": {
+          "account_id": "REPLACE_WITH_32_LOWERCASE_HEX",
+          "script_name": "synthetic-worker"
+        }
+      }
+    }
+  }
+}
