@@ -203,3 +203,32 @@ new password. Generic existing-credential rejections focus and mark only that pr
 field; an unusable populated value is not described as empty. Feedback clears while
 editing, and responses to an older input revision do not invalidate the edited form.
 No password-manager heuristics, autocomplete changes or authentication changes.
+
+
+## GitHub repository files
+
+Reuse the pearl panels and native labelled controls; this is one owner connection
+for ordinary chats, not a per-chat approval or private file-preview workflow.
+Order: honest operator-provisioning state → browser App setup (or optional pinned
+preinstallation) → selected repositories and exact saved trusted Viktor endpoints
+reviewed together → explicit consent to share requested code with their models →
+connected state with repository/destination scope and disconnect/manage actions.
+Keep the existing GitHub/Cloudflare metadata bridge unchanged. No new theme,
+assets, dependencies, token inputs or browser-visible provider credentials.
+
+Existing and new ordinary owner chats inherit the approved scope. The backend
+adds repository instructions; a model requests bounded reads using only a fenced
+`router_github` JSON answer through the ordinary callback. Router fetches and
+continues ordinary `chat.message`; no manual counterpart setup or provider-read
+URL is exposed. Jobs, role runs and failover do not receive provider reads and
+must filter GitHub-derived replies.
+
+Explain disclosure before connecting: repository names, paths and contents are
+untrusted data; fetched file context is ephemeral, but final derived answers are
+saved/tagged and may quote source. Revocation stops future authorized use and
+replay, not past disclosures or saved answers. Show scope changes as needing
+review, not silently inherited access. State the bounds: 1–100 repositories,
+64 KiB per regular UTF-8 file, 3 requests per round, 3 rounds and 128 KiB context
+per turn, directory listings capped at 80 entries, commit-pinned reads and no
+symlinks/submodules. Keep operator provisioning distinct from owner consent;
+offline fixtures do not imply a live installation, configuration or deployment.

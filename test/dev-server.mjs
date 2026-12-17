@@ -1,6 +1,7 @@
 // Local preview: `node test/dev-server.mjs`; choose a made-up 16-word password in the page.
 // Uses the in-memory D1 stand-in and a fake Viktor that answers after 3 seconds.
 import http from "node:http";
+import { githubFixture } from "./github-fixture.mjs";
 import { SETUP_HASH } from "./owner-fixture.cjs";
 import { createHash, pbkdf2Sync } from "node:crypto";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
@@ -45,6 +46,14 @@ if (integrationsFixture) {
       cloudflare:{actions:["check","latest_deployment"],resources:[{id:"worker",account_id:"a".repeat(32),script_name:"fixture-router"}]}}}]);
 }
 
+// Direct App fixtures are opt-in and never contact GitHub. No real credentials.
+const githubFixtureData = process.env.PREVIEW_GITHUB === "1" ? githubFixture() : null;
+const githubReceipts = [];
+if (githubFixtureData) {
+  Object.assign(env, githubFixtureData.env);
+  env.VIKTOR_WEBHOOK_URL = "https://api.viktor.com/api/triggers/in/webhook/wh_github_fixture?token=synthetic-only";
+  await env.DB.prepare("UPDATE router_chat_connection SET url=? WHERE id=1").bind(env.VIKTOR_WEBHOOK_URL).run();
+}
 // Opt-in browser fixture (B1): hold chat webhooks so a test can read the exact
 // outgoing payload and answer with its own synthetic callback (plans, edits).
 const usageFixture = workspaceFixture && process.env.PREVIEW_USAGE === "1";
@@ -64,6 +73,8 @@ async function dispatch(request) {
 }
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
+  if (githubFixtureData && String(url).startsWith("https://api.github.com/"))
+    return githubFixtureData.fetcher(url, init);
   // Opt-in deterministic fixtures: never contact these hosts during screenshot checks.
   if (process.env.PREVIEW_WEBHOOKS === "1" && init?.method === "HEAD") {
     const host = new URL(url).hostname;
@@ -107,6 +118,21 @@ globalThis.fetch = async (url, init) => {
     held.push(payload);
     return Response.json({accepted:true},{status:202});
   }
+  if (githubFixtureData && payload.kind === "chat.message" &&
+      payload.messages.some(message => message.content.startsWith("Router GitHub access is enabled"))) {
+    // Synthetic answering AI: its ONLY input is the ordinary chat payload.
+    // This receipt intentionally excludes callback capabilities and transport secrets.
+    githubReceipts.push({ job_id: payload.job_id, kind: payload.kind, messages: payload.messages });
+    const context = payload.messages.find(message => message.content.startsWith("Router-fetched GitHub context"));
+    const answer = context ?
+      "The selected repository file src/worker.js contains “fixture code”. Router fetched this bounded context on demand; no separate integration was installed. Synthetic answering-AI fixture." :
+      '```router_github\n{"requests":[{"action":"read_file","repository":"fixture-org/router","path":"src/worker.js","ref":""}]}\n```';
+    setTimeout(() => dispatch(new Request(payload.callback_url, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: payload.job_id, status: "done", answer }),
+    })).catch(console.error), 100);
+    return Response.json({ accepted: true }, { status: 202 });
+  }
   if (workspaceFixture && payload.kind === "chat.message") {
     setTimeout(() => {
       dispatch(new Request(payload.callback_url, { method:"POST", headers:{"Content-Type":"application/json"},
@@ -131,6 +157,15 @@ globalThis.fetch = async (url, init) => {
 };
 
 http.createServer(async (req, res) => {
+  if (githubFixtureData && req.url === "/__fixture/github-unconfigured" && req.method === "POST") {
+    delete env.ROUTER_GITHUB_APP_ID; delete env.ROUTER_GITHUB_PRIVATE_KEY; delete env.ROUTER_GITHUB_APP_SLUG;
+    res.writeHead(200, { "Content-Type": "application/json" }); return res.end("{}");
+  }
+  if (githubFixtureData && req.url === "/__fixture/github") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ model_messages: githubReceipts,
+      provider_paths: githubFixtureData.state.calls.map(call => call.path) }));
+  }
   if (integrationsFixture && req.url === "/__fixture/integrations") {
     res.writeHead(200,{"Content-Type":"application/json"}); return res.end(JSON.stringify(integrationReceipts));
   }
