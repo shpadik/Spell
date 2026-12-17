@@ -66,10 +66,18 @@ async function ask(prompt, expected) {
   assert.equal(await page.locator("#githubManage").getAttribute("href"), "https://github.com/organizations/fixture-org/settings/installations/456");
   assert.equal(await page.locator("#githubApprove").count(), 0); // No per-chat step.
   await page.locator("#closeSettings").click();
+  // GitHub returns to Settings, not to a particular thread. Re-open the chat
+  // saved BEFORE connection through the actual history control.
+  await page.locator("#openHistory").click();
+  await page.locator("#historyDialog .chat-row").filter({ hasText: "Plan a small garden" }).first().click();
+  await page.locator("#historyDialog[open]").waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".message.assistant").count(), 1);
   await ask("What is in src/worker.js in fixture-org/router?", /fixture code/);
   await shoot("existing-chat-context");
   let receipts = await (await page.request.get(BASE + "/__fixture/github")).json();
   assert.equal(receipts.model_messages.length, 2);
+  assert.ok(receipts.model_messages[0].messages.some(message => message.content === "Plan a small garden"),
+    "actual pre-connection saved chat, not a fresh thread after callback return");
   assert.ok(receipts.model_messages[1].messages.some(message => message.content.includes("Router-fetched GitHub context") && message.content.includes("fixture code")));
   assert.ok(!JSON.stringify(receipts.model_messages).includes("synthetic-installation-token"));
   await page.locator("#openHistory").click(); await page.locator("#menuNew").click();
