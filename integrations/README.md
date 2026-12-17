@@ -48,7 +48,10 @@ source ID. They are not interchangeable. Set the canonical HTTPS Router origin
 and exact resource values to match the owner's Router registry. GitHub login
 comparison is case-sensitive and exact. Cloudflare connection ID is explicit;
 its account ID must also match every approved worker's account. Pin the
-Cloudflare user ID independently with `expected_user_id`.
+Cloudflare user ID independently with `expected_user_id`, copied exactly from
+`whoami().data.id`. Accepted forms are 32 lowercase hex characters or
+`user:` followed by 32 lowercase hex characters. Preserve the prefix if present:
+the runtime comparison is exact, with no normalization or prefix stripping.
 
 `actions` is an explicit per-provider allowlist. Start with `["check"]`. Separately
 authorize `"list_pull_requests"` for GitHub or `"latest_deployment"` for Cloudflare;
@@ -93,6 +96,15 @@ fields or read `full_payload_path` to bypass this validation.
 1. Inspect existing trigger and subscription definitions with `list_triggers()`
    and `list_subscriptions(source_path=...)`. Do not create a duplicate source or
    interrupt the functioning Chat subscription.
+   **Verify platform-level owner-only source/subscription access before setup.**
+   A private-looking path, file permissions or a shared integration label does
+   not prove this. The current creation tools expose no audience ACL; if no
+   supported isolation control can be established, stop rather than creating a
+   shared source. The current Router transport sends JSON to a tokenized URL,
+   not an HMAC signature; a signed raw source is therefore incompatible without
+   a separately reviewed transport change. Never weaken webhook authentication
+   or reuse Chat to bypass either blocker. Keep any approved credential in the
+   operator's secure setup flow, not in source, notes, logs or Chat.
 2. Prefer a dedicated owner-restricted raw webhook source. If the source is
    shared with Chat, first exclude **all reserved integration events** from every
    ordinary Chat/model handler, even malformed ones: subscription filter
@@ -158,7 +170,10 @@ oversized/malformed result becomes unavailable. Raw CLI output is bounded to
 Cloudflare uses `sdk.v2.connect("cloudflare", connection_id=...)`, `whoami()`,
 `search(code=..., truncate=True)` and `execute(code=..., account_id=..., truncate=True)`.
 The whoami adapter requires structured `result.data.id` exactly equal to the
-configured `expected_user_id`; it never logs or forwards `email`. A read-only
+configured `expected_user_id`; it never logs or forwards `email`. Both the
+legacy hex and namespaced `user:<hex>` ID formats are permitted in config, but
+they are not interchangeable pins. A mismatched prefix or user stops before
+the search/deployment read. A read-only
 SDK shape inspection by the main implementer confirmed whoami has `id` and
 `email`, not an account ID. Account authority is therefore not inferred from
 whoami: the separately pinned `account_id` is used in both the exact resource

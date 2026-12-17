@@ -143,7 +143,10 @@ def validate_config(c):
                 )
                 and match(ID, policy["identity"]["connection_id"])
                 and match(r"[a-f0-9]{32}", policy["identity"]["account_id"])
-                and match(r"[a-f0-9]{32}", policy["identity"]["expected_user_id"])
+                and match(
+                    r"(?:user:)?[a-f0-9]{32}",
+                    policy["identity"]["expected_user_id"],
+                )
             )
         resources = policy["resources"]
         require(type(resources) is dict and 1 <= len(resources) <= 20)
