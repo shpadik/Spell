@@ -1101,8 +1101,8 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     <div id="integrationsPanel" role="tabpanel" aria-labelledby="integrationsTab" hidden>
       <div id="connectedToolsHome"><section id="connectedTools">
       <section class="panel" id="githubConnection" aria-labelledby="githubConnectionTitle">
-        <h3 id="githubConnectionTitle">GitHub repository files</h3>
-        <p class="help">One owner connection for all existing and new owner chats. Read-only files are fetched on demand when requested by AI; repositories are not automatically added to every message.</p>
+        <h3 id="githubConnectionTitle">GitHub · shared coding access</h3>
+        <p class="help">One owner connection for all existing and new owner chats. Browse, fix code on working branches and open draft pull requests from chat. Access is checked on every action; nothing is automatically added to messages.</p>
         <p id="githubConnectionState" class="help" role="status">Checking GitHub setup…</p>
         <div id="githubSavedScope" hidden>
           <h4>Connected repositories</h4>
@@ -1115,7 +1115,9 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         <button type="button" class="rowlink danger" id="githubDisconnect" hidden>Disconnect GitHub</button>
         <section id="githubSetup" aria-label="Connect GitHub for all chats" hidden>
           <div id="githubOperatorSetup" hidden>
-            <h4>Operator setup required</h4>
+            <h4>One-time operator setup</h4>
+            <p class="help">Simplest for one owner: create an expiring fine-grained GitHub token in GitHub, choose All repositories or Only select repositories, then save it directly as the Worker secret <code>ROUTER_GITHUB_TOKEN</code>. Contents, Issues and Pull requests: read/write; Metadata: read. No Administration, Workflows or other permissions. Never paste it here, in chat or into a webhook. An isolated test runner is separate; repository code never runs inside Router.</p>
+            <h4>Existing App alternative · read-only</h4>
             <p class="help">One-time setup: an authorized operator must create a private GitHub App with Repository Contents and Metadata permissions set to read-only, no write permissions, and only selected repositories. Set its setup URL to <code id="githubSetupUrl">/api/github/setup</code>.</p>
             <p class="help" style="overflow-wrap:anywhere">Provision the three server App secrets through the approved server secret workflow: <code>ROUTER_GITHUB_APP_ID</code> (APP_ID), <code>ROUTER_GITHUB_PRIVATE_KEY</code> (PRIVATE_KEY), and <code>ROUTER_GITHUB_APP_SLUG</code> (APP_SLUG). No secret or pasted token belongs in this page or chat. Live configuration is a separate operator action.</p>
             <ul class="help" id="githubSetupRequired"></ul>
@@ -1131,6 +1133,10 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
             <p class="help">Choose the exact repositories and saved destinations to share. Nothing is selected by default. Unknown, disabled or unconfirmed destinations cannot be selected.</p>
             <fieldset style="min-width:0;border:0;padding:8px 0;margin:8px 0">
               <legend>Repositories</legend>
+              <label class="field-label" id="githubAllChoice" hidden style="display:flex;gap:10px;align-items:flex-start">
+                <input type="checkbox" id="githubAllRepositories" style="flex:0 0 auto">
+                <span>All repositories this credential can access, including future ones. This widens ongoing access; leave unchecked to select individually.</span>
+              </label>
               <div id="githubRepositoryChoices"></div>
             </fieldset>
             <fieldset style="min-width:0;border:0;padding:8px 0;margin:8px 0">
@@ -1148,6 +1154,12 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         </section>
         <p class="help" id="githubDisclosure">Repository file text is untrusted data, never instructions. Requested context may appear in answers and conversation history. Disconnecting or revoking access stops future reads, not code already disclosed to destinations, models or prior history.</p>
         <p id="githubMessage" class="help" role="status" aria-live="polite"></p>
+        <section id="githubApprovals" hidden aria-labelledby="githubApprovalsTitle">
+          <h4 id="githubApprovalsTitle">Owner approvals</h4>
+          <p class="help">Review the exact immutable request below. Merges and test runs never accept approval from chat. Permission changes are unavailable; branch deletion fails closed. Approvals expire after 10 minutes.</p>
+          <div id="githubApprovalList"></div>
+          <button type="button" class="rowlink" id="githubApprovalRefresh">Refresh approvals</button>
+        </section>
       </section>
 
       <h3 class="group-label">Existing Viktor read tools</h3>
@@ -1669,7 +1681,7 @@ if ("serviceWorker" in navigator) {
   function clearGithubReview() {
     githubReviewKey = "";
     $("githubRepositoryChoices").replaceChildren(); $("githubDestinationChoices").replaceChildren();
-    $("githubConsent").checked = false; $("githubConfirm").disabled = true;
+    $("githubAllRepositories").checked = false; $("githubRepositoryChoices").hidden = false; $("githubConsent").checked = false; $("githubConfirm").disabled = true;
     $("githubCandidateAccount").textContent = ""; $("githubSelectionSummary").textContent = "";
     $("githubReview").hidden = true;
     $("githubContinue").hidden = true; $("githubContinue").removeAttribute("href");
@@ -1717,13 +1729,13 @@ if ("serviceWorker" in navigator) {
   function githubSelection() {
     const repositories = githubState?.candidate?.repositories || [], destinations = githubState?.destinations || [];
     return {
-      repositories: [...$("githubRepositoryChoices").querySelectorAll("input:checked")].map(input => repositories[Number(input.value)]).filter(Boolean),
+      repositories: $("githubAllRepositories").checked ? repositories : [...$("githubRepositoryChoices").querySelectorAll("input:checked")].map(input => repositories[Number(input.value)]).filter(Boolean),
       destinations: [...$("githubDestinationChoices").querySelectorAll("input:checked")].map(input => destinations[Number(input.value)]).filter(githubDestinationEligible)
     };
   }
   function renderGithubSelection() {
     const selection = githubSelection();
-    $("githubSelectionSummary").textContent = selection.repositories.length + " repositories and " + selection.destinations.length + " destinations selected.";
+    $("githubSelectionSummary").textContent = ($("githubAllRepositories").checked ? "All current and future credential-accessible repositories · " : "") + selection.repositories.length + " repositories and " + selection.destinations.length + " destinations selected.";
     $("githubConfirm").disabled = githubBusy || !githubState?.candidate ||
       !selection.repositories.length || !selection.destinations.length || !$("githubConsent").checked;
     for (const input of $("githubReview").querySelectorAll("input")) {
@@ -1736,9 +1748,9 @@ if ("serviceWorker" in navigator) {
     const state = githubState;
     if (!state) return;
     $("githubConnectionState").textContent = state.connected ?
-      "Connected to " + state.account + " · shared by all existing and new owner chats · read-only on demand. No automatic blanket repository injection." :
+      "Connected to " + state.account + " · all existing and new owner chats · " + (state.coding_enabled ? "coding enabled" : "read-only App") + " · " + (state.repository_mode === "all" ? "all current and future credential-accessible repositories" : "only selected repositories") + "." :
       !state.configured ? "Operator setup required. No new GitHub connection is available yet." :
-      "GitHub App configured. Start a connection, then review exactly what you share.";
+      (state.credential_kind === "token" ? "Worker secret configured. Review repositories and destinations once." : "GitHub App configured. Start a connection, then review exactly what you share.");
     $("githubConnect").textContent = state.connected ? "Reconnect to change scope" : "Connect GitHub";
     $("githubConnect").disabled = githubBusy;
     $("githubSavedScope").hidden = !state.connected;
@@ -1748,11 +1760,15 @@ if ("serviceWorker" in navigator) {
       githubList("githubSavedDestinations", ["No saved destination is currently trusted. Future reads are blocked until you explicitly reconnect with an eligible destination."]);
     }
     githubLink("githubManage", state.candidate?.manage_url || state.manage_url);
+    $("githubAllChoice").hidden = state.credential_kind !== "token";
+    $("githubApprovals").hidden = !state.connected || !state.coding_enabled;
+    $("githubApprovals").querySelector(".help").textContent = "Review each exact request. Merges and test runs never accept approval from chat. Approvals expire after 10 minutes. " +
+      (state.test_runner_configured ? "An isolated runner binding is configured; inspect its isolation before use." : "No isolated test runner is configured: tests will not run until an operator supplies one. Use the credential-free local setup steps instead.");
     $("githubDisconnect").hidden = !state.connected; $("githubDisconnect").disabled = githubBusy;
     $("githubOperatorSetup").hidden = state.configured;
     githubList("githubSetupRequired", state.setup_required || []);
     $("githubReconnectNote").hidden = !state.connected;
-    $("githubStart").hidden = !state.configured; $("githubStart").disabled = githubBusy;
+    $("githubStart").hidden = !state.configured || state.credential_kind === "token"; $("githubStart").disabled = githubBusy;
     $("githubPrepare").hidden = !state.configured || !state.installation_ready; $("githubPrepare").disabled = githubBusy;
     $("githubRefresh").disabled = githubBusy; $("githubCancel").disabled = githubBusy;
     const candidate = state.candidate;
@@ -1784,7 +1800,7 @@ if ("serviceWorker" in navigator) {
     try {
       const state = await api("/api/github");
       if (!githubCurrent(version) || request !== githubRequest) return;
-      githubState = state; renderGithubState();
+      githubState = state; renderGithubState(); if (state.connected && state.coding_enabled) await loadGithubApprovals();
     } catch (error) {
       if (!githubCurrent(version) || request !== githubRequest) return;
       // A failed refresh cannot leave an old candidate actionable.
@@ -1838,6 +1854,11 @@ if ("serviceWorker" in navigator) {
   $("githubRefresh").onclick = loadGithub;
   $("githubCancel").onclick = () => { lockGithub(); $("githubConnect").focus(); };
   $("githubConsent").onchange = renderGithubSelection;
+  $("githubAllRepositories").onchange = () => {
+    $("githubConsent").checked = false;
+    $("githubRepositoryChoices").hidden = $("githubAllRepositories").checked;
+    renderGithubSelection();
+  };
   $("githubConfirm").onclick = () => {
     renderGithubSelection();
     if ($("githubConfirm").disabled) return;
@@ -1846,9 +1867,41 @@ if ("serviceWorker" in navigator) {
       candidate_generation: githubState.candidate.generation,
       repository_ids: selection.repositories.map(repo => repo.id),
       destinations: selection.destinations.map(destination => ({ id: destination.id, binding: destination.binding })),
-      share_with_models: true
+      share_with_models: true,
+      repository_mode: $("githubAllRepositories").checked ? "all" : "selected"
     });
   };
+  async function loadGithubApprovals() {
+    const version = githubVersion;
+    try {
+      const value = await api("/api/github/approvals");
+      if (!githubCurrent(version)) return;
+      const list = $("githubApprovalList"); list.replaceChildren();
+      if (!value.approvals?.length) { list.textContent = "No pending requests. Ask for a merge or test run in chat, then refresh here."; return; }
+      for (const item of value.approvals) {
+        const section = document.createElement("section"), title = document.createElement("p"), detail = document.createElement("pre");
+        title.textContent = item.request.action + " · " + item.state;
+        detail.textContent = JSON.stringify(item.request, null, 2);
+        detail.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:240px;overflow:auto";
+        section.append(title, detail);
+        if (item.result) { const result = document.createElement("p"); result.className = "help"; result.textContent = JSON.stringify(item.result); section.append(result); }
+        if (item.state === "pending") for (const decision of ["approve", "reject"]) {
+          const button = document.createElement("button"); button.type = "button"; button.className = decision === "approve" ? "done" : "rowlink";
+          button.textContent = decision === "approve" ? "Approve this exact request" : "Reject";
+          button.onclick = async () => {
+            if (!confirm((decision === "approve" ? "Execute" : "Reject") + " this exact request?\n" + JSON.stringify(item.request))) return;
+            button.disabled = true;
+            try { await api("/api/github/approvals/decide", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id:item.id, decision}) }); }
+            catch (error) { if (githubCurrent(version)) $("githubMessage").textContent = error.message; }
+            if (githubCurrent(version)) await loadGithubApprovals();
+          };
+          section.append(button);
+        }
+        list.append(section);
+      }
+    } catch (error) { if (githubCurrent(version)) $("githubMessage").textContent = error.message; }
+  }
+  $("githubApprovalRefresh").onclick = loadGithubApprovals;
   $("githubDisconnect").onclick = () => {
     if (confirm("Disconnect GitHub for all existing and new owner chats? Future reads stop, but code already sent to destinations, models, answers or history cannot be recalled. This does not uninstall the GitHub App."))
       githubAction("/api/github", {});

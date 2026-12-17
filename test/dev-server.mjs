@@ -2,6 +2,7 @@
 // Uses the in-memory D1 stand-in and a fake Viktor that answers after 3 seconds.
 import http from "node:http";
 import { githubFixture } from "./github-fixture.mjs";
+import { codingFixture, NEXT } from "./github-coding-fixture.mjs";
 import { SETUP_HASH } from "./owner-fixture.cjs";
 import { createHash, pbkdf2Sync } from "node:crypto";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
@@ -47,10 +48,12 @@ if (integrationsFixture) {
 }
 
 // Direct App fixtures are opt-in and never contact GitHub. No real credentials.
-const githubFixtureData = process.env.PREVIEW_GITHUB === "1" ? githubFixture() : null;
+const githubFixtureData = (process.env.PREVIEW_GITHUB_CODING === "1" ? codingFixture() : process.env.PREVIEW_GITHUB === "1" ? githubFixture() : null);
 const githubReceipts = [];
 if (githubFixtureData) {
   Object.assign(env, githubFixtureData.env);
+  if (process.env.PREVIEW_GITHUB_CODING === "1")
+    env.ROUTER_GITHUB_TEST_RUNNER = { fetch: async () => Response.json({exit_code:0,output:"SIMULATED runner: fixture tests passed; no actual repository tests executed"}) };
   env.VIKTOR_WEBHOOK_URL = "https://api.viktor.com/api/triggers/in/webhook/wh_github_fixture?token=synthetic-only";
   await env.DB.prepare("UPDATE router_chat_connection SET url=? WHERE id=1").bind(env.VIKTOR_WEBHOOK_URL).run();
 }
@@ -124,9 +127,35 @@ globalThis.fetch = async (url, init) => {
     // This receipt intentionally excludes callback capabilities and transport secrets.
     githubReceipts.push({ job_id: payload.job_id, kind: payload.kind, messages: payload.messages });
     const context = payload.messages.find(message => message.content.startsWith("Router-fetched GitHub context"));
-    const answer = context ?
+    let answer = context ?
       "The selected repository file src/worker.js contains “fixture code”. Router fetched this bounded context on demand; no separate integration was installed. Synthetic answering-AI fixture." :
       '```router_github\n{"requests":[{"action":"read_file","repository":"fixture-org/router","path":"src/worker.js","ref":""}]}\n```';
+    if (process.env.PREVIEW_GITHUB_CODING === "1") {
+      const prompt = [...payload.messages].reverse().find(m=>m.role==="user" &&
+        !m.content.startsWith("Router GitHub") && !m.content.startsWith("Router-fetched"))?.content || "";
+      const request = requests => "```router_github\n" + JSON.stringify({requests}) + "\n```";
+      const action = (name, extra={}) => ({action:name,repository:prompt.includes("excluded/private")?"excluded/private":"fixture-org/router",...extra});
+      const values = context ? JSON.parse(context.content.split("question:\n")[1]) : null;
+      if (!values) {
+        if (prompt.includes("Finish PR")) {
+          const approval = [...payload.messages].reverse().find(m=>m.role==="assistant"&&m.content.includes("Approval ID:"));
+          answer = request([action("approval_status",{id:approval?.content.match(/Approval ID: ([a-f0-9-]+)/)?.[1] || ""})]);
+        } else answer = request([action("read_file",{path:"src/worker.js",ref:""})]);
+      } else if (values[0]?.error) answer = "Access denied: " + values[0].error + " Synthetic answering-AI fixture.";
+      else if (values[0]?.approval_required)
+        answer = "Your fix is committed. Tests need your explicit approval in Settings → Connections → Owner approvals. Approval ID: " + values[0].approval_id + ". Tests have NOT run yet. Synthetic fixture.";
+      else if (values[0]?.state && values[0]?.approval_id) {
+        answer = values[0].state === "done" && values[0].result?.exit_code === 0 ?
+          request([action("create_pull_request",{branch:"router/mobile-fix",base:"main",title:"Fix fixture bug",body:"Synthetic isolated-runner receipt; not live tests"})]) :
+          "Tests are pending or unavailable. No pull request opened.";
+      } else if (values[0]?.number) answer = "Opened draft PR #7 for the fixture fix. The test result was SIMULATED; no real GitHub, Viktor model or test runner was contacted.";
+      else if (values.some(value=>value.commit) && !Object.hasOwn(values[0], "content")) answer = request([action("run_tests",{ref:NEXT,command:"node --test"})]);
+      else if (prompt.toLowerCase().includes("fix"))
+        answer = request([action("create_branch",{branch:"router/mobile-fix",base_sha:values[0].commit}),
+          action("commit_files",{branch:"router/mobile-fix",expected_head:githubFixtureData.state.head,message:"Fix fixture bug",
+            files:[{path:"src/worker.js",content:"fixed fixture code\n"}]})]);
+      else answer = "The allowed repository contains fixture code. Synthetic answering-AI fixture.";
+    }
     setTimeout(() => dispatch(new Request(payload.callback_url, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ job_id: payload.job_id, status: "done", answer }),
@@ -158,12 +187,13 @@ globalThis.fetch = async (url, init) => {
 
 http.createServer(async (req, res) => {
   if (githubFixtureData && req.url === "/__fixture/github-unconfigured" && req.method === "POST") {
-    delete env.ROUTER_GITHUB_APP_ID; delete env.ROUTER_GITHUB_PRIVATE_KEY; delete env.ROUTER_GITHUB_APP_SLUG;
+    delete env.ROUTER_GITHUB_TOKEN; delete env.ROUTER_GITHUB_APP_ID; delete env.ROUTER_GITHUB_PRIVATE_KEY; delete env.ROUTER_GITHUB_APP_SLUG;
     res.writeHead(200, { "Content-Type": "application/json" }); return res.end("{}");
   }
   if (githubFixtureData && req.url === "/__fixture/github") {
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ model_messages: githubReceipts,
+      provider_mutations: githubFixtureData.state.mutations || [],
       provider_paths: githubFixtureData.state.calls.map(call => call.path) }));
   }
   if (integrationsFixture && req.url === "/__fixture/integrations") {

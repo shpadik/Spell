@@ -2,6 +2,17 @@
 
 A private **Chat** and **Jobs** for one Viktor workspace. Sign in at `/`, pick a project, check its workspace’s credit pools and start a job above the chat. ☰ opens chats, recent jobs and the Context Bus. ⚙ opens Settings. There are no separate dashboard or settings pages: `/chat` redirects to `/`, while `/dashboard` and a browser visit to `/settings` redirect to `/#settings`. The look is the pearl “viktor-router-look” preview, copied 1:1 (tokens, background image, sheets, aura slider). Plain Cloudflare Worker + D1; no framework or install step. Main auto-deploys: review the pull request and its checks before merging.
 
+## Shared GitHub coding access
+
+See [plain-English setup, credential comparison, owner gates and safe test-running
+steps](SHARED_GITHUB_CODING.md). This extends the merged read-only foundation:
+one optional fine-grained `ROUTER_GITHUB_TOKEN` Worker secret enables bounded
+working-branch coding for every ordinary owner chat, with all/selected repo
+policy, exact destination/model consent, and one-use owner approval for merges
+and isolated test runs. No token field, automatic deployment or live access.
+The historical App-only instructions below remain for the **read-only option**;
+they do not describe the new PAT coding path.
+
 ## GitHub files: one owner connection for ordinary chats
 
 Settings → Connections connects Router directly to an official private GitHub

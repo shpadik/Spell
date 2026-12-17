@@ -232,3 +232,17 @@ review, not silently inherited access. State the bounds: 1–100 repositories,
 per turn, directory listings capped at 80 entries, commit-pinned reads and no
 symlinks/submodules. Keep operator provisioning distinct from owner consent;
 offline fixtures do not imply a live installation, configuration or deployment.
+
+
+## Shared GitHub coding extension
+
+Workflow structure: keep GitHub first in Connections → honest credential/setup
+state → explicit all-current-and-future OR individually selected repository
+review → exact existing destination/model consent → saved scope → owner approval
+queue. No new theme, tokens, assets or dependencies; retain pearl panels,
+native labelled checkboxes, `.done` actions and mobile sheets.
+The existing App stays read-only. The PAT Worker secret is entered only in
+Cloudflare, never this UI. Destructive/merge/test requests display immutable
+JSON as text and require a separate owner control; chat text cannot approve.
+All-repository choice is unchecked and changing it clears disclosure consent.
+No live runner configuration is implied by fixture screenshots.
