@@ -1147,7 +1147,8 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
           <label class="field-label" for="githubRepository">Connected repository</label>
           <select class="field-input" id="githubRepository"></select>
           <label class="field-label" for="githubChat">Saved Router chat</label>
-          <select class="field-input" id="githubChat"></select>
+          <select class="field-input" id="githubChat" aria-describedby="githubChatWindow"></select>
+          <p class="help" id="githubChatWindow">Recent 100 chats and the open chat. For an older chat, open it from history, then return to Tools.</p>
           <p class="help" id="githubChatScope">Choose a chat and repository.</p>
           <div class="integration-actions">
             <button type="button" class="rowlink" id="githubApprove">Approve owner-only reads for this chat</button>
@@ -1670,7 +1671,8 @@ if ("serviceWorker" in navigator) {
     if (!authenticated) return;
     const version = githubVersion, old = githubSelection();
     try {
-      const state = await api("/api/github");
+      const selectedChat = old.chat_id || window.routerShell?.chatHash()?.slice(1) || "";
+      const state = await api("/api/github" + (selectedChat ? "?chat_id=" + encodeURIComponent(selectedChat) : ""));
       if (!authenticated || version !== githubVersion || !toolsOpen()) return;
       githubState = state;
       $("githubConnectionState").textContent = !state.configured ?

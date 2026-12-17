@@ -4,7 +4,12 @@ A private **Chat** and **Jobs** for one Viktor workspace. Sign in at `/`, pick a
 
 ## GitHub files: one owner connection, selected repositories
 
-**Not activated by this change.** Settings → Connections → **GitHub repository
+**Foundation only; not activated by this change.** Automatic reads by trusted
+chats after one source-level approval are not implemented. That extension is
+paused pending explicit source, repository/path and model-disclosure scope; the
+current feature is an owner-only preview with separate chat approval.
+
+Settings → Connections → **GitHub repository
 files** connects this Router directly to an official GitHub App installation.
 The same controls are available from Chat's **Tools · GitHub & Cloudflare**.
 It does not connect GitHub inside Viktor, change the existing bridge, activate a
@@ -51,7 +56,8 @@ is performed by the PR or its fixtures:
    using a short-lived server-signed App JWT, checks least privilege and selected
    repository mode, and snapshots its selected repository identities. It stores
    no installation token. No file is fetched by connecting or refreshing Settings.
-3. Choose a connected repository and a saved Router chat. Click **Approve
+3. Choose a connected repository and a saved Router chat (the recent 100 plus
+   the currently open chat; open an older chat from history to select it). Click **Approve
    owner-only reads for this chat**. The repository must intersect the existing
    primary-source registry. Approval is specific to that chat/repository and
    binds the exact saved webhook URL hash (including its token), complete source
@@ -73,7 +79,8 @@ is performed by the PR or its fixtures:
 ### Revocation and changed access
 
 - **Revoke this chat's file access** immediately invalidates that chat/repository
-  pair, including delayed reads. Other chats/repositories do not inherit it.
+  pair, including delayed reads. Each approval has a fresh generation, so
+  reapproving never revives an old in-flight read. Other chats/repositories do not inherit it.
 - **Disconnect GitHub from Router** clears all local grants. It does not
   uninstall the App or change GitHub permissions. Revoke/uninstall the App in
   GitHub separately when desired; short-lived tokens already issued by GitHub

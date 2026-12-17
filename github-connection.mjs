@@ -26,9 +26,17 @@ async function schema(env) {
       id INTEGER PRIMARY KEY CHECK(id=1), fingerprint TEXT NOT NULL, generation TEXT NOT NULL,
       repositories TEXT NOT NULL, account TEXT NOT NULL, manage_url TEXT NOT NULL, connected_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_github_chat_grants (
-      chat_id TEXT NOT NULL, repository_id INTEGER NOT NULL, binding TEXT NOT NULL,
+      chat_id TEXT NOT NULL, repository_id INTEGER NOT NULL, binding TEXT NOT NULL, generation TEXT NOT NULL,
       PRIMARY KEY(chat_id,repository_id))`),
   ]);
+  const columns = (await env.DB.prepare("PRAGMA table_info(router_github_chat_grants)").all()).results;
+  if (!columns.some(column => column.name === "generation")) {
+    try { await env.DB.prepare("ALTER TABLE router_github_chat_grants ADD COLUMN generation TEXT NOT NULL DEFAULT ''").run(); }
+    catch (error) {
+      const current = (await env.DB.prepare("PRAGMA table_info(router_github_chat_grants)").all()).results;
+      if (!current.some(column => column.name === "generation")) throw error;
+    }
+  }
   // Keep a tombstone generation: a disconnect must beat an in-flight connect.
   await q(env, "INSERT OR IGNORE INTO router_github_connection VALUES (1,'',?,'[]','','',0)", crypto.randomUUID()).run();
 }
@@ -111,27 +119,37 @@ async function connection(env, c) {
   const row = await q(env, "SELECT * FROM router_github_connection WHERE id=1").first();
   return row && c && row.fingerprint === c.fingerprint ? { ...row, repositories: JSON.parse(row.repositories) } : null;
 }
-async function chats(env) {
+async function savedChat(env, id) {
+  if (!UUID.test(id || "")) return null;
+  if (!await q(env, "SELECT name FROM sqlite_master WHERE type='table' AND name='workspace_chats'").first()) return null;
+  return q(env, "SELECT id,title FROM workspace_chats WHERE id=?", id).first();
+}
+async function chats(env, selected) {
   // Chat owns this table; a fresh Router may not have opened Chat yet.
   const exists = await q(env, "SELECT name FROM sqlite_master WHERE type='table' AND name='workspace_chats'").first();
-  return exists ? (await q(env, "SELECT id,title FROM workspace_chats ORDER BY updated_at DESC LIMIT 100").all()).results : [];
+  if (!exists) return [];
+  const recent = (await q(env, "SELECT id,title FROM workspace_chats ORDER BY updated_at DESC,id DESC LIMIT 100").all()).results;
+  const open = await savedChat(env, selected);
+  if (open && !recent.some(chat => chat.id === open.id)) recent.push(open);
+  return recent;
 }
 const eligible = (scope, repo) => scope?.repositories.includes(repo.full_name);
 const binding = (c, row, scope, chat, repo) => hash(JSON.stringify([
   c.fingerprint, row.generation, scope.binding, scope.policy_hash, chat, repo.id, repo.full_name,
 ]));
-async function authorized(request, env, c, generation, chatID, repositoryID) {
+async function authorized(request, env, c, generation, chatID, repositoryID, grantGeneration) {
   if (!await ownerSession(request, env)) fail("Sign in to the private owner account.", 403);
   const currentConfig = await config(env);
   if (currentConfig?.fingerprint !== c.fingerprint) fail("GitHub configuration changed. Reconnect.", 409);
   const row = await connection(env, c), scope = await githubFileScope(env),
     repo = row?.repositories.find(r => r.id === repositoryID);
   if (!row || row.generation !== generation || !repo || !eligible(scope, repo) ||
-      !(await chats(env)).some(chat => chat.id === chatID)) fail("Reconnect GitHub and approve this chat and repository.", 403);
-  const grant = await q(env, "SELECT binding FROM router_github_chat_grants WHERE chat_id=? AND repository_id=?", chatID, repositoryID).first();
-  if (grant?.binding !== await binding(c, row, scope, chatID, repo))
+      !await savedChat(env, chatID)) fail("Reconnect GitHub and approve this chat and repository.", 403);
+  const grant = await q(env, "SELECT binding,generation FROM router_github_chat_grants WHERE chat_id=? AND repository_id=?", chatID, repositoryID).first();
+  if (!UUID.test(grant?.generation || "") || (grantGeneration && grant.generation !== grantGeneration) ||
+      grant?.binding !== await binding(c, row, scope, chatID, repo))
     fail("Approve this chat and repository for owner-only file reads.", 403);
-  return repo;
+  return { repo, grantGeneration: grant.generation };
 }
 function validPath(path) {
   return typeof path === "string" && path.length > 0 && path.length <= 500 &&
@@ -175,12 +193,13 @@ export async function githubConnectionRoute(request, env, url) {
     if (path === "/api/github" && request.method === "GET") {
       const row = await connection(env, c), scope = await githubFileScope(env);
       const repositories = row?.repositories || [], approved = [],
-        grants = (await q(env, "SELECT chat_id,repository_id,binding FROM router_github_chat_grants").all()).results;
-      for (const chat of await chats(env)) {
+        grants = (await q(env, "SELECT chat_id,repository_id,binding,generation FROM router_github_chat_grants").all()).results;
+      for (const chat of await chats(env, url.searchParams.get("chat_id"))) {
         const repository_ids = [];
         for (const repo of repositories) {
           const grant = grants.find(g => g.chat_id === chat.id && g.repository_id === repo.id);
-          if (eligible(scope, repo) && grant?.binding === await binding(c, row, scope, chat.id, repo)) repository_ids.push(repo.id);
+          if (eligible(scope, repo) && UUID.test(grant?.generation || "") &&
+              grant?.binding === await binding(c, row, scope, chat.id, repo)) repository_ids.push(repo.id);
         }
         approved.push({ ...chat, repository_ids });
       }
@@ -225,11 +244,11 @@ export async function githubConnectionRoute(request, env, url) {
       if (!exact(data, ["chat_id", "repository_id"]) || !UUID.test(data.chat_id) || !positive(data.repository_id))
         fail("Choose a saved chat and repository.");
       const repo = row.repositories.find(r => r.id === data.repository_id), scope = await githubFileScope(env);
-      if (!repo || !eligible(scope, repo) || !(await chats(env)).some(chat => chat.id === data.chat_id))
+      if (!repo || !eligible(scope, repo) || !await savedChat(env, data.chat_id))
         fail("The chat source must already be approved for this repository by the operator.", 403);
-      await q(env, `INSERT INTO router_github_chat_grants VALUES (?,?,?)
-        ON CONFLICT(chat_id,repository_id) DO UPDATE SET binding=excluded.binding`,
-      data.chat_id, repo.id, await binding(c, row, scope, data.chat_id, repo)).run();
+      await q(env, `INSERT INTO router_github_chat_grants (chat_id,repository_id,binding,generation) VALUES (?,?,?,?)
+        ON CONFLICT(chat_id,repository_id) DO UPDATE SET binding=excluded.binding,generation=excluded.generation`,
+      data.chat_id, repo.id, await binding(c, row, scope, data.chat_id, repo), crypto.randomUUID()).run();
       return reply({ ok: true });
     }
     if (path === "/api/github/revoke" && request.method === "POST") {
@@ -242,7 +261,12 @@ export async function githubConnectionRoute(request, env, url) {
       if (!exact(data, ["chat_id", "repository_id", "path", "ref"]) || !UUID.test(data.chat_id) ||
           !positive(data.repository_id) || !validPath(data.path) || (data.ref !== "" && !validRef(data.ref)))
         fail("Choose a saved chat, repository, exact file path and valid branch or commit.");
-      const authorize = () => authorized(request, env, c, row.generation, data.chat_id, data.repository_id);
+      let grantGeneration;
+      const authorize = async () => {
+        const permission = await authorized(request, env, c, row.generation, data.chat_id, data.repository_id, grantGeneration);
+        grantGeneration = permission.grantGeneration;
+        return permission.repo;
+      };
       const repo = await authorize(), info = await installation(c);
       await authorize();
       const access = await token(c, info.signed, repo.id), base = "/repos/" + repo.full_name.split("/").map(encodeURIComponent).join("/");

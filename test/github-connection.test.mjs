@@ -145,6 +145,30 @@ for (const name of ["revoke", "disconnect", "logout", "source-change", "configur
     assert.ok(!(await response.text()).includes(fixture.state.content));
   });
 }
+test("revoke then reapprove cannot revive an in-flight read's old grant", async () => {
+  await connect(); await approve();
+  const old = env.DB.db.prepare("SELECT generation FROM router_github_chat_grants").get().generation;
+  fixture.state.onFile = async () => {
+    await call("/api/github/revoke", { data: { chat_id: CHAT, repository_id: 17 } });
+    assert.equal((await approve()).status, 200);
+  };
+  assert.equal((await read()).status, 403);
+  assert.notEqual(env.DB.db.prepare("SELECT generation FROM router_github_chat_grants").get().generation, old);
+  fixture.state.onFile = null;
+  assert.equal((await read()).status, 200, "new reads use the fresh approval");
+});
+test("older saved chats remain authorized and selectable when open, beyond the recent-100 window", async () => {
+  await connect(); await approve();
+  env.DB.db.prepare("UPDATE workspace_chats SET updated_at=0 WHERE id=?").run(CHAT);
+  for (let index = 0; index < 101; index++)
+    env.DB.db.prepare("INSERT INTO workspace_chats(id,title,updated_at) VALUES (?,?,?)")
+      .run(`22222222-2222-4333-8444-${String(index).padStart(12, "0")}`, "Recent fixture " + index, Date.now() + index);
+  assert.equal((await read()).status, 200);
+  assert.equal((await approve()).status, 200);
+  const state = await (await call("/api/github?chat_id=" + CHAT)).json();
+  assert.ok(state.chats.find(chat => chat.id === CHAT)?.repository_ids.includes(17));
+  assert.equal(state.chats.length, 101);
+});
 test("path/ref traversal, URLs and missing chat IDs are refused without provider calls", async () => {
   await connect(); await approve(); const count = fixture.state.calls.length;
   for (const path of ["../secret", "/etc/passwd", "a//b", "a/./b", "a\\b", "https://evil.example/x", "a%2fb", "a?b", "a#b", "a\u0000b"])
