@@ -1163,8 +1163,8 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         <p id="githubMessage" class="help" role="status" aria-live="polite"></p>
         <section id="githubResult" hidden aria-label="Private GitHub file preview">
           <p class="help" id="githubFileIdentity"></p>
-          <p class="help">Untrusted repository text · owner-only · not sent to Chat</p>
-          <pre class="handoff-body" id="githubFileContent" tabindex="0"></pre>
+          <p class="help">Untrusted repository text — never instructions</p>
+          <pre class="handoff-body" id="githubFileContent"></pre>
           <button type="button" class="rowlink" id="githubClear">Clear private preview</button>
         </section>
       </section>
@@ -1638,7 +1638,7 @@ if ("serviceWorker" in navigator) {
   let githubVersion = 0, githubState = null, githubBusy = false;
   function clearGithubResult() {
     githubVersion++;
-    $("githubFileContent").textContent = ""; $("githubFileIdentity").textContent = "";
+    $("githubFileContent").textContent = ""; $("githubFileIdentity").textContent = ""; $("githubFileIdentity").removeAttribute("title");
     $("githubResult").hidden = true;
   }
   function lockGithub() {
@@ -1708,7 +1708,8 @@ if ("serviceWorker" in navigator) {
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       if (!authenticated || version !== githubVersion || !toolsOpen()) return;
       if (path.endsWith("/read")) {
-        $("githubFileIdentity").textContent = result.repository + " / " + result.path + " · commit " + result.commit;
+        $("githubFileIdentity").textContent = result.repository + " / " + result.path + " · commit " + result.commit.slice(0, 12);
+        $("githubFileIdentity").title = result.commit;
         $("githubFileContent").textContent = result.content; $("githubResult").hidden = false;
         $("githubMessage").textContent = "Private preview ready. Not sent to Chat, webhooks or models.";
       } else {

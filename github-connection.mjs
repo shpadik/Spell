@@ -17,7 +17,7 @@ const exact = (value, keys) => value && typeof value === "object" && !Array.isAr
   Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value, k));
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const b64 = bytes => btoa(String.fromCharCode(...bytes));
-const url64 = bytes => b64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+const url64 = bytes => b64(bytes).replaceAll("+", "-").replaceAll("/", "_").split("=")[0];
 const encode = value => url64(new TextEncoder().encode(JSON.stringify(value)));
 
 async function schema(env) {
@@ -36,8 +36,10 @@ async function config(env) {
   const app = env.ROUTER_GITHUB_APP_ID, installation = env.ROUTER_GITHUB_INSTALLATION_ID,
     key = env.ROUTER_GITHUB_PRIVATE_KEY;
   if (!/^[1-9]\d{0,14}$/.test(app || "") || !/^[1-9]\d{0,14}$/.test(installation || "") ||
-      typeof key !== "string" || key.length > 16384 ||
-      !/^-----BEGIN PRIVATE KEY-----\s+[A-Za-z0-9+/=\s]+-----END PRIVATE KEY-----\s*$/.test(key)) return null;
+      typeof key !== "string" || key.length > 16384) return null;
+  const pem = key.trim(), begin = "-----BEGIN PRIVATE KEY-----", end = "-----END PRIVATE KEY-----";
+  if (!pem.startsWith(begin) || !pem.endsWith(end) ||
+      !/^[A-Za-z0-9+/=\r\n]+$/.test(pem.slice(begin.length, -end.length))) return null;
   return { app, installation, key,
     fingerprint: await hash(JSON.stringify([app, installation, key, await ownerPolicy(env)])) };
 }
