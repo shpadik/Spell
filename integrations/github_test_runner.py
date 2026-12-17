@@ -11,7 +11,7 @@ import ctypes.util
 import errno
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 import resource
 import selectors
@@ -98,6 +98,19 @@ def copy_runtime(root, node):
         destination.chmod(0o555)
 
 
+def confined_file(root, relative):
+    """Canonical confinement is enforced at the filesystem sink as well as parsing."""
+    if not isinstance(relative, str) or not re.fullmatch(r"[A-Za-z0-9_./@ -]{1,500}", relative):
+        raise ValueError("Invalid source path.")
+    if relative.startswith("-") or any(part in ("", ".", "..", ".git") for part in relative.split("/")):
+        raise ValueError("Invalid source path components.")
+    base = root.resolve()
+    destination = (base / relative).resolve()
+    if not destination.is_relative_to(base) or destination == base:
+        raise ValueError("Source path escapes its private snapshot.")
+    return destination
+
+
 def seccomp(libc, sec):
     """Inherited deny rules; clone only for runtime threads, never processes."""
     sec.seccomp_init.restype = ctypes.c_void_p
@@ -138,17 +151,28 @@ def seccomp(libc, sec):
         sec.seccomp_release(context)
 
 
-def child(root, paths):
+def child(root):
     # Called only by the trusted parent under a fresh user/mount/PID/network
     # namespace. No untrusted code runs before every check succeeds.
     libc = ctypes.CDLL(None, use_errno=True)
     root = Path(root).resolve()
     if os.getpid() != 1:
         raise RuntimeError("Fresh PID namespace required; refusing execution.")
+    if root.parent != Path("/tmp") or not re.fullmatch(r"router-tests-[A-Za-z0-9_-]+", root.name) or not root.is_dir():
+        raise RuntimeError("Only the parent's private temporary snapshot is accepted.")
+    control = root / ".router-runtime.json"
+    if not control.is_file() or control.is_symlink() or control.stat().st_size > 32000:
+        raise RuntimeError("Missing private runtime control.")
+    paths = json.loads(control.read_text())
+    if not isinstance(paths, list) or len(paths) > 60:
+        raise RuntimeError("Invalid runtime test paths.")
+    for path in paths:
+        if not confined_file(root / "workspace", path).is_file():
+            raise RuntimeError("Test path is absent from the snapshot.")
     # Bounded writable scratch; the copied runtime and source stay read-only.
-    scratch = root / "tmp"
+    scratch = root / "scratch"
     if libc.mount(b"tmpfs", str(scratch).encode(), b"tmpfs", 2 | 4,
-                  b"size=16m,mode=1777") != 0:  # MS_NOSUID | MS_NODEV
+                  b"size=16m,mode=0700") != 0:  # MS_NOSUID | MS_NODEV
         raise RuntimeError("Private bounded scratch mount failed.")
     sec = ctypes.util.find_library("seccomp")
     if not sec:
@@ -182,8 +206,8 @@ def child(root, paths):
     # Use the already loaded handle, not a subprocess/lib lookup in the jail.
     seccomp(libc, library)
     os.execve("/usr/bin/node", ["/usr/bin/node", "--max-old-space-size=64",
-              "--test", "--experimental-test-isolation=none", *paths],
-              {"PATH": "/usr/bin", "HOME": "/tmp", "TMPDIR": "/tmp", "LANG": "C.UTF-8"})
+              "--test", "--experimental-test-isolation=none", "--", *paths],
+              {"PATH": "/usr/bin", "HOME": "/scratch", "TMPDIR": "/scratch", "LANG": "C.UTF-8"})
 
 
 def execute(value):
@@ -193,7 +217,7 @@ def execute(value):
     node, unshare = shutil.which("node"), shutil.which("unshare")
     if not node or not unshare or not ctypes.util.find_library("seccomp"):
         raise RuntimeError("Install trusted Node 22+, util-linux unshare and libseccomp; execution refused.")
-    with tempfile.TemporaryDirectory(prefix="router-tests-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="router-tests-", dir="/tmp") as temporary:
         root = Path(temporary)
         copy_runtime(root, node)
         # Trusted setup library for the child; not a host mount.
@@ -206,18 +230,22 @@ def execute(value):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(library, target)
         target.chmod(0o555)
+        (root / "workspace").mkdir()
         for file in value["files"]:
-            destination = root / "workspace" / file["path"]
+            destination = confined_file(root / "workspace", file["path"])
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(file["content"], encoding="utf-8")
             destination.chmod(0o444)
-        (root / "tmp").mkdir()
+        (root / "scratch").mkdir()
+        control = root / ".router-runtime.json"
+        control.write_text(json.dumps(paths))
+        control.chmod(0o444)
         for directory in sorted((p for p in root.rglob("*") if p.is_dir()), reverse=True):
             directory.chmod(0o555)
         root.chmod(0o555)
         command = [unshare, "--user", "--map-root-user", "--mount", "--pid", "--fork",
                    "--net", "--ipc", "--uts", "--kill-child=SIGKILL",
-                   sys.executable, str(Path(__file__).resolve()), "--child", str(root), *paths]
+                   sys.executable, str(Path(__file__).resolve()), "--child", str(root)]
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
                                    start_new_session=True, close_fds=True)
@@ -255,15 +283,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", metavar="SNAPSHOT_JSON")
     parser.add_argument("--child", help=argparse.SUPPRESS)
-    parser.add_argument("paths", nargs="*")
     args = parser.parse_args()
     if args.child:
-        child(args.child, args.paths)
+        child(args.child)
         return
     if not args.run:
         parser.error("Use --run SNAPSHOT_JSON on a disposable credential-free Linux host.")
     try:
-        raw = sys.stdin.buffer.read(MAX_INPUT + 1) if args.run == "-" else Path(args.run).read_bytes()
+        if args.run == "-":
+            raw = sys.stdin.buffer.read(MAX_INPUT + 1)
+        else:
+            # A model-suggested CLI argument must never read an arbitrary host
+            # path. Only a regular JSON snapshot within the invocation folder.
+            folder = Path.cwd().resolve()
+            snapshot_file = (folder / args.run).resolve()
+            if not snapshot_file.is_relative_to(folder) or snapshot_file.suffix != ".json" or not snapshot_file.is_file():
+                raise ValueError("Use a regular snapshot.json within the current folder, or stdin.")
+            if snapshot_file.stat().st_size > MAX_INPUT:
+                raise ValueError("Snapshot input is too large.")
+            raw = snapshot_file.read_bytes()
         if len(raw) > MAX_INPUT:
             raise ValueError("Snapshot input is too large.")
         result = execute(json.loads(raw))

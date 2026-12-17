@@ -32,6 +32,31 @@ class Validation(unittest.TestCase):
         with self.assertRaises(ValueError):
             runner.validate(snapshot("x" * 65537))
 
+    def test_canonical_source_confinement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "workspace"
+            root.mkdir()
+            outside = Path(folder) / "outside"
+            outside.mkdir()
+            (root / "link").symlink_to(outside, target_is_directory=True)
+            self.assertEqual(runner.confined_file(root, "test/a.mjs"), root / "test/a.mjs")
+            for path in ["link/escape.mjs", "../outside", "/tmp/host", "-import.mjs", "a/../b"]:
+                with self.assertRaises(ValueError):
+                    runner.confined_file(root, path)
+
+    def test_cli_rejects_outside_snapshot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            working = root / "working"
+            working.mkdir()
+            outside = root / "snapshot.json"
+            outside.write_text(json.dumps(snapshot("throw new Error('must not run')")))
+            for argument in [str(outside), "../snapshot.json"]:
+                result = subprocess.run(["python3", str(RUNNER), "--run", argument],
+                                        cwd=working, capture_output=True, text=True, timeout=3)
+                self.assertEqual(json.loads(result.stdout)["exit_code"], 125)
+                self.assertIn("within the current folder", result.stdout)
+
 
 class RealIsolatedExecution(unittest.TestCase):
     @classmethod
@@ -49,7 +74,7 @@ class RealIsolatedExecution(unittest.TestCase):
             file.write_text(json.dumps(value))
             result = subprocess.run(["python3", str(RUNNER), "--run", str(file)],
                                     env={**os.environ, "RUNNER_HOST_CANARY": "must-not-enter-child"},
-                                    capture_output=True, text=True, timeout=20)
+                                    cwd=folder, capture_output=True, text=True, timeout=20)
             return json.loads(result.stdout)
 
     def test_real_node_tests_and_isolation(self):
