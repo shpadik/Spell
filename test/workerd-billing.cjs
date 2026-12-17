@@ -1,3 +1,4 @@
+const {fixtureAuthBody,SETUP_HASH}=require("./owner-fixture.cjs");
 // Real workerd + isolated local D1. No production resources/network/account calls.
 const assert=require("node:assert/strict"),path=require("node:path");
 const {createRequire}=require("node:module");
@@ -10,7 +11,7 @@ const SOURCE="https://api.viktor.com/api/triggers/in/webhook/wh_owner_fixture?to
  const receipts=[],unexpected=[];let cookie="",status=202;
  const mf=new Miniflare(convertV4MiniflareOptions({
   modules:true,script:bundled.outputFiles[0].text,compatibilityDate:"2026-12-13",d1Databases:["DB"],
-  bindings:{VIKTOR_BILLING_APPROVED_SOURCE:SOURCE.split("?")[0]},
+  bindings:{ROUTER_OWNER_SETUP_KEY_SHA256:SETUP_HASH,VIKTOR_BILLING_APPROVED_SOURCE:SOURCE.split("?")[0]},
   outboundService:async request=>{
    if(request.url!==SOURCE || request.method!=="POST"){unexpected.push(new URL(request.url).hostname);return new Response(null,{status:502});}
    receipts.push(await request.json());
@@ -19,7 +20,7 @@ const SOURCE="https://api.viktor.com/api/triggers/in/webhook/wh_owner_fixture?to
  }));
  const call=(route,body,auth=cookie)=>mf.dispatchFetch(route.startsWith("https:")?route:ORIGIN+route,{
   method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json",Cookie:auth},
-  ...(body===undefined?{}:{body:JSON.stringify(body)}),
+  ...(body===undefined?{}:{body:JSON.stringify(fixtureAuthBody({},route,body))}),
  });
  try{
   const login=await call("/auth/setup",{password:"synthetic-workerd-password",confirm_password:"synthetic-workerd-password"},"");

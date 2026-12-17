@@ -19,6 +19,7 @@ const password="synthetic-private-owner-password",out=process.env.PROOF_DIR,root
     const r=await page.request.post(base+"/auth/setup",{data:{email:EMAIL,setup_key:SETUP_KEY,password,confirm_password:password}});assert.equal(r.status(),503);
     await shot("blocked");await context.close();continue;
    }
+   assert.equal(await page.evaluate(()=>document.activeElement.id),"ownerEmail");
    await fillOwnerCredentials(page);await page.locator("#ownerDisplayName").fill("Fixture Owner");
    if(name==="legacy"){assert.equal(await page.locator("#gateTitle").innerText(),"Make your account private");await page.locator("#legacyPin").fill("135790");await shot("migration");}
    await page.locator("#password").fill(password);await page.locator("#confirmPassword").fill(password);await page.locator("#unlock").click();await page.locator("#makeJob:not(:disabled)").waitFor();

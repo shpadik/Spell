@@ -3212,7 +3212,7 @@ if ("serviceWorker" in navigator) {
     $("modelSelect").replaceChildren(); $("attachments").replaceChildren();
     document.querySelectorAll("dialog[open]").forEach(d => d.close());
     $("gateErr").textContent = message;
-    setTimeout(() => { if (!authenticated) $("ownerEmail").focus(); }, 30);
+    if (!authenticated && !$("ownerEmailField").hidden) $("ownerEmail").focus({preventScroll:true});
   }
 
   async function refreshConnection() {

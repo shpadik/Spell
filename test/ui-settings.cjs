@@ -26,7 +26,7 @@ async function serve(root,port) {
   page.on("response",async r=>{if(r.status()>=400)console.log(label,"HTTP",r.status(),r.url(),await r.text())});
   await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
   // The gate schedules initial autofocus: let it finish before confirmation typing.
-  await page.waitForFunction(()=>document.activeElement===document.getElementById("password"));
+  await page.waitForFunction(()=>document.activeElement===document.getElementById("ownerEmail"));
   await fillOwnerCredentials(page);await page.locator("#password").fill(PASSWORD);await page.locator("#confirmPassword").fill(PASSWORD);
   await page.locator("#unlock").click();
   // Sign-in and Settings share the one page; a Settings link survives the sign-in and opens the sheet.
@@ -56,7 +56,10 @@ async function serve(root,port) {
   const other=await browser.newContext(),op=await other.newPage();
   await op.goto(url);await op.locator("#unlock:not([disabled])").waitFor();
   await fillOwnerCredentials(op);await op.locator("#password").fill(PASSWORD);await op.locator("#unlock").click();
-  await appReady(op);
+  await appReady(op).catch(async error=>{
+    console.error("second browser fixture diagnostic",JSON.stringify({error:await op.locator("#gateErr").innerText(),email:await op.locator("#ownerEmail").inputValue(),valid:await op.locator("#gateForm").evaluate(el=>el.checkValidity()),state:await(await op.request.get(url+"/auth/status")).json()}));
+    throw error;
+  });
   results[label].firstStillSignedIn=(await (await context.request.get(url+"/auth/status")).json()).authenticated;
   if(label==="after"){
    assert.equal(results[label].deepLinkOpened,true);assert.equal(results[label].firstStillSignedIn,true);
