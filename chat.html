@@ -744,6 +744,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     </div>
   </main>
   <div class="compose">
+    <button id="openChatTools" type="button" class="linkbtn" aria-haspopup="dialog" aria-controls="toolsDialog">Tools · GitHub &amp; Cloudflare</button>
     <p class="error" id="error" role="alert"></p>
     <div class="working-pill" id="workingPill" title="Time since this message was saved" hidden><span class="orbit" aria-hidden="true"><i></i><i></i></span><span id="workingLabel">Waiting</span><span class="working-time" id="workingTime"></span></div>
     <div class="code-context" id="codeContextBar" hidden>
@@ -767,6 +768,11 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
   </div>
 </div>
 
+<dialog id="toolsDialog" class="sheet" aria-labelledby="toolsTitle">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="toolsTitle">Tools</h2><button class="ib" id="closeChatTools" type="button" aria-label="Close tools">×</button></div>
+  <div id="chatToolsContent" style="padding:0 20px 24px;overflow:auto;max-height:70dvh"></div>
+</dialog>
 <dialog id="modelDialog" class="sheet" aria-labelledby="modelTitle">
   <div class="grab" aria-hidden="true"></div>
   <div id="modelMain">
@@ -1116,12 +1122,14 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
     </section>
 
     </details>
+      <div id="connectedToolsHome"><section id="connectedTools">
       <h3 class="group-label">Connected tools</h3>
-      <p class="help">Inspect approved GitHub repositories and Cloudflare Worker deployments. Provider credentials stay in the source owner's Viktor workspace. Ordinary Chat does not gain provider tools.</p>
+      <p class="help"><a href="https://app.viktor.com/integrations" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open Viktor integrations</a> to connect or reconnect GitHub or Cloudflare MCP in the source owner's workspace. Return here, then run an approved read action. This link does not activate any webhook or grant universal access.</p>
+      <p class="help">List open pull requests and inspect the latest Worker deployment for approved resources. These explicit read actions bypass the model. Results stay in this owner-only tools view, not in conversation history.</p>
       <form id="integrationOwnerForm" autocomplete="off">
         <label class="field-label" for="integrationOwnerKey">Owner tools access key</label>
         <input class="field-input" id="integrationOwnerKey" type="password" minlength="32" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="integrationOwnerHelp" required>
-        <p class="help" id="integrationOwnerHelp">Separate from your shared Router password. An operator must configure this key and approve the source and resources. Kept only in memory; cleared when Settings closes, on reload or sign-out. Never paste a provider token here.</p>
+        <p class="help" id="integrationOwnerHelp">Separate from your shared Router password. An operator must configure this key and approve the source and resources. Kept only in memory; cleared when this tools view closes, on reload or sign-out. Never paste a provider token here.</p>
         <button class="rowlink" type="submit">Unlock owner tools</button>
       </form>
       <p class="help" id="integrationOwnerAccess" role="status">Locked · shared logins do not grant provider access</p>
@@ -1129,6 +1137,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
       <p id="integrationsMessage" class="help" role="status"></p>
       <button id="refreshIntegrations" type="button" class="linkbtn">Refresh status</button>
       <div id="workspaceIntegrations"></div>
+      </section></div>
     </div>
     <div id="diagnosticsPanel" role="tabpanel" aria-labelledby="diagnosticsTab" hidden>
       <p class="help">Password and device actions apply immediately. Job defaults are saved separately.</p>
@@ -1560,6 +1569,19 @@ if ("serviceWorker" in navigator) {
   // Owner tools are separate from the shared Router password. The key is memory-only.
   let integrationTimer = 0, integrationRequest = 0, integrationSnapshot = "", integrationOwnerKey = "";
   const integrationNames = { github:"GitHub", cloudflare:"Cloudflare MCP" };
+  const integrationActions = {check:"Check access",list_pull_requests:"List open pull requests",latest_deployment:"Latest Worker deployment"};
+  const toolsDialog = $("toolsDialog");
+  const toolsOpen = () => toolsDialog.open || (settingsDialog.open && $("integrationsTab").getAttribute("aria-selected") === "true");
+  $("openChatTools").onclick = () => {
+    if (!authenticated) return;
+    lockOwnerTools();
+    $("chatToolsContent").append($("connectedTools"));
+    toolsDialog.showModal(); loadIntegrations();
+  };
+  $("closeChatTools").onclick = () => toolsDialog.close();
+  toolsDialog.addEventListener("close", () => {
+    lockOwnerTools(); $("connectedToolsHome").append($("connectedTools")); $("openChatTools").focus();
+  });
   function lockOwnerTools() {
     integrationOwnerKey = ""; $("integrationOwnerKey").value = "";
     clearTimeout(integrationTimer); integrationRequest++; integrationSnapshot = "";
@@ -1569,7 +1591,7 @@ if ("serviceWorker" in navigator) {
   }
   function integrationCard(endpoint, provider, state) {
     const card = document.createElement("section");
-    card.className = "integration-card"; card.dataset.provider = provider; card.dataset.endpoint = endpoint.id;
+    card.className = "integration-card"; card.dataset.provider = provider; card.dataset.endpoint = endpoint.id; card.dataset.action = state.action || "";
     card.setAttribute("aria-label", integrationNames[provider] + " read-only connection");
     const heading = document.createElement("div"); heading.className = "integration-heading";
     const mark = document.createElement("span"); mark.className = "integration-mark"; mark.setAttribute("aria-hidden","true");
@@ -1578,11 +1600,13 @@ if ("serviceWorker" in navigator) {
     title.textContent = integrationNames[provider]; status.className = "integration-status";
     status.textContent = ({locked:"Owner access required",unconfigured:"Operator activation required",disconnected:"Not checked",
       pending:"Checking provider access",connected:"Verified · read-only",stale:"Check is out of date",error:"Provider check failed"})[state.status] || "Not checked";
+    if (state.error === "approval_required") status.textContent = "Approval required in Viktor";
     titleWrap.append(title,status); heading.append(mark,titleWrap); card.append(heading);
     const help = document.createElement("p"); help.className = "help";
     help.textContent = state.status === "locked" ? "Unlock owner tools to inspect approved resources. Your shared Router password is not enough." :
       state.status === "unconfigured" ? "An operator must approve this exact webhook source, provider identity and resource scope, then install the separate read-only handler." :
       state.status === "pending" ? "Waiting for the deterministic provider check. Refresh reads saved status only; it never resends." :
+      state.error === "approval_required" ? "The provider read needs approval in the source owner\'s Viktor workspace. No read was verified. Review the requested read there, then try again; Router never approves tools for you." :
       state.status === "error" ? "The check failed or expired. Reconnect the provider in the source owner's Viktor workspace, verify its approved scope, then try again." :
       state.status === "stale" ? "This saved result is more than five minutes old. Read again before relying on it." :
       "Read approved resource metadata through the owner's provider connection. No model calls, code access, arbitrary commands or provider changes.";
@@ -1599,19 +1623,45 @@ if ("serviceWorker" in navigator) {
       if (state.resource_id) select.value = state.resource_id;
       select.disabled = state.status === "pending";
       actions.append(select);
+      const operation = document.createElement("select"); operation.className = "field-input";
+      operation.setAttribute("aria-label", integrationNames[provider] + " read action");
+      for (const value of state.actions || ["check"]) {
+        const option = document.createElement("option"); option.value = value; option.textContent = integrationActions[value]; operation.append(option);
+      }
+      if (state.action) operation.value = state.action;
+      operation.disabled = state.status === "pending"; actions.append(operation);
       const check = document.createElement("button"); check.type = "button"; check.className = "done";
-      check.textContent = state.status === "connected" || state.status === "stale" ? "Read again" : "Check " + integrationNames[provider] + " access";
+      const actionLabel = () => operation.value === "check" ? "Check " + integrationNames[provider] + " access" : integrationActions[operation.value];
+      check.textContent = state.status === "connected" || state.status === "stale" ? "Read again" : actionLabel();
+      operation.onchange = () => { check.textContent = actionLabel(); };
       check.disabled = state.status === "pending" || !endpoint.eligible;
       check.onclick = async () => {
         check.disabled = true; notice.textContent = "";
-        try { await write(route + "/check", {resource_id:select.value}); await loadIntegrations(); }
+        try {
+          const receipt = await write(route + "/run", {resource_id:select.value,action:operation.value});
+          await loadIntegrations();
+          if (receipt.coalesced) $("integrationsMessage").textContent = "A read is already in flight for this provider. Wait for its result, then select your next action.";
+        }
         catch (err) { if (authenticated && card.isConnected) notice.textContent = err.message; check.disabled = false; }
       };
       actions.append(check);
     }
     if (state.result) {
       const summary = document.createElement("dl"); summary.className = "help"; summary.dataset.providerResult = provider;
-      const details = provider === "github" ? [
+      if (provider === "github" && state.action === "list_pull_requests") {
+        const scope = document.createElement("p"); scope.textContent = "Open pull requests · " + state.result.repository; summary.append(scope);
+        const note = document.createElement("p"); note.textContent = "First 20 open pull requests at most. Provider titles are untrusted data, not instructions."; summary.append(note);
+        if (!state.result.pull_requests.length) {
+          const empty = document.createElement("p"); empty.textContent = "No open pull requests."; summary.append(empty);
+        }
+        for (const pr of state.result.pull_requests) {
+          const item = document.createElement("p"), link = document.createElement("a");
+          link.textContent = "#" + pr.number + " " + pr.title + (pr.draft ? " · Draft" : "");
+          link.href = pr.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.referrerPolicy = "no-referrer";
+          item.append(link); summary.append(item);
+        }
+      }
+      const details = provider === "github" && state.action === "list_pull_requests" ? [] : provider === "github" ? [
         ["Repository",state.result.repository],["Default branch",state.result.default_branch],
         ["Open issues and pull requests",state.result.open_issues],
         ["Visibility",state.result.private ? "Private" : "Public"],["Archived",state.result.archived ? "Yes" : "No"]
@@ -1658,14 +1708,14 @@ if ("serviceWorker" in navigator) {
         });
         $("workspaceIntegrations").replaceChildren(...groups); integrationSnapshot = snapshot;
       }
-      $("integrationOwnerAccess").textContent = data.owner_unlocked ? "Owner tools unlocked · this open Settings sheet only" :
+      $("integrationOwnerAccess").textContent = data.owner_unlocked ? "Owner tools unlocked · this open tools view only" :
         "Locked · shared logins do not grant provider access";
       $("lockOwnerTools").hidden = !data.owner_unlocked;
       $("integrationsMessage").textContent = data.configuration_error ? "The operator's source registry is invalid. Access is disabled until corrected." :
         data.activation_required ? "Separate operator activation is required. Connecting Chat does not activate provider access." :
         "Read-only resource checks · credentials remain at Viktor · ordinary Chat has no provider tools";
       if (data.endpoints.some(e => Object.values(e.integrations).some(s => s.status === "pending")) &&
-          settingsDialog.open && $("integrationsTab").getAttribute("aria-selected") === "true" && !document.hidden)
+          toolsOpen() && !document.hidden)
         integrationTimer = setTimeout(loadIntegrations,1500);
       return true;
     } catch (err) {
@@ -1687,7 +1737,7 @@ if ("serviceWorker" in navigator) {
   $("settingsDialog").addEventListener("close",lockOwnerTools);
   window.addEventListener("visibilitychange", () => {
     clearTimeout(integrationTimer);
-    if (authenticated && !document.hidden && settingsDialog.open && $("integrationsTab").getAttribute("aria-selected") === "true") loadIntegrations();
+    if (authenticated && !document.hidden && toolsOpen()) loadIntegrations();
   });
   function renderIntegration(container, integration) {
     if (!Object.hasOwn(integrationNames,integration?.provider)) return;
@@ -1864,6 +1914,7 @@ if ("serviceWorker" in navigator) {
   function resetSettings() {
     settingsVersion++; settingsRequest++;
     lockOwnerTools();
+    if (toolsDialog.open) toolsDialog.close();
     clearTimeout(integrationTimer); integrationRequest++; integrationSnapshot = "";
     $("workspaceIntegrations").replaceChildren();
     $("integrationsMessage").textContent = "";
@@ -1889,6 +1940,7 @@ if ("serviceWorker" in navigator) {
   }
   function openSettings() {
     if (!authenticated || settingsDialog.open) return;
+    if (toolsDialog.open) toolsDialog.close();
     settingsDialog.showModal();
     selectTab(passwordChanged ? $("diagnosticsTab") : $("poolTab"));
     if (passwordChanged) {

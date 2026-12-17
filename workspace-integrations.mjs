@@ -2,7 +2,10 @@
 // Provider credentials stay at the source owner's Viktor connection.
 export const PROVIDERS = Object.freeze({ github: "GitHub", cloudflare: "Cloudflare MCP" });
 export const INTEGRATION_ORIGIN = "https://viktor-router.claudeiscool67.workers.dev";
-const TTL = 300000, STALE = 300000, BODY_LIMIT = 16384;
+export const PROVIDER_ACTIONS = Object.freeze({
+  github: ["check", "list_pull_requests"], cloudflare: ["check", "latest_deployment"],
+});
+const TTL = 300000, STALE = 300000, BODY_LIMIT = 32768;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9_.-]{1,100}$/;
@@ -45,6 +48,23 @@ export async function integrationsSchema(env) {
       expires_at INTEGER NOT NULL, observed_at INTEGER NOT NULL DEFAULT 0,
       result TEXT, PRIMARY KEY(endpoint_id,provider))`),
   ]);
+  // Additive migration for operators who evaluated the earlier checks-only bridge.
+  const columns = (await env.DB.prepare("PRAGMA table_info(router_provider_checks)").all()).results;
+  if (!columns.some(c => c.name === "action")) {
+    try { await env.DB.prepare("ALTER TABLE router_provider_checks ADD COLUMN action TEXT NOT NULL DEFAULT 'check'").run(); }
+    catch (error) {
+      const current = (await env.DB.prepare("PRAGMA table_info(router_provider_checks)").all()).results;
+      if (!current.some(c => c.name === "action")) throw error;
+    }
+  }
+  const errorColumns = (await env.DB.prepare("PRAGMA table_info(router_provider_checks)").all()).results;
+  if (!errorColumns.some(c => c.name === "error")) {
+    try { await env.DB.prepare("ALTER TABLE router_provider_checks ADD COLUMN error TEXT").run(); }
+    catch (error) {
+      const current = (await env.DB.prepare("PRAGMA table_info(router_provider_checks)").all()).results;
+      if (!current.some(c => c.name === "error")) throw error;
+    }
+  }
   tables.add(env.DB);
 }
 export async function resetEndpointIntegrations(env, endpoint) {
@@ -94,7 +114,11 @@ async function registry(env) {
           Array.isArray(row.providers) || !Object.keys(row.providers).length ||
           endpoints.has(row.endpoint_id) || ids.has(row.source_id)) throw Error();
       for (const [provider, policy] of Object.entries(row.providers)) {
-        if (!Object.hasOwn(PROVIDERS, provider) || !exact(policy, ["resources"]) ||
+        if (!Object.hasOwn(PROVIDERS, provider) ||
+            !(exact(policy, ["resources"]) || exact(policy, ["resources", "actions"])) ||
+            (policy.actions !== undefined && (!Array.isArray(policy.actions) || !policy.actions.length ||
+              policy.actions.some(a => !PROVIDER_ACTIONS[provider].includes(a)) ||
+              new Set(policy.actions).size !== policy.actions.length)) ||
             !Array.isArray(policy.resources) || !policy.resources.length || policy.resources.length > 50 ||
             policy.resources.some(r => !validResource(provider, r)) ||
             new Set(policy.resources.map(r => r.id)).size !== policy.resources.length) throw Error();
@@ -117,7 +141,19 @@ function approvedSource(sources, endpoint) {
 }
 const resourceBody = (provider, r) => provider === "github" ? { repository: r.repository } :
   { account_id: r.account_id, script_name: r.script_name };
-function validResult(provider, value, resource) {
+const permittedActions = policy => policy?.actions || ["check"];
+function validResult(provider, value, resource, action = "check") {
+  if (!PROVIDER_ACTIONS[provider]?.includes(action)) return false;
+  if (provider === "github" && action === "list_pull_requests") {
+    return exact(value, ["repository", "pull_requests"]) && value.repository === resource.repository &&
+      Array.isArray(value.pull_requests) && value.pull_requests.length <= 20 &&
+      new Set(value.pull_requests.map(p => p?.number)).size === value.pull_requests.length &&
+      value.pull_requests.every(p => exact(p, ["number", "title", "state", "draft", "url"]) &&
+        Number.isSafeInteger(p.number) && p.number > 0 && p.state === "open" && typeof p.draft === "boolean" &&
+        typeof p.title === "string" && p.title.length > 0 && [...p.title].length <= 200 &&
+        ![...p.title].some(c => { const n = c.codePointAt(0); return n < 32 || (n >= 127 && n <= 159) || (n >= 8234 && n <= 8238) || (n >= 8294 && n <= 8297); }) &&
+        p.url === `https://github.com/${resource.repository}/pull/${p.number}`);
+  }
   if (provider === "github") {
     return exact(value, ["repository", "default_branch", "open_issues", "archived", "private"]) &&
       value.repository === resource.repository && typeof value.default_branch === "string" &&
@@ -140,16 +176,18 @@ function publicState(row, resource, unlocked, configured) {
   try { result = JSON.parse(row.result); } catch { /* Never surface stored error prose. */ }
   let status = row.status;
   if (status === "pending" && row.expires_at <= Date.now()) status = "error";
-  if (status === "connected" && !validResult(row.provider, result, resource)) { status = "error"; result = null; }
+  if (status === "connected" && !validResult(row.provider, result, resource, row.action)) { status = "error"; result = null; }
   if (status === "connected" && Date.now() - row.observed_at > STALE) status = "stale";
   return { status, result: ["connected", "stale"].includes(status) ? result : null,
-    observed_at: row.observed_at, resource_id: row.resource_id };
+    observed_at: row.observed_at, resource_id: row.resource_id, action: row.action,
+    error: status === "error" && row.error === "approval_required" ? "approval_required" : null };
 }
 async function currentRow(env, endpoint, source, provider) {
   if (!source?.providers[provider]) return null;
   const row = await q(env, "SELECT * FROM router_provider_checks WHERE endpoint_id=? AND provider=?", endpoint.id, provider).first();
   return row && row.binding === await digest(endpoint._url) && row.policy_hash === source.policy_hash &&
-    source.providers[provider].resources.some(r => r.id === row.resource_id) ? row : null;
+    source.providers[provider].resources.some(r => r.id === row.resource_id) &&
+    permittedActions(source.providers[provider]).includes(row.action) ? row : null;
 }
 async function readJSON(request) {
   if (!request.headers.get("Content-Type")?.startsWith("application/json")) return { response: reply({ error: "Send JSON." }, 415) };
@@ -187,7 +225,7 @@ export async function integrationsRoute(request, env, url, ctx, deps, endpoints)
         const resource = policy?.resources.find(r => r.id === row?.resource_id);
         integrations[provider] = { ...publicState(row, resource, unlocked, !!policy),
           ...(unlocked && policy ? { resources: policy.resources.map(r => ({ id: r.id,
-            label: provider === "github" ? r.repository : r.script_name })) } : {}) };
+            label: provider === "github" ? r.repository : r.script_name })), actions: permittedActions(policy) } : {}) };
       }
       publicEndpoints.push({ id: endpoint.id, label: endpoint.id === "primary" ? "Primary workspace" : `Pool workspace ${index}`,
         eligible: endpoint.eligible, integrations });
@@ -195,7 +233,7 @@ export async function integrationsRoute(request, env, url, ctx, deps, endpoints)
     return reply({ owner_unlocked: !!unlocked, activation_required: !keyConfigured(env) || !sources.length,
       configuration_error: error, endpoints: publicEndpoints });
   }
-  const match = url.pathname.match(/^\/api\/integrations\/(primary|[a-f0-9-]{36})\/(github|cloudflare)(?:\/(check))?$/);
+  const match = url.pathname.match(/^\/api\/integrations\/(primary|[a-f0-9-]{36})\/(github|cloudflare)(?:\/(check|run))?$/);
   if (!match) return reply({ error: "Integration route not found. Provider checks replace Chat setup and self-verification." }, 404);
   if (!unlocked) return reply({ error: "Owner access key required. A shared Router password does not authorize provider access." }, 403);
   const [, endpointID, provider, action] = match, endpoint = endpoints.find(e => e.id === endpointID);
@@ -204,34 +242,37 @@ export async function integrationsRoute(request, env, url, ctx, deps, endpoints)
     await q(env, "DELETE FROM router_provider_checks WHERE endpoint_id=? AND provider=?", endpointID, provider).run();
     return reply({ ok: true });
   }
-  if (request.method !== "POST" || action !== "check") return reply({ error: "Integration route not found." }, 404);
+  if (request.method !== "POST" || !["check", "run"].includes(action)) return reply({ error: "Integration route not found." }, 404);
   const source = approvedSource(sources, endpoint), policy = source?.providers[provider];
   if (!policy) return reply({ error: "Operator activation required: approve this exact source and resource scope first." }, 409);
   const parsed = await readJSON(request); if (parsed.response) return parsed.response;
   const resource = policy.resources.find(r => r.id === parsed.data?.resource_id);
-  if (!exact(parsed.data, ["resource_id"]) || !resource) return reply({ error: "Select an approved resource. Commands and custom tool input are not supported." }, 400);
+  const operation = action === "check" ? "check" : parsed.data?.action;
+  if (!exact(parsed.data, action === "check" ? ["resource_id"] : ["resource_id", "action"]) ||
+      !resource || !permittedActions(policy).includes(operation))
+    return reply({ error: "Select an approved resource and read action. Commands and custom tool input are not supported." }, 400);
   const allowedOrigin = url.origin === INTEGRATION_ORIGIN ||
     (env.CHAT_LOCAL_PREVIEW === "1" && /^http:\/\/localhost:\d+$/.test(url.origin));
   if (!allowedOrigin) return reply({ error: "Provider checks require the approved Router callback origin." }, 503);
   const now = Date.now(), id = crypto.randomUUID(), token = capability(), binding = await digest(endpoint._url);
   await q(env, `INSERT INTO router_provider_checks
-    (endpoint_id,provider,request_id,binding,policy_hash,resource_id,callback_hash,status,requested_at,expires_at)
-    VALUES(?,?,?,?,?,?,?,'pending',?,?) ON CONFLICT(endpoint_id,provider) DO UPDATE SET
+    (endpoint_id,provider,request_id,binding,policy_hash,resource_id,callback_hash,status,requested_at,expires_at,action)
+    VALUES(?,?,?,?,?,?,?,'pending',?,?,?) ON CONFLICT(endpoint_id,provider) DO UPDATE SET
     request_id=excluded.request_id,binding=excluded.binding,policy_hash=excluded.policy_hash,
-    resource_id=excluded.resource_id,callback_hash=excluded.callback_hash,status='pending',
-    requested_at=excluded.requested_at,expires_at=excluded.expires_at,observed_at=0,result=NULL
+    resource_id=excluded.resource_id,callback_hash=excluded.callback_hash,status='pending',action=excluded.action,
+    requested_at=excluded.requested_at,expires_at=excluded.expires_at,observed_at=0,result=NULL,error=NULL
     WHERE router_provider_checks.status!='pending' OR router_provider_checks.expires_at<=excluded.requested_at
     OR router_provider_checks.binding!=excluded.binding OR router_provider_checks.policy_hash!=excluded.policy_hash`,
-    endpointID, provider, id, binding, source.policy_hash, resource.id, await digest(token), now, now + TTL).run();
+    endpointID, provider, id, binding, source.policy_hash, resource.id, await digest(token), now, now + TTL, operation).run();
   const claimed = await q(env, "SELECT request_id FROM router_provider_checks WHERE endpoint_id=? AND provider=?", endpointID, provider).first();
   if (claimed?.request_id === id) {
     const payload = { kind: "router.integration.request.v1", request_id: id, source_id: source.source_id,
-      endpoint_id: endpointID, provider, resource_id: resource.id, resource: resourceBody(provider, resource),
+      endpoint_id: endpointID, provider, resource_id: resource.id, resource: resourceBody(provider, resource), action: operation,
       requested_at: now, expires_at: now + TTL,
       callback_url: `${url.origin}/api/integrations/callback/${id}?token=${token}` };
     ctx.waitUntil(dispatch(env, endpoint, payload));
   }
-  return reply({ ok: true, status: "pending" }, 202);
+  return reply({ ok: true, status: "pending", coalesced: claimed?.request_id !== id }, 202);
 }
 export async function integrationCallback(request, env, url) {
   const id = url.pathname.slice("/api/integrations/callback/".length), token = url.searchParams.get("token");
@@ -247,24 +288,24 @@ export async function integrationCallback(request, env, url) {
   const eligible = row.endpoint_id === "primary" || (destination?.enabled === 1 && destination?.status !== "unconfirmed");
   const source = sources.find(s => s.endpoint_id === row.endpoint_id && s.source_url === endpointSource(destination?.url));
   const resource = source?.providers[row.provider]?.resources.find(r => r.id === row.resource_id);
-  if (!keyConfigured(env) || !eligible || !resource || source.policy_hash !== row.policy_hash ||
+  if (!keyConfigured(env) || !eligible || !resource || !permittedActions(source.providers[row.provider]).includes(row.action) || source.policy_hash !== row.policy_hash ||
       await digest(destination?.url || "") !== row.binding || row.expires_at <= Date.now())
     return reply({ error: "Provider callback expired or scope changed." }, 410);
   if (row.status !== "pending") return reply({ ok: true, duplicate: true });
   const parsed = await readJSON(request); if (parsed.response) return parsed.response;
   const data = parsed.data, now = Date.now();
-  if (!exact(data, ["request_id", "source_id", "endpoint_id", "provider", "resource_id", "status", "observed_at", "result", "error"]) ||
+  if (!exact(data, ["request_id", "source_id", "endpoint_id", "provider", "resource_id", "action", "status", "observed_at", "result", "error"]) ||
       data.request_id !== id || data.source_id !== source.source_id || data.endpoint_id !== row.endpoint_id ||
-      data.provider !== row.provider || data.resource_id !== row.resource_id || !int(data.observed_at) ||
+      data.provider !== row.provider || data.resource_id !== row.resource_id || data.action !== row.action || !int(data.observed_at) ||
       data.observed_at < row.requested_at - 10000 || data.observed_at > now + 10000 ||
-      (data.status === "connected" ? data.error !== null || !validResult(row.provider, data.result, resource) :
-        data.status !== "error" || data.result !== null || data.error !== "provider_unavailable"))
+      (data.status === "connected" ? data.error !== null || !validResult(row.provider, data.result, resource, row.action) :
+        data.status !== "error" || data.result !== null || !["provider_unavailable", "approval_required"].includes(data.error)))
     return reply({ error: "Invalid typed provider result." }, 400);
   const privateValues = [token, ...new URL(destination.url).searchParams.values()].filter(Boolean);
   if (data.status === "connected" && privateValues.some(value => JSON.stringify(data.result).includes(value)))
     return reply({ error: "Provider result contains private connection data." }, 400);
-  await q(env, `UPDATE router_provider_checks SET status=?,observed_at=?,result=?
+  await q(env, `UPDATE router_provider_checks SET status=?,observed_at=?,result=?,error=?
     WHERE request_id=? AND callback_hash=? AND status='pending' AND expires_at>?`,
-    data.status, data.observed_at, data.result ? JSON.stringify(data.result) : null, id, row.callback_hash, now).run();
+    data.status, data.observed_at, data.result ? JSON.stringify(data.result) : null, data.error, id, row.callback_hash, now).run();
   return reply({ ok: true });
 }
