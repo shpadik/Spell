@@ -188,3 +188,8 @@ row's actions wrap under the path. The composer gains one glass pill naming the 
 and file count; off is shown with a muted, struck-through label. Existing tokens only; no
 new palette, fonts, dependencies or runtime requests.
 
+
+
+## Private owner account update
+
+App workflow, not a new visual theme: retain the pearl preview's exact existing tokens, native fields, `.done` actions and sheets. Normal visits show one email/password form → Chat → approved tools, without a second unlock. Account adds a read-only email and editable optional display name before password/session controls. A one-time private setup/migration form is separate from ordinary sign-in; it explains the operator-issued setup key and existing-credential proof, with a compact blocked state when unconfigured. No public signup, OTP or multi-account navigation is shown. Names use textContent and bounded, ellipsized account labels. Checks cover keyboard fields, 320/390/768/1440px, setup blocked, migration, signout/reload and malicious name text.

@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Synthetic only. No real account, secret, billing read or external delivery.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const {spawn}=require("node:child_process"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
@@ -20,7 +21,7 @@ async function settings(page){
     page.on("pageerror",e=>errors.push(String(e)));
     await page.route("**/*",r=>new URL(r.request().url()).origin==="http://localhost:8818"?r.continue():r.abort());
     await page.goto("http://localhost:8818");await page.locator("#unlock:not([disabled])").waitFor();
-    await page.locator("#password").fill("synthetic-password");await page.locator("#confirmPassword").fill("synthetic-password");
+    await fillOwnerCredentials(page);await page.locator("#password").fill("synthetic-password");await page.locator("#confirmPassword").fill("synthetic-password");
     await page.locator("#unlock").click();await ready(page);await settings(page);
     if(process.env.EXPECT_BASE==="1"){
       assert.equal(await page.locator("#workspaceUsage").count(),0);

@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Real app controls, in-process Worker + SQLite, synthetic webhook callbacks.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { fork } = require("node:child_process");
@@ -38,7 +39,7 @@ async function command(command, extra = {}) {
     });
     await page.goto("http://localhost:8797/");
     await page.locator("#unlock:not([disabled])").waitFor();
-    await page.locator("#password").fill("synthetic-honest-wait");
+    await fillOwnerCredentials(page);await page.locator("#password").fill("synthetic-honest-wait");
     if (await page.locator("#confirmPassword").isVisible()) await page.locator("#confirmPassword").fill("synthetic-honest-wait");
     await page.locator("#unlock").click();
     // Sign-in is on the chat home page: no dashboard hop.

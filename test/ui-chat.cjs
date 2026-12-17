@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Optional browser verification. Install Playwright outside this dependency-free app:
 // PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-chat.cjs
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
@@ -50,7 +51,7 @@ async function login(page,url,capture) {
     assert.equal(await page.locator("#password").getAttribute("name"), "password");
     assert.equal(await page.locator("#password").getAttribute("minlength"), "8");
     assert.equal(await page.locator("#password").getAttribute("autocomplete"), await page.locator("#confirmPassword").isVisible() ? "new-password" : "current-password");
-    await page.locator("#password").fill(PASSWORD);
+    await fillOwnerCredentials(page);await page.locator("#password").fill(PASSWORD);
     if(await page.locator("#confirmPassword").isVisible()) await page.locator("#confirmPassword").fill(PASSWORD);
   } else {
     await page.locator("#pin").fill("135790");
@@ -266,7 +267,7 @@ async function login(page,url,capture) {
       await page.getByRole("heading",{name:"Upgrade your password"}).waitFor();
       assert.equal(await page.locator("#password").getAttribute("autocomplete"), "new-password");
       assert.equal(await page.locator("#gateForm").getAttribute("action"), "/auth/migrate");
-      await page.locator("#password").fill(PASSWORD);
+      await fillOwnerCredentials(page);await page.locator("#password").fill(PASSWORD);
       await page.locator("#confirmPassword").fill(PASSWORD);
       assert.equal(await page.locator("#passwordCount").innerText(),PASSWORD.length+" characters · 8 minimum");
       await page.locator("#unlock").click();

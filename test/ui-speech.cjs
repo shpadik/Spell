@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Deterministic browser SpeechRecognition fixture: no microphone or provider contacted.
 // Real Android Chrome microphone/service behavior still needs an on-device check.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
@@ -34,7 +35,7 @@ async function fixture() {
       const page=await context.newPage(), errors=[];
       page.on("pageerror",e=>errors.push(String(e)));
       await page.goto("http://localhost:8796");
-      await page.locator("#password").fill(password);
+      await fillOwnerCredentials(page);await page.locator("#password").fill(password);
       if(await page.locator("#confirmPassword").isVisible())await page.locator("#confirmPassword").fill(password);
       await page.locator("#unlock").click(); // Sign-in is on the chat home page.
       await page.locator("#voice:not([disabled])").waitFor();
@@ -86,7 +87,7 @@ async function fixture() {
     const context=await browser.newContext();
     await context.addInitScript(()=>{window.SpeechRecognition=undefined;window.webkitSpeechRecognition=undefined;});
     const page=await context.newPage();
-    await page.goto("http://localhost:8796");await page.locator("#password").fill(password);await page.locator("#unlock").click();
+    await page.goto("http://localhost:8796");await fillOwnerCredentials(page);await page.locator("#password").fill(password);await page.locator("#unlock").click();
     await page.locator("#app:not([hidden])").waitFor();
     assert.equal(await page.locator("#voice").isDisabled(),true);
     assert.match(await page.locator("#voiceStatus").innerText(),/unavailable/);

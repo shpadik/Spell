@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Synthetic local webhooks only. Run with PLAYWRIGHT_MODULE=… node test/ui-chat-controls.cjs.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn}=require("node:child_process");
@@ -31,12 +32,12 @@ let browser;
     const closeNav=async()=>{if(await page.locator("#historyDialog[open]").count()){await page.keyboard.press("Escape");await page.waitForFunction(()=>!document.querySelector("#historyDialog").open);}};
     await page.goto(base);await page.waitForFunction(()=>!document.querySelector("#unlock").disabled);
     const password="fixture-"+require("node:crypto").randomBytes(16).toString("hex");
-    await at("password").fill(password);
+    await fillOwnerCredentials(page);await at("password").fill(password);
     if(await at("confirmPassword").isVisible())await at("confirmPassword").fill(password);
     // Each viewport has a fresh cookie jar but shares the fixture's owner.
     if(label==="desktop") {
       // Sign in using the fixture password saved from the first viewport.
-      await at("password").fill(global.fixturePassword);
+      await fillOwnerCredentials(page);await at("password").fill(global.fixturePassword);
     } else global.fixturePassword=password;
     await at("unlock").click();await at("makeJob").waitFor();
     if(label==="desktop") {await page.waitForFunction(()=>!document.querySelector("#railNew").disabled);await at("railNew").click();}

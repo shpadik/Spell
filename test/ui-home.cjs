@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Chat is the home page: where the site opens, where sign-in lives, and that old addresses keep working.
 // Real controls against the local preview; every value is made up. No real agent, account or password.
 // PLAYWRIGHT_MODULE=/path/to/playwright node test/ui-home.cjs   (PROOF_DIR=<dir> also saves screenshots)
@@ -30,13 +31,13 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    assert.equal(page.url(),base+"/");assert.equal(await page.title(),"Chat · Viktor Router");
    assert.equal(await credits(page),0,"no credits dashboard for a signed-out visitor");
    assert.equal(await page.locator("#app").isVisible(),false,"no chat content before sign-in");
-   assert.equal(await page.locator("#gateTitle").innerText(),first?"Make this space yours":"Welcome back");
+   assert.equal(await page.locator("#gateTitle").innerText(),first?"Set up your owner account":"Welcome back");
    assert.equal(await page.locator("#confirmPassword").isVisible(),first);
    // What password managers key on: one form, a fixed identity, named fields, the right autocomplete.
-   assert.equal(await page.locator("input[type=password]:visible").count(),first?2:1,"the sign-in fields are the only password fields on screen");
+   assert.equal(await page.locator("input[type=password]:visible").count(),first?3:1,"the sign-in fields are the only password fields on screen");
    assert.equal(await page.locator("#gateForm").getAttribute("autocomplete"),"on");
-   assert.equal(await page.locator("#gateForm [name=username]").inputValue(),"owner");
-   assert.equal(await page.locator("#gateForm [name=username]").getAttribute("autocomplete"),"username");
+   assert.equal(await page.locator("#ownerEmail").getAttribute("type"),"email");
+   assert.equal(await page.locator("#gateForm [name=email]").getAttribute("autocomplete"),"username");
    assert.equal(await page.locator("#password").getAttribute("name"),"password");
    assert.equal(await page.locator("#password").getAttribute("autocomplete"),first?"new-password":"current-password");
    assert.equal(await page.locator("#gateForm").getAttribute("action"),first?"/auth/setup":"/auth/login");
@@ -44,13 +45,13 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    await shot(page,"signed-out-"+name);
    if(!first){
     // A wrong password is answered on this screen; it is not mistaken for an ended session.
-    await page.locator("#password").fill(wrong);await page.locator("#unlock").click();
+    await fillOwnerCredentials(page);await page.locator("#password").fill(wrong);await page.locator("#unlock").click();
     await page.locator("#gateErr").filter({hasText:"not accepted"}).waitFor();
     assert.equal(await page.locator("#unlock").isEnabled(),true);assert.equal(await page.locator("#app").isVisible(),false);
    }
 
    // 2. Signing in lands in chat on the same address, through one real page load with the fields still filled.
-   await page.locator("#password").fill(password);if(first)await page.locator("#confirmPassword").fill(password);
+   await fillOwnerCredentials(page);await page.locator("#password").fill(password);if(first)await page.locator("#confirmPassword").fill(password);
    const accepted=page.waitForResponse(r=>new URL(r.url()).pathname===(first?"/auth/setup":"/auth/login")&&r.status()===200);
    const load=page.waitForRequest(r=>r.isNavigationRequest()&&r.url()===base+"/?signed-in=1");
    await page.locator("#unlock").click();await accepted;await load;await inChat(page);
@@ -127,7 +128,7 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    assert.equal(await credits(page),0,"a signed-out dashboard address shows the sign-in, not the dashboard");
    // A Settings link opened signed out survives the sign-in.
    await page.goto(base+"/dashboard#settings");await page.waitForURL(base+"/#settings");await signIn(page);
-   await page.locator("#password").fill(password);await page.locator("#unlock").click();
+   await fillOwnerCredentials(page);await page.locator("#password").fill(password);await page.locator("#unlock").click();
    await page.waitForURL(base+"/#settings");await page.locator("#settingsDialog[open]").waitFor();
    // Sign out everywhere: back on the sign-in, which says why (once).
    await page.locator("#diagnosticsTab").click();page.once("dialog",d=>d.accept());await page.locator("#revokeAll").click();
@@ -137,7 +138,7 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    // An old chat bookmark opened signed out: sign in on that screen, then that chat opens.
    await page.goto(base+"/chat#"+id);await page.waitForURL(base+"/#"+id);await signIn(page);
    assert.equal(await page.locator("#app").isVisible(),false);
-   await page.locator("#password").fill(password);await page.locator("#unlock").click();
+   await fillOwnerCredentials(page);await page.locator("#password").fill(password);await page.locator("#unlock").click();
    await page.locator("#messages .message.assistant").waitFor();
    assert.equal(page.url(),base+"/#"+id);
    assert.equal(await page.locator("#messages .message.user .message-body").innerText(),sent);
@@ -150,7 +151,8 @@ const lockFromMenu=async page=>{await page.locator("#openHistory").click();await
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,"sign-in fits a narrow phone");
    await page.setViewportSize(viewport);
    const other=await context.newPage();await other.goto(base+"/");await signIn(other);
-   await other.locator("#password").fill(password);await other.locator("#unlock").click();await inChat(other);await other.close();
+   await fillOwnerCredentials(other);await other.locator("#password").fill(password);await other.locator("#unlock").click();
+   try { await inChat(other); } catch(error) { console.error("fixture sign-in diagnostics",await other.locator("#gateErr").innerText(),await other.locator("#ownerEmail").inputValue(),await other.locator("#ownerEmail").evaluate(el=>el.validationMessage),await other.locator("#password").evaluate(el=>el.validationMessage));throw error; }await other.close();
    await page.bringToFront();await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
    await page.locator("#messages .message.assistant").waitFor();
    await lockFromMenu(page);await signIn(page);

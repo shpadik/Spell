@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Invented fixtures only; never copy real balances or production credentials here.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {spawn}=require("node:child_process"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
@@ -20,7 +21,7 @@ async function openDashboard(page){
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(String(e)));
   const password=require("node:crypto").randomBytes(18).toString("base64url");
   await page.goto("http://localhost:8818");await page.locator("#unlock:not([disabled])").waitFor();
-  await page.locator("#password").fill(password);await page.locator("#confirmPassword").fill(password);await page.locator("#unlock").click();
+  await fillOwnerCredentials(page);await page.locator("#password").fill(password);await page.locator("#confirmPassword").fill(password);await page.locator("#unlock").click();
   await appReady(page);await openDashboard(page);
   const metric=(value,status="current")=>({value,status,label:"Billing credits remaining",scope:"provider_workspace",
    source:"Local pool fixture (not live)",updated_at:"2026-12-14T12:00:00Z"});
@@ -63,7 +64,7 @@ async function openDashboard(page){
    await page.locator("#diagnosticsTab").click();await page.locator("#lock").click();await page.locator("#locked #unlock:not([disabled])").waitFor();
    assert.equal(await page.locator("#rewardPool:visible").count(),0,"no credit figures on the sign-in screen");
    assert.equal(await page.locator("#rewardPool").innerText(),"—","figures are cleared, not just hidden");
-   await page.locator("#password").fill(password);await page.locator("#unlock").click();
+   await fillOwnerCredentials(page);await page.locator("#password").fill(password);await page.locator("#unlock").click();
    await appReady(page);await openDashboard(page);
    await page.locator("#rewardPool").filter({hasText:"2,468"}).waitFor();
   }

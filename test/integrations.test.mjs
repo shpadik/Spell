@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 // Synthetic providers and capabilities only. Never calls a real integration.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -23,6 +24,7 @@ beforeEach(async()=>{
   };
   const r=await call("/auth/setup",{method:"POST",cookie:"",body:{password:PASSWORD,confirm_password:PASSWORD}});
   cookie=r.headers.get("Set-Cookie").split(";")[0];
+  env.DB.db.prepare("UPDATE router_auth SET owner_email=NULL,display_name=NULL").run(); // Explicit legacy shared-owner fixture.
   assert.equal((await call("/api/chat/connection",{method:"POST",body:{url:PRIMARY}})).status,200);
   await drain();sent=[];
 });
@@ -30,7 +32,7 @@ afterEach(()=>{globalThis.fetch=oldFetch;});
 function call(path,{method="GET",body,cookie:session=cookie,owner=true,headers={}}={}){
   const ctx=executionContext();contexts.push(ctx);
   return worker.fetch(new Request(ORIGIN+path,{method,headers:{Cookie:session||"","Content-Type":"application/json",
-    ...(owner?{"X-Router-Integration-Key":KEY}:{}),...headers},body:body===undefined?undefined:JSON.stringify(body)}),env,ctx);
+    ...(owner?{"X-Router-Integration-Key":KEY}:{}),...headers},body:body===undefined?undefined:JSON.stringify(fixtureAuthBody(env,path,body))}),env,ctx);
 }
 async function drain(){while(contexts.length)await Promise.all(contexts.splice(0).map(c=>c.drain()));}
 async function read(options){const r=await call("/api/integrations",options);assert.equal(r.status,200);return r.json();}
@@ -263,12 +265,12 @@ test("approval drafts are attention states, not verified access",async()=>{
   assert.equal((await finish(p,{status:"error",result:null,error:"approval_required"})).status,200);
   const s=await state();assert.equal(s.status,"error");assert.equal(s.error,"approval_required");assert.equal(s.result,null);
 });
-test("different in-flight read actions coalesce without pretending to run the new selection",async()=>{
+test("different in-flight read actions report busy without pretending to run the new selection",async()=>{
   env.ROUTER_INTEGRATION_SOURCES=JSON.stringify([{...source,providers:{
     github:{...source.providers.github,actions:["check","list_pull_requests"]}}}]);
   await check();
   const r=await call("/api/integrations/primary/github/run",{method:"POST",body:{resource_id:"repo",action:"list_pull_requests"}});
-  assert.equal(r.status,202);assert.equal((await r.json()).coalesced,true);await drain();
+  assert.equal(r.status,409);assert.match((await r.json()).error,/different read/);await drain();
   assert.equal(sent.length,1);assert.equal((await state()).action,"check");
 });
 
@@ -293,4 +295,18 @@ test("real Router requests round-trip through included Python counterpart with f
     assert.equal((await call(u.pathname+u.search,{method:"POST",cookie:"",owner:false,body:wire.body})).status,200);
     assert.equal((await state(provider)).status,"connected");assert.equal((await state(provider)).action,action);
   }
+});
+
+test("a body stalled across sign-out cannot dispatch any provider read",async()=>{
+ let release,started;
+ const reading=new Promise(resolve=>{started=resolve;});
+ const stream=new ReadableStream({start(controller){release=controller;}});
+ const request=new Request(ORIGIN+"/api/integrations/primary/github/check",{method:"POST",duplex:"half",body:stream,
+ headers:{Cookie:cookie,"Content-Type":"application/json","X-Router-Integration-Key":KEY}});
+ const getReader=request.body.getReader.bind(request.body);
+ request.body.getReader=()=>{started();return getReader();};
+ const ctx=executionContext(),pending=worker.fetch(request,env,ctx);
+ await reading;assert.equal((await call("/auth/logout",{method:"POST",body:{}})).status,200);
+ release.enqueue(new TextEncoder().encode(JSON.stringify({resource_id:"repo"})));release.close();
+ assert.equal((await pending).status,401);await ctx.drain();assert.equal(sent.length,0);
 });

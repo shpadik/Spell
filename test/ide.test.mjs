@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,7 +13,7 @@ async function call(path, { method = "GET", body, raw, session = cookie, headers
     new Request(origin + path, {
       method,
       headers: { "Content-Type": "application/json", Cookie: session || "", ...headers },
-      body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+      body: raw ?? (body === undefined ? undefined : JSON.stringify(fixtureAuthBody(env,path,body))),
     }),
     env,
     ctx,

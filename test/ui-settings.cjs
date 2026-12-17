@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
 const {spawn} = require("node:child_process"), fs=require("node:fs"), path=require("node:path"), assert=require("node:assert/strict");
@@ -26,7 +27,7 @@ async function serve(root,port) {
   await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
   // The gate schedules initial autofocus: let it finish before confirmation typing.
   await page.waitForFunction(()=>document.activeElement===document.getElementById("password"));
-  await page.locator("#password").fill(PASSWORD);await page.locator("#confirmPassword").fill(PASSWORD);
+  await fillOwnerCredentials(page);await page.locator("#password").fill(PASSWORD);await page.locator("#confirmPassword").fill(PASSWORD);
   await page.locator("#unlock").click();
   // Sign-in and Settings share the one page; a Settings link survives the sign-in and opens the sheet.
   if(label==="after")await page.waitForURL(url+"/#settings");
@@ -54,7 +55,7 @@ async function serve(root,port) {
   // Use a real second browser cookie jar, with no fabricated session.
   const other=await browser.newContext(),op=await other.newPage();
   await op.goto(url);await op.locator("#unlock:not([disabled])").waitFor();
-  await op.locator("#password").fill(PASSWORD);await op.locator("#unlock").click();
+  await fillOwnerCredentials(op);await op.locator("#password").fill(PASSWORD);await op.locator("#unlock").click();
   await appReady(op);
   results[label].firstStillSignedIn=(await (await context.request.get(url+"/auth/status")).json()).authenticated;
   if(label==="after"){
@@ -131,7 +132,7 @@ async function serve(root,port) {
    // Signed-out #settings survives the successful login navigation.
    await openSettingsVia(page);await page.locator("#diagnosticsTab").click();await page.locator("#lock").click();await page.locator("#locked").waitFor({state:"visible"});
    await page.goto(url+"/#settings");await page.locator("#unlock:not([disabled])").waitFor();
-   await page.locator("#password").fill(NEXT);await page.locator("#unlock").click();
+   await fillOwnerCredentials(page);await page.locator("#password").fill(NEXT);await page.locator("#unlock").click();
    await page.locator("#settingsDialog[open]").waitFor();
    assert.equal(new URL(page.url()).pathname,"/");
    await page.locator("#closeSettings").click();await openSettingsVia(page);

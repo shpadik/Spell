@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Real page controls against the Worker and SQLite. No external fetch, real
 // credentials, live balance, network webhook or paid agent.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
@@ -68,7 +69,7 @@ async function signIn() {
   await page.goto(origin);
   await visible("#unlock:not(:disabled)");
   assert.equal(requests.filter(r => r.path.startsWith("/api/")).length,0);
-  await at("#password").fill(password); await at("#confirmPassword").fill(password);
+  await fillOwnerCredentials(page);await at("#password").fill(password); await at("#confirmPassword").fill(password);
   await click("#unlock");
   await visible("#makeJob:not(:disabled)");
   assert.equal(await at("#workspaceStrip #poolPill").count(),0);

@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Frontend B1: ide_context on send, Plan/Reasoning disclosures and Codex-style
 // file change cards with Apply/Revert. Actual Worker + SQLite + Chromium.
 // Chat webhooks are held by the local fixture and answered by synthetic
@@ -88,7 +89,7 @@ let browser;
   // ---- Sign in, two jobs, Chat first.
   await page.goto(base); await at("unlock").waitFor({state:"visible"});
   await page.waitForFunction(() => !document.getElementById("unlock").disabled);
-  await at("password").fill(password); await at("confirmPassword").fill(password); await at("unlock").click();
+  await fillOwnerCredentials(page);await at("password").fill(password); await at("confirmPassword").fill(password); await at("unlock").click();
   await at("makeJob").waitFor(); await page.waitForFunction(() => !document.getElementById("activeProject").disabled);
   const a = (await body(await context.request.post(base+"/api/projects",{data:{name:"Orbit fixture"}}))).project;
   const b = (await body(await context.request.post(base+"/api/projects",{data:{name:"Empty fixture"}}))).project;

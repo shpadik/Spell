@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { pbkdf2Sync, createHash } from "node:crypto";
@@ -17,7 +18,7 @@ beforeEach(async () => {
 function call(path, { body, cookie = "", headers = {}, method = body === undefined ? "GET" : "POST", raw } = {}) {
   return worker.fetch(new Request(ORIGIN + path, {
     method, headers: { "Content-Type": "application/json", Cookie: cookie, ...headers },
-    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(fixtureAuthBody(env,path,body))),
   }), env, executionContext());
 }
 const post = (path, body, options = {}) => call(path, { body, ...options });
@@ -122,7 +123,7 @@ test("remembered secure HttpOnly cookie and session last 400 days, not 30", asyn
 test("public HTTP cannot downgrade cookie security; loopback HTTP preview remains usable", async () => {
   const setupAt = origin => worker.fetch(new Request(origin + "/auth/setup", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password: PASSWORD, confirm_password: PASSWORD }),
+    body: JSON.stringify(fixtureAuthBody(env,"/auth/setup",{ password: PASSWORD, confirm_password: PASSWORD })),
   }), env, executionContext());
   assert.match((await setupAt("http://router.example")).headers.get("Set-Cookie"), /; Secure/);
   env = { DB: fakeDB() };
@@ -166,10 +167,10 @@ test("old schema migrates concurrently without relabeling or destroying legacy o
   const cookie = seedLegacy(), before = owner();
   const statuses = await Promise.all(Array.from({ length: 8 }, () => status(cookie)));
   for (const value of statuses) { assert.equal(value.legacy_pin, true); assert.equal(value.authenticated, true); }
-  assert.deepEqual({ ...owner() }, { ...before, credential_version: null });
+  assert.deepEqual({ ...owner() }, { ...before, credential_version: null, owner_email: null, display_name: null });
   assert.equal((await setup()).status, 409);
   assert.equal((await migrate("")).status, 401);
-  assert.deepEqual({ ...owner() }, { ...before, credential_version: null });
+  assert.deepEqual({ ...owner() }, { ...before, credential_version: null, owner_email: null, display_name: null });
 });
 
 test("legacy signed-in owner migrates with confirmation and atomically retires old PIN hash", async () => {
@@ -212,7 +213,7 @@ test("migration requires an unexpired current owner session, not any token or kn
   const cookie = seedLegacy({ expired: true }), before = owner();
   for (const session of ["", cookie, "vr_session=" + "b".repeat(64)])
     assert.equal((await migrate(session)).status, 401);
-  assert.deepEqual({ ...owner() }, { ...before, credential_version: null });
+  assert.deepEqual({ ...owner() }, { ...before, credential_version: null, owner_email: null, display_name: null });
 });
 
 test("cross-origin writes and non-JSON writes cannot setup/login/migrate/logout", async () => {

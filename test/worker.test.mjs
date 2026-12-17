@@ -1,3 +1,4 @@
+import { fixtureAuthBody } from "./owner-fixture.cjs";
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { loadWorker, fakeDB, executionContext } from "./harness.mjs";
@@ -20,7 +21,7 @@ async function call(path, { method = "GET", cookie = sessionCookie, body, raw, h
   const ctx = executionContext(); contexts.push(ctx);
   return target.fetch(new Request(ORIGIN + path, { method,
     headers: { ...(cookie ? { Cookie: cookie } : {}), "Content-Type": "application/json", ...headers },
-    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(fixtureAuthBody(env,path,body))),
   }), env, ctx);
 }
 async function setup(target = worker) {

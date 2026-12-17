@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Real controls + deterministic local callbacks, never a paid agent or microphone.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
@@ -16,7 +17,7 @@ async function shot(page,name){if(out){fs.mkdirSync(out,{recursive:true});await 
   for(const width of [320,390,600,1440]){
    const context=await browser.newContext({viewport:{width,height:width>600?1000:844},deviceScaleFactor:2});
    const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(String(e)));
-   await page.goto("http://localhost:8804");await page.locator("#password").fill(password);
+   await page.goto("http://localhost:8804");await fillOwnerCredentials(page);await page.locator("#password").fill(password);
    if(await page.locator("#confirmPassword").isVisible())await page.locator("#confirmPassword").fill(password);
    await page.locator("#unlock").click(); // Sign-in is on the chat home page.
    await page.locator("#openModel").filter({hasText:"Claude Fable 5.2"}).waitFor();

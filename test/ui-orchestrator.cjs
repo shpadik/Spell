@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // End-to-end UI against the real Worker/SQLite fixture. Never sends live webhooks.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const openSettingsVia=async page=>{if(await page.locator("#openSettings").isVisible())return page.locator("#openSettings").click();await page.locator("#openHistory").click();await page.locator("#menuSettings").click();await page.locator("#settingsDialog[open]").waitFor();};
@@ -18,7 +19,7 @@ let browser;
  const at=id=>page.locator("#"+id), click=id=>at(id).click(), text=(id,t)=>at(id).filter({hasText:t}).waitFor();
  const shot=async name=>{await page.waitForTimeout(400);fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,name+".png")});};
  await page.goto(origin);await at("unlock").waitFor();await page.waitForTimeout(60);
- await at("password").fill("offline phone fixture password");await at("confirmPassword").fill("offline phone fixture password");await click("unlock");
+ await fillOwnerCredentials(page);await at("password").fill("offline phone fixture password");await at("confirmPassword").fill("offline phone fixture password");await click("unlock");
  await at("makeJob").waitFor({state:"visible"});await page.locator("#makeJob:not(:disabled)").waitFor();
  assert.equal(await page.locator("header b").textContent(),"","unbranded top center");
  assert.equal(await at("workspaceStrip").locator("#poolPill, .floor-comparison").count(),0);await shot("home-phone");

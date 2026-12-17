@@ -1,3 +1,5 @@
+> **Private Router owner login:** after the one-time private owner migration in the root README, the owner signs in with email + password. Router uses that verified session for approved reads; there is no separate tools-key prompt. This does not change any source/account/resource/action approval below. The old owner-key instructions describe legacy API compatibility only; the key cannot bypass a configured private owner account. Existing counterpart configuration and provider isolation prerequisites remain unchanged.
+
 # Owner-installed Viktor read-only counterpart
 
 `viktor_counterpart.py` is an opt-in **deterministic script**, not a model prompt

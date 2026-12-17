@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // Actual Chromium + local Worker fixture. This is not a real Brave Android install.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { spawn } = require("node:child_process"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
@@ -46,7 +47,7 @@ const base = "http://localhost:8813", out = process.env.PROOF_DIR;
     assert.equal(await status(), 401);
     // Actual setup control submits POST through the active network-only worker.
     const password = require("node:crypto").randomBytes(18).toString("base64url");
-    await page.locator("#password").fill(password);
+    await fillOwnerCredentials(page);await page.locator("#password").fill(password);
     await page.locator("#confirmPassword").fill(password);
     await page.locator("#unlock").click();
     await page.locator("#app:not([hidden]) #composer").waitFor();

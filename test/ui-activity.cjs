@@ -1,3 +1,4 @@
+const {fillOwnerCredentials}=require("./owner-fixture.cjs");
 // IDE activity: distinct public updates as an inline timeline, honest
 // Waiting/Working timer, "Proposed changes" → "Edited" file rows with real paths
 // and counts, a desktop folder/recents rail (drawer on phones), resumable chats,
@@ -55,7 +56,7 @@ let browser;
       return row;
     };
     await page.goto(base); await page.waitForFunction(() => !document.getElementById("unlock").disabled);
-    await at("password").fill(password);
+    await fillOwnerCredentials(page);await at("password").fill(password);
     if (await at("confirmPassword").isVisible()) await at("confirmPassword").fill(password);
     await at("unlock").click(); await at("makeJob").waitFor();
     await page.waitForFunction(() => !document.getElementById("activeProject").disabled);
