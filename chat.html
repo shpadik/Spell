@@ -1018,12 +1018,12 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
         <div class="workspace-usage-head"><strong id="overallUsageValue">—</strong></div>
         <p id="overallUsagePercent" class="workspace-usage-percent">No approved reporting sources</p>
         <div id="overallUsageBar" class="workspace-usage-bar" role="progressbar" hidden aria-label="Overall usage"></div>
-        <p class="help" id="usageStatus">Add independently owner-approved sources and month-specific reporting budgets using the setup below.</p>
+        <p class="help" id="usageStatus">Add independently owner-approved usage sources using the setup below. Workspace budgets are optional.</p>
         <div id="workspaceUsageRows" aria-label="Per-workspace usage"></div>
         <div class="actions"><button class="linkbtn" type="button" id="refreshWorkspaceUsage" disabled>Refresh usage</button></div>
-        <p class="help">All activity in each listed workspace, not just Router calls. Totals are configured reporting budgets, not remaining balances or a shared spendable pool.</p>
+        <p class="help">All activity in each listed workspace, not just Router calls. The monthly reporting target is a comparison, not a credit allowance or spending cutoff. Workspace percentages use their own reporting budgets.</p>
         <details class="workspace-usage-setup"><summary>Set up reporting sources</summary>
-          <p class="help">An authorized operator adds each source and its month-specific budget in server-only <code>VIKTOR_USAGE_SOURCES</code> configuration. Each workspace owner must approve its data being visible to every signed-in Router password holder. Existing Chat links are never added automatically.</p>
+          <p class="help">An authorized operator adds each source and its optional month-specific budget in server-only <code>VIKTOR_USAGE_SOURCES</code> configuration. The independent overall target defaults to 10,000,000 credits per month; an operator can change <code>VIKTOR_USAGE_MONTHLY_TARGET</code>. Each workspace owner must approve its data being visible to every signed-in Router password holder. Existing Chat links are never added automatically.</p>
           <p class="help">Verify matching UTC calendar-month usage and a distinct workspace billing identity per source. This report does not share workspace access, move credits, or change Chat routing. Refreshing may use Viktor credits.</p>
           <a href="https://github.com/shpadik/ViktorRouter#workspace-usage-report" target="_blank" rel="noopener noreferrer">Operator setup instructions</a>
         </details>
@@ -1405,33 +1405,38 @@ if ("serviceWorker" in navigator) {
   var usageEpoch = 0, usageCache = null;
   function renderWorkspaceUsage(report) {
     var summary = report && report.summary || {}, sources = report && report.sources || [];
-    $("overallUsageValue").textContent = summary.used !== null && summary.used !== undefined && summary.total !== null && summary.total !== undefined ?
-      fmt(summary.used) + " / " + fmt(summary.total) : "—";
-    var percentage = function(value) { return Math.round(value * 10) / 10 + "%"; };
+    var knownUsed = summary.used !== null && summary.used !== undefined, knownTarget = summary.total !== null && summary.total !== undefined;
+    $("overallUsageValue").textContent = knownUsed || knownTarget ?
+      (knownUsed ? fmt(summary.used) : "—") + " / " + (knownTarget ? fmt(summary.total) : "—") : "—";
+    var percentage = function(value) {
+      return value > 0 && value < 0.000001 ? "<0.000001%" :
+        value.toLocaleString("en-US", {maximumFractionDigits:6}) + "%";
+    };
     $("overallUsagePercent").textContent = summary.percent !== null && summary.percent !== undefined ?
-      percentage(summary.percent) + " of reporting budget used" :
+      percentage(summary.percent) + " of monthly reporting target used" :
       sources.length ? "Overall percentage unavailable" : "No approved reporting sources";
     $("usagePeriod").textContent = report ? report.period.month + " · Calendar month · UTC" : "Calendar-month workspace usage";
     $("usageStatus").textContent = report && report.configuration_error ? "Source setup needs the authorized operator’s review." :
-      !sources.length ? "Add independently owner-approved sources and month-specific reporting budgets using the setup below." :
+      report && report.target_configuration_error ? "Monthly reporting target needs the authorized operator’s review. No percentage is available." :
+      !sources.length ? "Add independently owner-approved usage sources using the setup below. Workspace budgets are optional." :
       summary.status === "partial" ? "Partial · " + summary.reported + " of " + summary.count + " workspaces reported. Known usage: " +
-        (summary.known_used === null ? "unavailable" : fmt(summary.known_used) + " credits") + ". No complete total is available." :
+        (summary.known_used === null ? "unavailable" : fmt(summary.known_used) + " credits") + ". No complete usage total is available." :
       summary.status === "stale" ? "Stale · Last reported usage. Refresh to update." :
       summary.count + " independently authorized workspaces · Last reported usage.";
-    function bar(element, value, label) {
+    function bar(element, value, label, denominator) {
       element.hidden = value === null || value === undefined;
       if (!element.hidden) {
         element.setAttribute("role", "progressbar");
         element.setAttribute("aria-valuemin", "0"); element.setAttribute("aria-valuemax", "100");
         element.setAttribute("aria-valuenow", String(Math.min(100, value)));
-        element.setAttribute("aria-valuetext", percentage(value) + " of configured reporting budget used");
+        element.setAttribute("aria-valuetext", percentage(value) + " of " + (denominator || "configured reporting budget") + " used");
         element.setAttribute("aria-label", label);
         var fill = element.firstElementChild;
         if (!fill) { fill = document.createElement("i"); fill.setAttribute("aria-hidden", "true"); element.append(fill); }
         fill.style.width = Math.min(100, value) + "%";
       }
     }
-    bar($("overallUsageBar"), summary.percent, "Overall usage");
+    bar($("overallUsageBar"), summary.percent, "Overall usage", "monthly reporting target");
     $("workspaceUsageRows").replaceChildren();
     sources.forEach(function(row) {
       var record = document.createElement("div"); record.className = "workspace-usage-row";

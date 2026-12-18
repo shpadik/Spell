@@ -984,12 +984,23 @@ activity**, not just Router calls. It does not share workspace access, route wor
 through another workspace, transfer credits, or change job spending guardrails.
 The existing workspace balance pools and Chat billing bridge stay separate.
 
-The headline is **used / configured reporting budget** and its weighted percentage:
-sum of observed usage divided by sum of budgets, never an average of percentages.
-A reporting budget is an operator-configured comparison amount, **not a verified
-subscription allowance or combined spendable balance**. No fixed 16,000-credit
-allowance is assumed. Remaining balances, rewards, top-ups and monthly usage are
-never added together to infer a denominator. Each budget is tied to one specific
+The headline is **used / monthly reporting target**. The independent overall target
+defaults to **10,000,000 credits per UTC calendar month**, not the sum of workspace
+budgets. An authorized operator can override server setting
+`VIKTOR_USAGE_MONTHLY_TARGET` with a positive decimal JS-safe integer string
+(`1`–`9007199254740991`, no spaces/exponents). An invalid override makes the target
+and overall percentage unavailable; it is never silently replaced.
+
+This target is a comparison amount, **not a subscription allowance, spendable
+balance or spending cutoff**. Going over it does not block snapshots, Chat or jobs.
+It does not grant credits or remove actual provider/platform limits or existing
+job guardrails. Remaining balances, rewards, top-ups and monthly usage are never
+added together to infer a denominator.
+
+Overall percentage is sum of complete observed usage divided by this independent
+target. Each workspace percentage still uses its own optional configured reporting
+budget. A missing, zero or previous-month row budget leaves that row's percentage
+unavailable, but does not hide complete overall usage. Row budgets are tied to one
 UTC calendar month and must be deliberately renewed/changed for the next month.
 
 Every row must represent a distinct operator-verified usage/billing identity.
@@ -1026,7 +1037,8 @@ identity and cannot be listed twice. User-entered labels are not identity proof.
 
    Replace placeholders securely; `YYYY-MM` must be a valid actual reporting
    month. The illustrative budget is not a default. `budget:null` is allowed and
-   shows usage with an unavailable denominator/percentage. Only exact canonical
+   shows usage with an unavailable workspace percentage, without affecting the
+   independent overall target. Only exact canonical
    HTTPS Viktor inbound URLs with one token parameter qualify. Source IDs and
    workspace identities are 1–100 letters, digits, underscores or hyphens. Labels
    are 1–100 characters. The bounded registry allows at most 50 entries. Unapproved
@@ -1063,13 +1075,17 @@ The existing account SDK's `get_usage_overview(period="this_month").total_credit
 can supply an aggregate, but its response does not itself certify the timezone or
 window: an adapter must verify those semantics before using it here. Do not
 silently call a subscription billing cycle a UTC calendar month. No SDK field is
-assumed to establish an all-credit allowance; configured reporting budgets are
-used instead. A disabled offline counterpart can be reviewed separately.
+assumed to establish an all-credit allowance; the overall reporting target and
+optional row budgets are explicit comparisons instead. A disabled offline
+counterpart can be reviewed separately.
 
-Missing observations/budgets yield a partial overall report with a clearly labeled
-known-usage subtotal, not a complete-looking percentage. Zero is valid, but a zero
-budget has no percentage. Over-budget usage can exceed 100%; only the drawn bar
-clamps at 100%. Observations older than five minutes or followed by a failed read
+Missing observations yield a partial overall report with a clearly labeled
+known-usage subtotal, not a complete-looking percentage. The known target remains
+visible beside unknown usage; no sources does not imply zero usage. Zero observed
+usage is valid. Tiny nonzero percentages retain up to six decimal places; values
+below `0.000001%` are labeled `<0.000001%`, never fake zero. Over-target and
+over-budget usage can exceed 100%; only the drawn bar clamps at 100%.
+Observations older than five minutes or followed by a failed read
 are stale. Previous-month observations never enter the current-month aggregate.
 Removing/changing approval, identity, credentials or budget hides cached data
 under the previous binding. Integer overflow is unavailable, not rounded data.
