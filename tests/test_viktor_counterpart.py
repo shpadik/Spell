@@ -332,6 +332,32 @@ class HandlerTests(unittest.TestCase):
         c["providers"]["github"]["resources"]["repo"]["command"] = "arbitrary"
         self.assertEqual(self.run_handler(c=c)[0], "rejected")
 
+    def test_cloudflare_user_pin_shapes(self):
+        for user_id in ("2" * 32, "user:" + "2" * 32):
+            c = config()
+            c["providers"]["cloudflare"]["identity"]["expected_user_id"] = user_id
+            with self.subTest(user_id=user_id):
+                self.assertEqual(
+                    self.run_handler(event("cloudflare"), c)[0], "delivered"
+                )
+        for user_id in (
+            "",
+            "account:" + "2" * 32,
+            "USER:" + "2" * 32,
+            "user:" + "2" * 31,
+            "user:" + "a" * 31 + "G",
+            "user:user:" + "2" * 32,
+            "user:" + "2" * 32 + " ",
+            "must-not-escape@example.invalid",
+            None,
+            True,
+        ):
+            c = config()
+            c["providers"]["cloudflare"]["identity"]["expected_user_id"] = user_id
+            with self.subTest(user_id=user_id):
+                status, sent, adapter = self.run_handler(event("cloudflare"), c)
+                self.assertEqual((status, sent, adapter.calls), ("rejected", [], []))
+
     def test_oversize_payload_no_reads(self):
         e = event()
         e.payload["extra"] = "x" * m.LIMIT
@@ -476,7 +502,7 @@ class SDKContractTests(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_cloudflare_identity_draft_and_fixed_get(self):
-        async def run(draft_at=None, user_id="2" * 32):
+        async def run(draft_at=None, user_id="2" * 32, expected_user_id="2" * 32):
             calls = []
 
             class UnattendedApprovalRequired(Exception):
@@ -529,10 +555,11 @@ class SDKContractTests(unittest.TestCase):
 
             module.connect = connect
             with patch.dict("sys.modules", {"sdk.v2": module}):
+                policy = config()["providers"]["cloudflare"]
+                policy["identity"]["expected_user_id"] = expected_user_id
                 try:
                     result = await m.SDKProviders().cloudflare(
-                        event("cloudflare", "latest_deployment").payload,
-                        config()["providers"]["cloudflare"],
+                        event("cloudflare", "latest_deployment").payload, policy
                     )
                 except m.Rejected:
                     result = None
@@ -545,6 +572,25 @@ class SDKContractTests(unittest.TestCase):
         calls, result = asyncio.run(run(user_id="1" * 32))
         self.assertEqual(len(calls), 1)
         self.assertIsNone(result)
+        prefixed_id = "user:" + "2" * 32
+        for actual, expected in (
+            (prefixed_id, "2" * 32),
+            ("2" * 32, prefixed_id),
+            ("user:" + "1" * 32, prefixed_id),
+            ("account:" + "2" * 32, prefixed_id),
+        ):
+            with self.subTest(actual=actual, expected=expected):
+                calls, result = asyncio.run(
+                    run(user_id=actual, expected_user_id=expected)
+                )
+                self.assertEqual(len(calls), 1)
+                self.assertIsNone(result)
+        calls, result = asyncio.run(
+            run(user_id=prefixed_id, expected_user_id=prefixed_id)
+        )
+        self.assertEqual(result["versions"], 2)
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn(prefixed_id, json.dumps(result))
         calls, result = asyncio.run(run())
         self.assertEqual(result["versions"], 2)
         self.assertNotIn("email", json.dumps(result))

@@ -25,7 +25,7 @@
       "identity": {
         "connection_id": "REPLACE_WITH_CONNECTION_ID",
         "account_id": "REPLACE_WITH_32_LOWERCASE_HEX",
-        "expected_user_id": "REPLACE_WITH_32_HEX_USER_ID"
+        "expected_user_id": "REPLACE_WITH_EXACT_WHOAMI_ID"
       },
       "actions": [
         "check"
