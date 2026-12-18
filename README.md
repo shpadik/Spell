@@ -1,4 +1,4 @@
-# Viktor Router
+# Spell
 
 A private **Chat** and **Jobs** for one Viktor workspace. Sign in at `/`, pick a project, check its workspace’s credit pools and start a job above the chat. ☰ opens chats, recent jobs and the Context Bus. ⚙ opens Settings. There are no separate dashboard or settings pages: `/chat` redirects to `/`, while `/dashboard` and a browser visit to `/settings` redirect to `/#settings`. The look is the pearl “viktor-router-look” preview, copied 1:1 (tokens, background image, sheets, aura slider). Plain Cloudflare Worker + D1; no framework or install step. Main auto-deploys: review the pull request and its checks before merging.
 
