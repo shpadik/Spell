@@ -1130,7 +1130,7 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
           <section id="githubReview" aria-labelledby="githubReviewTitle" hidden>
             <h4 id="githubReviewTitle">Review repositories and destinations</h4>
             <p class="help" id="githubCandidateAccount"></p>
-            <p class="help">Choose the exact repositories and saved destinations to share. Nothing is selected by default. Unknown, disabled or unconfirmed destinations cannot be selected.</p>
+            <p class="help">Choose repositories and a destination scope. Exact selection is the default; automatic coverage requires an explicit choice. Unknown, disabled or unconfirmed destinations cannot be selected.</p>
             <fieldset style="min-width:0;border:0;padding:8px 0;margin:8px 0">
               <legend>Repositories</legend>
               <label class="field-label" id="githubAllChoice" hidden style="display:flex;gap:10px;align-items:flex-start">
@@ -1141,12 +1141,17 @@ input[type=range].plain{width:100%;accent-color:var(--accent)}
             </fieldset>
             <fieldset style="min-width:0;border:0;padding:8px 0;margin:8px 0">
               <legend>Destinations and models</legend>
+              <label class="field-label" style="display:flex;gap:10px;align-items:flex-start">
+                <input type="checkbox" id="githubAllDestinations" style="flex:0 0 auto" aria-describedby="githubAutomaticDisclosure">
+                <span>Automatically allow all current and future eligible Viktor webhook destinations and their models.</span>
+              </label>
+              <p class="help" id="githubAutomaticDisclosure">No reconnect for new destinations. Enabled, confirmed Viktor endpoints only; replacement URLs are included once confirmed. Their models may receive requested code from your chosen repositories. This does not add repositories or broadcast chats to every endpoint.</p>
               <div id="githubDestinationChoices"></div>
             </fieldset>
             <p class="help" id="githubSelectionSummary" aria-live="polite"></p>
             <label class="field-label" style="display:flex;align-items:flex-start;gap:10px">
               <input type="checkbox" id="githubConsent" style="flex:0 0 auto;margin-top:3px" aria-describedby="githubDisclosure">
-              <span>I consent to AI-requested repository code being sent to the exact selected destinations and their models, for all existing and new owner chats.</span>
+              <span id="githubConsentText">I consent to AI-requested repository code being sent to the exact selected destinations and their models, for all existing and new owner chats.</span>
             </label>
             <button type="button" class="done" id="githubConfirm" disabled>Connect GitHub for all chats</button>
           </section>
@@ -1681,6 +1686,7 @@ if ("serviceWorker" in navigator) {
   function clearGithubReview() {
     githubReviewKey = "";
     $("githubRepositoryChoices").replaceChildren(); $("githubDestinationChoices").replaceChildren();
+    $("githubAllDestinations").checked = false; $("githubDestinationChoices").hidden = false;
     $("githubAllRepositories").checked = false; $("githubRepositoryChoices").hidden = false; $("githubConsent").checked = false; $("githubConfirm").disabled = true;
     $("githubCandidateAccount").textContent = ""; $("githubSelectionSummary").textContent = "";
     $("githubReview").hidden = true;
@@ -1730,14 +1736,17 @@ if ("serviceWorker" in navigator) {
     const repositories = githubState?.candidate?.repositories || [], destinations = githubState?.destinations || [];
     return {
       repositories: $("githubAllRepositories").checked ? repositories : [...$("githubRepositoryChoices").querySelectorAll("input:checked")].map(input => repositories[Number(input.value)]).filter(Boolean),
-      destinations: [...$("githubDestinationChoices").querySelectorAll("input:checked")].map(input => destinations[Number(input.value)]).filter(githubDestinationEligible)
+      destinations: $("githubAllDestinations").checked ? [] : [...$("githubDestinationChoices").querySelectorAll("input:checked")].map(input => destinations[Number(input.value)]).filter(githubDestinationEligible)
     };
   }
   function renderGithubSelection() {
-    const selection = githubSelection();
-    $("githubSelectionSummary").textContent = ($("githubAllRepositories").checked ? "All current and future credential-accessible repositories · " : "") + selection.repositories.length + " repositories and " + selection.destinations.length + " destinations selected.";
+    const selection = githubSelection(), automatic = $("githubAllDestinations").checked;
+    $("githubConsentText").textContent = automatic ?
+      "I consent to AI-requested code from my chosen repositories being sent to ALL current and future eligible Viktor destinations and their models, including confirmed replacement URLs, for all owner chats." :
+      "I consent to AI-requested repository code being sent to the exact selected destinations and their models, for all existing and new owner chats.";
+    $("githubSelectionSummary").textContent = ($("githubAllRepositories").checked ? "All current and future credential-accessible repositories · " : "") + selection.repositories.length + " repositories · " + (automatic ? "automatic: all current and future eligible destinations and their models." : selection.destinations.length + " exact destinations selected.");
     $("githubConfirm").disabled = githubBusy || !githubState?.candidate ||
-      !selection.repositories.length || !selection.destinations.length || !$("githubConsent").checked;
+      !selection.repositories.length || (!automatic && !selection.destinations.length) || !$("githubConsent").checked;
     for (const input of $("githubReview").querySelectorAll("input")) {
       // Preserve eligibility independently of the temporary request lock.
       if (!input.dataset.unavailable) input.disabled = githubBusy;
@@ -1748,7 +1757,7 @@ if ("serviceWorker" in navigator) {
     const state = githubState;
     if (!state) return;
     $("githubConnectionState").textContent = state.connected ?
-      "Connected to " + state.account + " · all existing and new owner chats · " + (state.coding_enabled ? "coding enabled" : "read-only App") + " · " + (state.repository_mode === "all" ? "all current and future credential-accessible repositories" : "only selected repositories") + "." :
+      "Connected to " + state.account + " · all existing and new owner chats · " + (state.coding_enabled ? "coding enabled" : "read-only App") + " · " + (state.repository_mode === "all" ? "all current and future credential-accessible repositories" : "only selected repositories") + " · " + (state.destination_mode === "all_eligible" ? "automatic: all current and future eligible destinations and their models" : "exact selected destinations only") + "." :
       !state.configured ? "Operator setup required. No new GitHub connection is available yet." :
       (state.credential_kind === "token" ? "Worker secret configured. Review repositories and destinations once." : "GitHub App configured. Start a connection, then review exactly what you share.");
     $("githubConnect").textContent = state.connected ? "Reconnect to change scope" : "Connect GitHub";
@@ -1757,7 +1766,7 @@ if ("serviceWorker" in navigator) {
     githubList("githubSavedRepositories", (state.repositories || []).map(repo => repo.full_name));
     githubList("githubSavedDestinations", (state.destinations || []).filter(destination => destination.trusted === true).map(githubDestinationText));
     if (state.connected && !(state.destinations || []).some(destination => destination.trusted === true)) {
-      githubList("githubSavedDestinations", ["No saved destination is currently trusted. Future reads are blocked until you explicitly reconnect with an eligible destination."]);
+      githubList("githubSavedDestinations", [state.destination_mode === "all_eligible" ? "Automatic coverage is active, but no destination is currently eligible. Reads stay blocked until a saved Viktor endpoint is enabled and confirmed." : "No saved destination is currently trusted. Future reads are blocked until you explicitly reconnect with an eligible destination."]);
     }
     githubLink("githubManage", state.candidate?.manage_url || state.manage_url);
     $("githubAllChoice").hidden = state.credential_kind !== "token";
@@ -1854,6 +1863,11 @@ if ("serviceWorker" in navigator) {
   $("githubRefresh").onclick = loadGithub;
   $("githubCancel").onclick = () => { lockGithub(); $("githubConnect").focus(); };
   $("githubConsent").onchange = renderGithubSelection;
+  $("githubAllDestinations").onchange = () => {
+    $("githubConsent").checked = false;
+    $("githubDestinationChoices").hidden = $("githubAllDestinations").checked;
+    renderGithubSelection();
+  };
   $("githubAllRepositories").onchange = () => {
     $("githubConsent").checked = false;
     $("githubRepositoryChoices").hidden = $("githubAllRepositories").checked;
@@ -1868,7 +1882,8 @@ if ("serviceWorker" in navigator) {
       repository_ids: selection.repositories.map(repo => repo.id),
       destinations: selection.destinations.map(destination => ({ id: destination.id, binding: destination.binding })),
       share_with_models: true,
-      repository_mode: $("githubAllRepositories").checked ? "all" : "selected"
+      repository_mode: $("githubAllRepositories").checked ? "all" : "selected",
+      destination_mode: $("githubAllDestinations").checked ? "all_eligible" : "selected"
     });
   };
   async function loadGithubApprovals() {

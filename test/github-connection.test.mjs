@@ -20,7 +20,7 @@ async function call(path, { body, method = body === undefined ? "GET" : "POST",
   return response;
 }
 const status = async () => (await (await call("/api/github")).json());
-const connect = async () => call("/api/github/connect", { body: consentBody(await reviewGithub(call)) });
+const connect = async (patch = {}) => call("/api/github/connect", { body: consentBody(await reviewGithub(call), patch) });
 const finish = (payload, answer, extra = {}) => call(payload.callback_url,
   { session: "", body: { job_id: payload.job_id, status: "done", answer, ...extra } });
 const job = async id => (await (await call("/api/chat/jobs/" + id)).json()).job;
@@ -452,3 +452,118 @@ test("provider redirect/errors are sanitized, never followed or echoed", async (
   assert.match(context(latest()).content, /"error"/);
   assert.ok(!JSON.stringify(latest()).includes("private-provider-token"));
 });
+
+const automatic = { destination_mode: "all_eligible", destinations: [] };
+function pool(id, { url = DESTINATION.replace("wh_github_fixture", "wh_" + id), enabled = 1, status = "ready" } = {}) {
+  env.DB.db.prepare("INSERT INTO addon_webhooks(id,url,label,enabled,status,latency_ms,created_at) VALUES (?,?,?,?,?,?,?)")
+    .run(id, url, "Synthetic", enabled, status, 0, Date.now());
+  return url;
+}
+test("automatic destination scope requires explicit owner review and model consent; legacy defaults remain exact", async () => {
+  const review = await reviewGithub(call);
+  assert.equal(review.destination_mode, "selected");
+  for (const patch of [
+    { ...automatic, share_with_models: false }, { ...automatic, destination_mode: "all" },
+    { ...automatic, destination_mode: null }, { destination_mode: "all_eligible" },
+    { ...automatic, repository_ids: [] },
+  ]) assert.equal((await call("/api/github/connect", { body: consentBody(review, patch) })).status, 400);
+  assert.equal((await call("/api/github/connect", { session: "", body: consentBody(review, automatic) })).status, 401);
+  assert.equal((await call("/api/github/connect", { body: consentBody(review, automatic), headers: { Origin: "https://evil.invalid" } })).status, 403);
+  assert.equal((await status()).connected, false);
+  assert.equal((await connect()).status, 200);
+  // Missing policy row is the real upgrade path for existing consents.
+  env.DB.db.prepare("DELETE FROM router_github_destination_policy").run();
+  const future = pool("future_exact");
+  const { githubScope } = await import("../github-connection.mjs");
+  assert.equal((await status()).destination_mode, "selected");
+  assert.equal(await githubScope(env, future), null);
+  assert.ok(await githubScope(env, DESTINATION));
+});
+test("automatic scope includes current and future eligible endpoints, never expands repository selection", async () => {
+  const current = pool("current");
+  assert.equal((await connect(automatic)).status, 200);
+  const { githubScope, githubRepositoryAccess } = await import("../github-connection.mjs");
+  assert.ok(await githubScope(env, current));
+  const future = pool("future");
+  const scope = await githubScope(env, future);
+  assert.ok(scope); assert.equal(scope.repository_mode, "selected");
+  assert.deepEqual(scope.repositories.map(repo => repo.id), [17]);
+  await assert.rejects(githubRepositoryAccess(env, scope, "excluded/private", async () => {}), /not selected/);
+  assert.equal((await status()).destination_mode, "all_eligible");
+  assert.ok((await status()).destinations.filter(row => row.eligible).every(row => row.trusted));
+  await call("/api/github", { method: "DELETE" });
+  assert.equal(await githubScope(env, future), null);
+});
+test("automatic scope never authorizes disabled, unconfirmed, deleted or unsupported endpoints", async () => {
+  await connect(automatic);
+  const { githubScope } = await import("../github-connection.mjs");
+  for (const [id, options] of [
+    ["disabled", { enabled: 0 }], ["unconfirmed", { status: "unconfirmed" }],
+    ["unsupported", { url: "https://evil.invalid/receiver?token=synthetic" }],
+  ]) {
+    const url = pool(id, options);
+    assert.equal(await githubScope(env, url), null);
+    assert.equal((await status()).destinations.find(row => row.id === id).trusted, false);
+  }
+  const confirmed = DESTINATION.replace("wh_github_fixture", "wh_unconfirmed");
+  env.DB.db.prepare("UPDATE addon_webhooks SET status='ready' WHERE id='unconfirmed'").run();
+  assert.ok(await githubScope(env, confirmed), "future confirmation joins without reconnect");
+  env.DB.db.prepare("DELETE FROM addon_webhooks WHERE id='unconfirmed'").run();
+  assert.equal(await githubScope(env, confirmed), null);
+});
+test("automatic scope can be consented with zero eligible endpoints; no code flows until eligibility", async () => {
+  env.DB.db.prepare("DELETE FROM router_chat_connection").run();
+  assert.equal((await connect(automatic)).status, 200);
+  assert.deepEqual((await status()).destinations, []);
+  const url = pool("later", { status: "unconfirmed" });
+  const { githubScope } = await import("../github-connection.mjs");
+  assert.equal(await githubScope(env, url), null);
+  env.DB.db.prepare("UPDATE addon_webhooks SET status='ready' WHERE id='later'").run();
+  assert.ok(await githubScope(env, url));
+});
+test("automatic URL replacement: only confirmed replacement joins; old turns never rebind or broadcast", async () => {
+  await connect(automatic);
+  await send(); const pending = latest(), count = fixture.state.calls.length, deliveries = receipts.length;
+  const replacement = DESTINATION.replace("wh_github_fixture", "wh_replaced");
+  env.DB.db.prepare("UPDATE router_chat_connection SET url=?").run(replacement);
+  const { githubScope } = await import("../github-connection.mjs");
+  assert.equal(await githubScope(env, DESTINATION), null);
+  assert.ok(await githubScope(env, replacement), "saving primary connection is its existing confirmation flow");
+  assert.equal((await finish(pending, toolAnswer())).status, 410);
+  assert.equal(fixture.state.calls.length, count); assert.equal(receipts.length, deliveries);
+  const blocked = pool("replace_pool");
+  env.DB.db.prepare("UPDATE addon_webhooks SET url=?,status='unconfirmed' WHERE id='replace_pool'").run(blocked + "new");
+  assert.equal(await githubScope(env, blocked + "new"), null);
+  env.DB.db.prepare("UPDATE addon_webhooks SET status='ready' WHERE id='replace_pool'").run();
+  assert.ok(await githubScope(env, blocked + "new"));
+  const fallback = globalThis.fetch;
+  globalThis.fetch = (url, init) => url === replacement ? fallback(DESTINATION, init) : fallback(url, init);
+  const before = receipts.length;
+  await send(NEW);
+  assert.equal(receipts.length, before + 1, "one selected chat destination, never a broadcast");
+  assert.ok(latest().messages.some(message => message.content.includes("Router GitHub access")));
+});
+for (const change of ["disconnect", "logout", "disabled", "deleted", "unconfirmed", "reconnect"])
+  test("automatic turn/callback stays fail-closed after " + change, async () => {
+    await connect(automatic); await send(); const pending = latest();
+    let calls = fixture.state.calls.length; const deliveries = receipts.length;
+    if (change === "disconnect") await call("/api/github", { method: "DELETE" });
+    if (change === "logout") await call("/auth/logout", { body: {} });
+    if (change === "reconnect") { await connect(automatic); calls = fixture.state.calls.length; }
+    if (["disabled", "deleted", "unconfirmed"].includes(change)) {
+      // Seed this already-dispatched turn as bound to the same URL's pool ID,
+      // so revoking the pool record exercises the callback authorization seam.
+      pool("revoked", { url: DESTINATION });
+      env.DB.db.prepare("UPDATE router_github_turns SET destination_id='revoked' WHERE job_id=?").run(pending.job_id);
+      env.DB.db.prepare("DELETE FROM router_chat_connection").run();
+      if (change === "disabled") env.DB.db.prepare("UPDATE addon_webhooks SET enabled=0").run();
+      if (change === "deleted") env.DB.db.prepare("DELETE FROM addon_webhooks").run();
+      if (change === "unconfirmed") env.DB.db.prepare("UPDATE addon_webhooks SET status='unconfirmed'").run();
+      const before = fixture.state.calls.length;
+      assert.equal((await finish(latest(), toolAnswer())).status, 410);
+      assert.equal(fixture.state.calls.length, before);
+    } else {
+      assert.equal((await finish(pending, toolAnswer())).status, 410);
+      assert.equal(fixture.state.calls.length, calls); assert.equal(receipts.length, deliveries);
+    }
+  });

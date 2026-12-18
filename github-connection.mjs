@@ -19,6 +19,8 @@ const encode = value => b64url(new TextEncoder().encode(JSON.stringify(value)));
 export async function githubSchema(env) {
   // V2 never consumes the earlier per-chat preview grants.
   await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_github_destination_policy (
+      generation TEXT PRIMARY KEY, destination_mode TEXT NOT NULL)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_github_policy (
       generation TEXT PRIMARY KEY, repository_mode TEXT NOT NULL)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS router_github_approvals (
@@ -196,13 +198,21 @@ export async function githubConnection(env) {
   await githubSchema(env);
   const row = await q(env, "SELECT * FROM router_github_app_connection WHERE id=1").first();
   const policy = await q(env, "SELECT repository_mode FROM router_github_policy WHERE generation=?", row.generation).first();
-  return c && row.config_hash === c.hash ? { ...row, repository_mode: policy?.repository_mode || "selected",
+  const destinationPolicy = await q(env, "SELECT destination_mode FROM router_github_destination_policy WHERE generation=?", row.generation).first();
+  return c && row.config_hash === c.hash ? { ...row, destination_mode: destinationPolicy?.destination_mode || "selected", repository_mode: policy?.repository_mode || "selected",
     repositories: JSON.parse(row.repositories), destinations: JSON.parse(row.destinations), config: c } : null;
+}
+// One policy decision for chat delivery, status and owner-reviewed coding.
+// Automatic scope follows eligible endpoints, but each turn/approval still pins
+// its exact ID and URL hash. Existing generations without a policy stay exact.
+export function githubDestinationAllowed(connection, target) {
+  return !!connection && !!target?.eligible && (connection.destination_mode === "all_eligible" ||
+    connection.destinations.some(row => row.id === target.id && row.binding === target.binding));
 }
 export async function githubScope(env, destination) {
   const connection = await githubConnection(env); if (!connection) return null;
   const target = (await githubDestinations(env)).find(row => row._url === destination && row.eligible);
-  return target && connection.destinations.some(row => row.id === target.id && row.binding === target.binding) ?
+  return githubDestinationAllowed(connection, target) ?
     { ...connection, target } : null;
 }
 async function candidateFor(env, c, session) {
@@ -214,8 +224,9 @@ const publicRepositories = repos => repos.map(({ id, full_name }) => ({ id, full
 async function status(request, env, c) {
   const connection = await githubConnection(env), candidate = await candidateFor(env, c, await githubSessionHash(request));
   const destinations = (await githubDestinations(env)).map(({ _url, ...row }) => ({ ...row,
-    trusted: !!connection?.destinations.some(item => item.id === row.id && item.binding === row.binding) }));
+    trusted: githubDestinationAllowed(connection, row) }));
   return reply({ configured: !!c, credential_kind: c?.kind || "app",
+    destination_mode: connection?.destination_mode || "selected",
     repository_mode: connection?.repository_mode || "selected", coding_enabled: c?.kind === "token",
     test_runner_configured: !!env.ROUTER_GITHUB_TEST_RUNNER,
     installation_ready: c?.kind === "token" || /^[1-9]\\d{0,14}$/.test(env.ROUTER_GITHUB_INSTALLATION_ID || ""),
@@ -262,13 +273,16 @@ async function setupCallback(request, env, c, url) {
 }
 async function connect(request, env, c, data) {
   const mode = data?.repository_mode || "selected";
-  if (!["selected", "all"].includes(mode) || (mode === "all" && c.kind !== "token") ||
+  const destinationMode = Object.hasOwn(data || {}, "destination_mode") ? data.destination_mode : "selected";
+  if (!["selected", "all_eligible"].includes(destinationMode) || !["selected", "all"].includes(mode) || (mode === "all" && c.kind !== "token") ||
       !exact(data, ["candidate_generation", "repository_ids", "destinations", "share_with_models",
-        ...(Object.hasOwn(data || {}, "repository_mode") ? ["repository_mode"] : [])]) ||
+        ...(Object.hasOwn(data || {}, "repository_mode") ? ["repository_mode"] : []),
+        ...(Object.hasOwn(data || {}, "destination_mode") ? ["destination_mode"] : [])]) ||
       data.share_with_models !== true || !UUID.test(data.candidate_generation || "") ||
       !Array.isArray(data.repository_ids) || !data.repository_ids.length || data.repository_ids.length > 100 ||
       data.repository_ids.some(id => !positive(id)) || new Set(data.repository_ids).size !== data.repository_ids.length ||
-      !Array.isArray(data.destinations) || !data.destinations.length || data.destinations.length > 50)
+      !Array.isArray(data.destinations) || data.destinations.length > 50 ||
+      (destinationMode === "selected" ? !data.destinations.length : data.destinations.length !== 0))
     fail("Review repositories and trusted destinations, then explicitly approve sharing requested code with their models.");
   const candidate = await candidateFor(env, c, await githubSessionHash(request));
   if (!candidate || candidate.generation !== data.candidate_generation) fail("Review the selected GitHub repositories again.", 409);
@@ -309,6 +323,7 @@ async function connect(request, env, c, data) {
     fresh.account, fresh.manage_url, Date.now(), JSON.stringify(candidate), await githubSessionHash(request),
     c.hash, await githubSessionHash(request), await githubSessionHash(request)),
     q(env, "INSERT INTO router_github_policy SELECT generation,? FROM router_github_app_connection WHERE generation=?", mode, generation),
+    q(env, "INSERT INTO router_github_destination_policy SELECT generation,? FROM router_github_app_connection WHERE generation=?", destinationMode, generation),
     q(env, "DELETE FROM router_github_app_setup WHERE id=1 AND candidate=?", JSON.stringify(candidate)),
   ]);
   if (!result[0].meta?.changes) fail("GitHub setup was cancelled. Review again.", 409);

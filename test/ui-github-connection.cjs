@@ -48,9 +48,17 @@ async function ask(prompt, expected) {
   await page.locator("#githubReview:not([hidden])").waitFor();
   assert.equal(await page.locator("#githubRepositoryChoices input:checked").count(), 0);
   assert.equal(await page.locator("#githubDestinationChoices input:checked").count(), 0);
+  assert.equal(await page.locator("#githubAllDestinations").isChecked(), false);
   assert.equal(await page.locator("#githubConsent").isChecked(), false);
   assert.equal(await page.locator("#githubConfirm").isDisabled(), true);
   await page.locator("#githubRepositoryChoices input").first().check();
+  await page.locator("#githubAllDestinations").check();
+  assert.equal(await page.locator("#githubConsent").isChecked(), false);
+  assert.equal(await page.locator("#githubDestinationChoices").isHidden(), true);
+  assert.match(await page.locator("#githubConsentText").innerText(), /ALL current and future/);
+  await page.locator("#githubConsent").check();
+  await page.locator("#githubAllDestinations").uncheck();
+  assert.equal(await page.locator("#githubConsent").isChecked(), false, "changing scope requires renewed model consent");
   await page.locator("#githubDestinationChoices input:not(:disabled)").first().check();
   assert.equal(await page.locator("#githubConfirm").isDisabled(), true);
   for (const width of [320, 390, 768, 1440]) {
@@ -58,10 +66,16 @@ async function ask(prompt, expected) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await shoot("review-" + width);
   }
-  await page.setViewportSize({ width: 390, height: 1000 }); await page.locator("#githubConsent").check();
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.locator("#githubAllDestinations").check();
+  await page.locator("#githubAllDestinations").scrollIntoViewIfNeeded(); await shoot("automatic-option");
+  await page.locator("#githubConsent").check();
   await page.locator("#githubConsent").scrollIntoViewIfNeeded(); await shoot("explicit-scope-review");
   await page.locator("#githubConfirm").click();
   await page.locator("#githubConnectionState").filter({ hasText: "Connected to fixture-org" }).waitFor();
+  const saved = await (await page.request.get(BASE + "/api/github")).json();
+  assert.equal(saved.destination_mode, "all_eligible");
+  assert.equal(saved.repository_mode, "selected", "automatic destinations must not widen repositories");
   await shoot("connected-all-chats");
   assert.equal(await page.locator("#githubManage").getAttribute("href"), "https://github.com/organizations/fixture-org/settings/installations/456");
   assert.equal(await page.locator("#githubApprove").count(), 0); // No per-chat step.

@@ -230,3 +230,39 @@ disconnect and retry both. Confirm real-model protocol compliance, organization
 approval, GitHub search behavior, token permissions/expiry, test-runner isolation,
 and destination disclosure before calling the workflow live. Deployment status
 for the historical merge remains unknown.
+
+
+## Automatic destination coverage (explicit opt-in)
+
+Connections → GitHub → review repositories now offers **Automatically allow all
+current and future eligible Viktor webhook destinations and their models**.
+It starts unchecked, including when editing an existing connection. Choose your
+repositories independently, then explicitly consent to sharing requested code.
+This is a destination policy, not a repository expansion or a chat broadcast.
+Only the endpoint chosen for a chat receives that chat's on-demand context.
+
+The default `destination_mode: "selected"` retains exact destination ID + URL
+hash grants, including for pre-existing connections without a destination policy.
+`destination_mode: "all_eligible"` requires a fresh owner review with
+`share_with_models: true` and `destinations: []`. It follows all saved eligible
+destinations at runtime without another GitHub reconnect. It may be approved
+before any endpoint is eligible; no code is sent until one is eligible.
+Eligibility still requires a supported Viktor webhook URL and an enabled,
+confirmed endpoint. Disabling, unconfirming, deleting, disconnecting GitHub or
+ending the owner session blocks subsequent access.
+
+**URL replacement policy:** automatic scope includes a replacement URL only once
+the destination is eligible again (pool URLs cannot be patched: delete/add uses
+the existing same-workspace confirmation and webhook check; saving a primary
+connection is the existing authenticated save flow (URL validation, no network probe)). Every active turn and
+owner approval still pins its exact endpoint ID and URL hash. A replacement
+cannot inherit an old callback, pending approval or in-flight continuation;
+start a new turn. Selected mode always requires a fresh GitHub review for a
+replacement. Changing either policy creates a new generation and invalidates
+old turns/approvals. Repository identity checks, credential limits and
+owner-only destructive-action approval remain unchanged.
+
+Requested code can be received by the current or future destination's models
+and appear in answers/history. Disconnect stops future access, not previously
+disclosed data. A webhook that only acknowledges receipt still does not provide
+the Router chat callback protocol.

@@ -94,6 +94,20 @@ const { createFixture } = require("./workerd-chat.cjs");
     assert.equal((await finish(state.receipts.at(-1), "No GitHub now")).status, 200);
     review = await reviewGithub(call);
     assert.equal((await call("/api/github/connect", { body: consentBody(review) })).status, 200);
+    // Real D1 policy persistence and dynamic inclusion, not a Node-only mock.
+    review = await reviewGithub(call);
+    assert.equal((await call("/api/github/connect", { body: consentBody(review,
+      { destination_mode: "all_eligible", destinations: [] }) })).status, 200);
+    const newURL = DESTINATION.replace("wh_github_fixture", "wh_workerd_future");
+    await db.prepare("INSERT INTO addon_webhooks(id,url,label,enabled,status,latency_ms,created_at) VALUES (?,?,?,?,?,?,?)")
+      .bind("future",newURL,"Synthetic",1,"unconfirmed",0,Date.now()).run();
+    let automatic = await (await call("/api/github")).json();
+    assert.equal(automatic.destination_mode, "all_eligible");
+    assert.equal(automatic.destinations.find(row => row.id === "future").trusted, false);
+    await db.prepare("UPDATE addon_webhooks SET status='ready' WHERE id='future'").run();
+    automatic = await (await call("/api/github")).json();
+    assert.equal(automatic.destinations.find(row => row.id === "future").trusted, true);
+    assert.equal(automatic.repository_mode, "selected");
     const revoked = await send(future), pending = state.receipts.at(-1);
     await call("/api/github", { method: "DELETE" });
     files = github.state.calls.length; count = state.receipts.length;

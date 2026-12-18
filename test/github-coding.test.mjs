@@ -28,9 +28,9 @@ async function request(r) {
   return JSON.parse(message.content.split("question:\n")[1])[0];
 }
 const action=(name,extra={})=>({action:name,repository:"fixture-org/router",...extra});
-const connect=async(mode="selected")=>{
+const connect=async(mode="selected",destinationMode="selected")=>{
   const status=await reviewGithub(call);
-  const response=await call("/api/github/connect",{body:consentBody(status,{repository_ids:[17],repository_mode:mode})});
+  const response=await call("/api/github/connect",{body:consentBody(status,{repository_ids:[17],repository_mode:mode,...(destinationMode === "all_eligible" ? {destination_mode:destinationMode,destinations:[]} : {})})});
   assert.equal(response.status,200,await response.clone().text());
 };
 beforeEach(async()=>{
@@ -125,9 +125,9 @@ test("merge is immutable owner-only one-use approval; chat cannot self-approve",
   assert.equal((await call("/api/github/approvals/decide",{body})).status,409);
   assert.equal(fixture.state.mutations.filter(m=>m.method==="PUT").length,1);
 });
-for(const change of ["disconnect","destination","logout","expiry","head"])
-  test("pending merge fails closed after "+change,async()=>{
-    await connect();await send();
+for(const destinationMode of ["selected","all_eligible"]) for(const change of ["disconnect","destination","logout","expiry","head"])
+  test(destinationMode+" pending merge fails closed after "+change,async()=>{
+    await connect("selected",destinationMode);await send();
     const result=await request(action("merge_pull_request",{number:7,head_sha:SHA}));
     if(change==="disconnect")await call("/api/github",{method:"DELETE"});
     if(change==="destination")env.DB.db.prepare("UPDATE router_chat_connection SET url='https://api.viktor.com/api/triggers/in/webhook/replaced?token=changed'").run();
@@ -190,4 +190,16 @@ test("ordinary callback can retrieve a real offline isolated test receipt before
     title:"Fixture PR after real isolated test",body:"Actual offline fixture test at " + SHA + "; exit code 0. GitHub/model remain synthetic."}));
   assert.equal(pr.number,7);
   assert.equal((await finish(latest(),"Actual isolated fixture test passed; synthetic draft PR opened")).status,200);
+});
+
+test("automatic destination owner approvals work without selected pins, retaining one-use and repo bounds",async()=>{
+  await connect("selected","all_eligible");await send();
+  const denied=await request(action("create_branch",{repository:"excluded/private",branch:"router/fix",base_sha:SHA}));
+  assert.match(denied.error,/not selected/);
+  const result=await request(action("merge_pull_request",{number:7,head_sha:SHA}));
+  assert.equal(result.approval_required,true);
+  const body={id:result.approval_id,decision:"approve"};
+  assert.equal((await call("/api/github/approvals/decide",{body})).status,200);
+  assert.equal((await call("/api/github/approvals/decide",{body})).status,409);
+  assert.equal(fixture.state.mutations.filter(m=>m.method==="PUT").length,1);
 });
